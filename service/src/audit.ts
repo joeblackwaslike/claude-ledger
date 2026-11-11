@@ -3,17 +3,19 @@ import { extname, join } from "node:path";
 
 export type Category = "spawn" | "agent-sdk" | "api-sdk";
 export type Kind = "code" | "config" | "docs" | "test";
+export type Status = "ql-record" | "transcript" | "uncovered";
 export type Site = {
   file: string;
   line: number;
   pattern: string;
   covered: boolean;
+  status: Status;
   category: Category;
   kind: Kind;
 };
 
 export type AuditStats = { commentLines: number };
-export type AuditOptions = { skip?: string[]; stats?: AuditStats };
+export type AuditOptions = { skip?: string[]; stats?: AuditStats; observedTranscript?: string[] };
 
 const CODE = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh", ".bash", ".zsh", ""]);
 const CONFIG = new Set([".json", ".yaml", ".yml", ".toml", ".plist"]);
@@ -80,6 +82,7 @@ const API_LINE =
 const PROCESS_TOOL = /['"](ps|lsof|pgrep|pkill)['"]|\b(ps|lsof|pgrep)\s+(-\w+\s+)*-p\b/;
 const CLAUDE_HINT = /claude/i;
 const SDK_FILE = /(claude-agent-sdk|claude_agent_sdk|claude-code\/sdk)/;
+const NO_PERSISTENCE = /--no-session-persistence|persistSession['"]?\s*[:=]\s*(false|False)/;
 const QUERY_CALL = /(^|[^.\w])query\s*\(/;
 const COMMENT_LINE = /^\s*(\/\/|#(?!!)|\*|\/\*|<!--)/;
 const isComment = (line: string) => COMMENT_LINE.test(line);
@@ -130,7 +133,7 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
 
   const fileInfo = new Map<
     string,
-    { covered: boolean; hasClaudeHint: boolean; importsSdk: boolean } | null
+    { covered: boolean; noPersistence: boolean; hasClaudeHint: boolean; importsSdk: boolean } | null
   >();
   const info = (file: string) => {
     if (!fileInfo.has(file)) {
@@ -139,6 +142,7 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
         const code = lines.filter((l) => !isComment(l));
         fileInfo.set(file, {
           covered: code.some((l) => l.includes("ql-record")),
+          noPersistence: code.some((l) => NO_PERSISTENCE.test(l)),
           hasClaudeHint: lines.some((l) => CLAUDE_HINT.test(l)),
           importsSdk: code.some((l) => SDK_FILE.test(l) && IMPORT_LINE.test(l)),
         });
@@ -172,7 +176,13 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
     }
     const hit = classify(text, fi.hasClaudeHint, fi.importsSdk);
     if (!hit || (hit.category !== "spawn" && kind !== "code")) continue;
-    sites.push({ file, line: ev.data.line_number, covered: fi.covered, kind, ...hit });
+    const status: Status = fi.covered
+      ? "ql-record"
+      : hit.category !== "api-sdk" &&
+          (!fi.noPersistence || opts.observedTranscript?.some((p) => file.endsWith(p)))
+        ? "transcript"
+        : "uncovered";
+    sites.push({ file, line: ev.data.line_number, covered: fi.covered, status, kind, ...hit });
   }
   return sites;
 }

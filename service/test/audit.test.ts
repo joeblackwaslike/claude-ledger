@@ -177,3 +177,30 @@ test("src/data stays code while lessons data and scenarios are noise", () => {
   expect(kinds["src/data/foo.ts"]).toBe("code");
   expect(kinds["learned/data/x.json"] ?? kinds["lessons-learned/data/x.json"]).toBe("test");
 });
+
+test("status: transcript-writing spawns are covered by transcript, only no-persistence ones need ql-record", () => {
+  const root = tree({
+    "plain.sh": 'claude -p "hi"\n',
+    "nopersist.sh": 'claude -p "hi" --no-session-persistence\n',
+    "nopersist-ql.sh":
+      'claude -p "hi" --no-session-persistence --output-format json\nbun ql-record.ts\n',
+    "sdk.ts": 'import { query } from "@anthropic-ai/claude-agent-sdk";\nquery({ prompt: "x" });\n',
+    "sdk-off.ts":
+      'import { query } from "@anthropic-ai/claude-agent-sdk";\nquery({ prompt: "x", options: { persistSession: false } });\n',
+    "api.ts": "const c = new Anthropic();\n",
+  });
+  const sites = findSpawnSites([root]);
+  const st = (n: string) => byName(sites, n)[0]?.status;
+  expect(st("plain.sh")).toBe("transcript");
+  expect(st("nopersist.sh")).toBe("uncovered");
+  expect(st("nopersist-ql.sh")).toBe("ql-record");
+  expect(st("sdk.ts")).toBe("transcript");
+  expect(st("sdk-off.ts")).toBe("uncovered");
+  expect(st("api.ts")).toBe("uncovered");
+});
+
+test("observedTranscript overrides the no-persistence flag", () => {
+  const root = tree({ "obs.sh": 'claude -p "hi" --no-session-persistence\n' });
+  const [site] = findSpawnSites([root], { observedTranscript: ["obs.sh"] });
+  expect(site?.status).toBe("transcript");
+});
