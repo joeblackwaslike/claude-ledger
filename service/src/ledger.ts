@@ -95,7 +95,7 @@ VALUES (${USAGE_COLS.map((c) => `$${c}`).join(", ")})
 ON CONFLICT (source, dedupe_key) DO UPDATE SET ${USAGE_COLS.slice(2)
   .map((c) => `${c} = excluded.${c}`)
   .join(", ")}
-WHERE excluded.output > usage.output`;
+WHERE excluded.output > coalesce(usage.output, -1)`;
 
 export class Ledger {
   readonly db: Database;

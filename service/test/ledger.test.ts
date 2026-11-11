@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Ledger } from "../src/ledger";
 import type { UsageRow } from "../src/types";
 
@@ -39,6 +42,29 @@ describe("Ledger", () => {
       for (const output of order) l.upsertUsage({ ...base, output });
       expect(outputs(l)).toEqual([{ output: 9 }]);
     }
+  });
+
+  test("NULL output is lowest: NULL then 5 yields 5, 5 then NULL keeps 5", () => {
+    for (const order of [
+      [null, 5],
+      [5, null],
+    ]) {
+      const l = new Ledger(":memory:");
+      for (const output of order) l.upsertUsage({ ...base, output });
+      expect(outputs(l)).toEqual([{ output: 5 }]);
+    }
+  });
+
+  test("equal output keeps the first row", () => {
+    const l = new Ledger(":memory:");
+    l.upsertUsage({ ...base, output: 5, model: "first" });
+    l.upsertUsage({ ...base, output: 5, model: "second" });
+    expect(l.db.query("select model from usage").all()).toEqual([{ model: "first" }]);
+  });
+
+  test("file-backed ledger uses WAL", () => {
+    const l = new Ledger(join(mkdtempSync(join(tmpdir(), "ql-")), "l.db"));
+    expect(l.db.query("pragma journal_mode").get()).toEqual({ journal_mode: "wal" });
   });
 
   test("meter rows round-trip", () => {
