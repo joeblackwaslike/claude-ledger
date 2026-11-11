@@ -140,6 +140,12 @@ export class Ledger {
     });
   }
 
+  hasUsage(source: string, dedupeKey: string): boolean {
+    return !!this.db
+      .query("SELECT 1 FROM usage WHERE source = ? AND dedupe_key = ?")
+      .get(source, dedupeKey);
+  }
+
   insertMeter(rows: MeterRow[]): void {
     const stmt = this.db.query(
       "INSERT OR IGNORE INTO meter_samples (ts, source, window, utilization, resets_at, status) VALUES (?, ?, ?, ?, ?, ?)",

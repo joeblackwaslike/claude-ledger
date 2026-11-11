@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const bin = join(import.meta.dir, "..", "bin", "ql-record.ts");
 const run = async (args: string[], stdin: string, inbox: string) => {
@@ -37,4 +37,27 @@ test("garbage stdin or missing source exits 0 and writes nothing", async () => {
   expect((await run(["--source", "x"], "not json", inbox)).code).toBe(0);
   expect((await run([], "{}", inbox)).code).toBe(0);
   expect(existsSync(inbox)).toBe(false);
+});
+
+test("writes an allowlist only and a private file", async () => {
+  const inbox = join(mkdtempSync(join(tmpdir(), "qlr-")), "sub", "inbox.jsonl");
+  const env = {
+    result: "SECRET-RESULT",
+    permission_denials: [{ tool_input: "SECRET" }],
+    usage: { input_tokens: 1 },
+    total_cost_usd: 0.1,
+    uuid: "u",
+    num_turns: 1,
+  };
+  await run(["--source", "x"], JSON.stringify(env), inbox);
+  const text = readFileSync(inbox, "utf8");
+  expect(text).not.toContain("SECRET");
+  expect(JSON.parse(text).envelope).toEqual({
+    usage: { input_tokens: 1 },
+    total_cost_usd: 0.1,
+    uuid: "u",
+    num_turns: 1,
+  });
+  expect(statSync(inbox).mode & 0o777).toBe(0o600);
+  expect(statSync(dirname(inbox)).mode & 0o777).toBe(0o700);
 });

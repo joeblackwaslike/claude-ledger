@@ -108,7 +108,7 @@ test("importInbox reads new lines, holds back a partial line, skips garbage", ()
   const dir = tmp();
   const inbox = join(dir, "inbox.jsonl");
   const l = new Ledger(join(dir, "l.db"));
-  const env = (id: string) => ({ session_id: id, usage: { input_tokens: 1, output_tokens: 2 } });
+  const env = (id: string) => ({ uuid: id, usage: { input_tokens: 1, output_tokens: 2 } });
   const line = (id: string) =>
     `${JSON.stringify({ ts: "2026-11-11T00:00:00Z", source: "s", envelope: env(id) })}\n`;
   writeFileSync(inbox, `${line("a")}garbled\nnull\n123\n${line("b").slice(0, 20)}`);
@@ -118,5 +118,71 @@ test("importInbox reads new lines, holds back a partial line, skips garbage", ()
   expect(importInbox(l, inbox)).toBe(0);
   expect(rows(l, "s").map((r) => r.dedupe_key)).toEqual(["a", "b"]);
   expect(importInbox(l, join(dir, "nope.jsonl"))).toBe(0);
+});
+
+test("importInbox returns 0 for a directory", () => {
+  const dir = tmp();
   mkdirSync(join(dir, "d"));
+  expect(importInbox(new Ledger(join(dir, "l.db")), join(dir, "d"))).toBe(0);
+});
+
+test("importInbox is idempotent after the offset is reset", () => {
+  const dir = tmp();
+  const inbox = join(dir, "inbox.jsonl");
+  const l = new Ledger(join(dir, "l.db"));
+  const rec = {
+    ts: "2026-11-11T00:00:00Z",
+    source: "s",
+    envelope: { usage: { input_tokens: 1, output_tokens: 2 } },
+  };
+  writeFileSync(inbox, `${JSON.stringify(rec)}\n`);
+  expect(importInbox(l, inbox)).toBe(1);
+  l.setOffset(inbox, 0, 0);
+  importInbox(l, inbox);
+  expect(rows(l, "s")).toHaveLength(1);
+});
+
+test("uuid-less envelopes in one session stay distinct", () => {
+  const l = new Ledger(join(tmp(), "l.db"));
+  const e = (n: number) => ({ session_id: "same", usage: { input_tokens: n, output_tokens: 1 } });
+  recordEnvelope(l, e(1), "s", "2026-11-11T00:00:00Z");
+  recordEnvelope(l, e(2), "s", "2026-11-11T00:00:01Z");
+  expect(rows(l, "s")).toHaveLength(2);
+});
+
+test("importClaudeMem re-reads rows sharing the watermark epoch without double counting", () => {
+  const dir = tmp();
+  const path = join(dir, "cm.db");
+  const cm = new Database(path);
+  cm.exec(
+    "CREATE TABLE observations (id INTEGER PRIMARY KEY, discovery_tokens INTEGER, created_at_epoch INTEGER)",
+  );
+  cm.run("INSERT INTO observations VALUES (1, 100, 1794378957500)");
+  const l = new Ledger(join(dir, "l.db"));
+  expect(importClaudeMem(l, path)).toBe(1);
+  cm.run("INSERT INTO observations VALUES (2, 50, 1794378957500)");
+  importClaudeMem(l, path);
+  expect(rows(l, "claude-mem").map((r) => r.dedupe_key)).toEqual(["obs:1", "obs:2"]);
+});
+
+test("a bad epoch is skipped and counted; schema drift is counted", () => {
+  const dir = tmp();
+  const path = join(dir, "cm.db");
+  const cm = new Database(path);
+  cm.exec(
+    "CREATE TABLE observations (id INTEGER PRIMARY KEY, discovery_tokens INTEGER, created_at_epoch INTEGER)",
+  );
+  cm.run("INSERT INTO observations VALUES (1, 100, 9e18), (2, 5, 1794378957500)");
+  const l = new Ledger(join(dir, "l.db"));
+  importClaudeMem(l, path);
+  expect(rows(l, "claude-mem").map((r) => r.dedupe_key)).toEqual(["obs:2"]);
+  const shape = (k: string) =>
+    l.db.query("SELECT count FROM unknown_shapes WHERE shape = ?").get(k);
+  expect(shape("import:claude-mem:bad-epoch")).toEqual({ count: 1 });
+  const bad = join(dir, "x.db");
+  new Database(bad).exec("CREATE TABLE other (a)");
+  expect(importClaudeMem(l, bad)).toBe(0);
+  expect(importModelCalls(l, bad)).toBe(0);
+  expect(shape("import:claude-mem")).toEqual({ count: 1 });
+  expect(shape("import:mistake-mining")).toEqual({ count: 1 });
 });

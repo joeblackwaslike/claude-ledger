@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type { Ledger } from "./ledger";
 import type { UsageRow } from "./types";
@@ -40,6 +40,12 @@ function readOnly(path: string): Database | null {
   }
 }
 
+function importFailed(ledger: Ledger, name: string, e: unknown): 0 {
+  console.error(`quota-ledger: ${name} import failed (${e instanceof Error ? e.name : "unknown"})`);
+  ledger.countUnknown(`import:${name}`);
+  return 0;
+}
+
 export function importClaudeMem(ledger: Ledger, dbPath: string): number {
   const src = readOnly(dbPath);
   if (!src) return 0;
@@ -47,30 +53,40 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
     const mark = ledger.getOffset(CLAUDE_MEM_MARK)?.offset ?? 0;
     const found = src
       .query(
-        "SELECT id, discovery_tokens AS tokens, created_at_epoch AS epoch FROM observations WHERE created_at_epoch > ? AND discovery_tokens IS NOT NULL ORDER BY created_at_epoch, id",
+        "SELECT id, discovery_tokens AS tokens, created_at_epoch AS epoch FROM observations WHERE created_at_epoch >= ? AND discovery_tokens IS NOT NULL ORDER BY created_at_epoch, id",
       )
       .all(mark) as { id: number; tokens: number; epoch: number }[];
+    const fresh = found.filter((o) => !ledger.hasUsage("claude-mem", `obs:${o.id}`));
     if (!found.length) return 0;
+    let written = 0;
     ledger.transaction(() => {
-      for (const o of found)
+      for (const o of fresh) {
+        const d = new Date(o.epoch);
+        if (Number.isNaN(d.getTime())) {
+          ledger.countUnknown("import:claude-mem:bad-epoch");
+          continue;
+        }
         ledger.upsertUsage(
           sideRow({
             source: "claude-mem",
             dedupeKey: `obs:${o.id}`,
-            ts: new Date(o.epoch).toISOString(),
+            ts: d.toISOString(),
             input: o.tokens,
           }),
         );
-      ledger.setOffset(CLAUDE_MEM_MARK, Math.max(...found.map((o) => o.epoch)), Date.now());
+        written++;
+      }
+      ledger.setOffset(CLAUDE_MEM_MARK, Math.max(mark, ...found.map((o) => o.epoch)), Date.now());
     });
-    return found.length;
-  } catch {
-    return 0;
+    return written;
+  } catch (e) {
+    return importFailed(ledger, "claude-mem", e);
   } finally {
     src.close();
   }
 }
 
+/** Rows carry cost only; Phase 2 prefers `spawn:*` exact rows when both exist for the same period. */
 export function importModelCalls(ledger: Ledger, dbPath: string): number {
   const src = readOnly(dbPath);
   if (!src) return 0;
@@ -96,8 +112,8 @@ export function importModelCalls(ledger: Ledger, dbPath: string): number {
       ledger.setOffset(MODEL_CALLS_MARK, (found.at(-1) as { id: number }).id, Date.now());
     });
     return found.length;
-  } catch {
-    return 0;
+  } catch (e) {
+    return importFailed(ledger, "mistake-mining", e);
   } finally {
     src.close();
   }
@@ -134,7 +150,11 @@ export function recordEnvelope(
     ledger.upsertUsage(
       sideRow({
         source,
-        dedupeKey: str(envelope.uuid) ?? str(envelope.session_id) ?? `${ts}|${randomUUID()}`,
+        dedupeKey:
+          str(envelope.uuid) ??
+          createHash("sha256")
+            .update(JSON.stringify([source, ts, envelope]))
+            .digest("hex"),
         ts,
         input: num(u.input_tokens),
         output: num(u.output_tokens),
@@ -162,6 +182,7 @@ export function importInbox(ledger: Ledger, path: string): number {
   }
   try {
     const st = fstatSync(fd);
+    if (!st.isFile()) return 0;
     const stored = ledger.getOffset(path);
     const start = stored && stored.offset <= st.size ? stored.offset : 0;
     const buf = Buffer.alloc(st.size - start);
