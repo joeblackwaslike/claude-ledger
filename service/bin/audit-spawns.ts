@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { findSpawnSites, type Site } from "../src/audit";
+import { type AuditStats, findSpawnSites, type Site } from "../src/audit";
 
 const HOME = homedir();
 const GITHUB = join(HOME, "github", "joeblackwaslike");
@@ -26,7 +26,7 @@ function repoOf(file: string): string {
 function envelope(file: string, category: Site["category"]): string {
   if (category === "agent-sdk") return "sdk result message";
   try {
-    return /--output-format[\s"',=]+json/.test(readFileSync(file, "utf8")) ? "json" : "no json flag";
+    return /--output-format[\s"',=]+(stream-)?json/.test(readFileSync(file, "utf8")) ? "json" : "no json flag";
   } catch {
     return "?";
   }
@@ -49,7 +49,7 @@ function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
   return new Map([...m].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-export function render(roots: string[], sites: Site[]): string {
+export function render(roots: string[], sites: Site[], stats: AuditStats = { commentLines: 0 }): string {
   const sorted = [...sites].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const live = sorted.filter((s) => s.kind === "code" || s.kind === "config");
   const real = live.filter((s) => s.category !== "api-sdk");
@@ -64,9 +64,9 @@ export function render(roots: string[], sites: Site[]): string {
     "",
     `Roots searched: ${roots.length} (this worktree, \`~/.claude\`, ${roots.length - 2} repos under \`~/github/joeblackwaslike\`).`,
     "",
-    `Code/config spawn sites: ${real.length} lines in ${files.size} files (${covered} lines covered, ${real.length - covered} uncovered; ${coveredFiles.size} files covered, ${files.size - coveredFiles.size} uncovered). Docs hits: ${docs.length}. Test-file hits: ${tests.length}. api-sdk sites: ${api.length}.`,
+    `Code/config spawn sites: ${real.length} lines in ${files.size} files (${covered} lines covered, ${real.length - covered} uncovered; ${coveredFiles.size} files covered, ${files.size - coveredFiles.size} uncovered). Docs hits: ${docs.length}. Test-file hits: ${tests.length}. api-sdk sites: ${api.length}. Comment-only lines dropped: ${stats.commentLines}.`,
     "",
-    "A site is covered when its file references `ql-record`. Skipped under `~/.claude`: `projects/`, `plugins/marketplaces/` (third-party checkouts; the same code is audited in its own repo), `skills/.trash`, `skills/synced`. Lines over 1000 characters (minified bundles) are ignored.",
+    "A site is covered when its file references `ql-record`. Skipped under `~/.claude`: `projects/`, `plugins/marketplaces/` (third-party checkouts; the same code is audited in its own repo), `skills/.trash`, `skills/synced`. Lines over 1000 characters (minified bundles) are ignored. Settings, credentials, `.env*`, `*.pem`, `*.key` files and `~/.claude/quota-ledger/` are never searched or read. Comment-only lines are dropped, and `ql-record` only counts as coverage on a non-comment line. Paths under `scenarios/`, `data/`, `fixtures/` and test files are counted as test noise.",
     "",
   ];
   for (const [repo, list] of groupBy(real, (s) => repoOf(s.file))) {
@@ -86,6 +86,8 @@ if (import.meta.main) {
   const roots = args.length ? args.map((a) => resolve(a)) : defaultRoots();
   const claude = join(HOME, ".claude");
   const own = ["src/audit.ts", "test/audit.test.ts", "bin/audit-spawns.ts"].map((f) => join(WORKTREE, "ops", "quota-ledger", f));
-  const skip = [...own, ...["projects", "plugins/marketplaces", "skills/.trash", "skills/synced"].map((d) => join(claude, d))];
-  console.log(render(roots, findSpawnSites(roots, { skip })));
+  const skip = [...own, join(claude, "quota-ledger"), ...["projects", "plugins/marketplaces", "skills/.trash", "skills/synced"].map((d) => join(claude, d))];
+  const stats = { commentLines: 0 };
+  const sites = findSpawnSites(roots, { skip, stats });
+  console.log(render(roots, sites, stats));
 }

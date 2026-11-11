@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { findSpawnSites } from "../src/audit";
+import { findSpawnSites, isExcluded } from "../src/audit";
 
 function tree(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "ql-audit-"));
@@ -43,4 +43,105 @@ test("classifies covered, uncovered, sdk, argv, docs; ignores node_modules", () 
   expect(byName(sites, "api.ts")).toMatchObject([{ category: "api-sdk" }]);
   expect(byName(sites, "notes.md")).toMatchObject([{ kind: "docs" }]);
   expect(sites.some((s) => s.file.includes("node_modules"))).toBe(false);
+});
+
+test("multi-line argv without a quoted claude literal counts when file mentions claude", () => {
+  const root = tree({
+    "ProcessArgs.ts": [
+      "// builds CLI args for the Claude session",
+      "export function buildArgs(): string[] {",
+      "  const args: string[] = [",
+      "    '--print',",
+      "    '--output-format',",
+      "    'stream-json',",
+      "  ];",
+      "  return args;",
+      "}",
+      "",
+    ].join("\n"),
+    "unrelated.ts": "const a = ['--print'];\n",
+  });
+  const sites = findSpawnSites([root]);
+  expect(byName(sites, "ProcessArgs.ts")).toMatchObject([
+    { line: 4, category: "spawn" },
+    { line: 5, category: "spawn" },
+  ]);
+  expect(byName(sites, "unrelated.ts")).toEqual([]);
+});
+
+test("settings, credentials, env and key files are excluded and never matched", () => {
+  const root = tree({
+    "settings.json": '{"hook":"claude -p x"}\n',
+    "settings.local.json": '{"hook":"claude -p x"}\n',
+    "settings.json.bak.1": "claude -p x\n",
+    ".env": "X=claude -p x\n",
+    "id.pem": "claude -p x\n",
+    ".claude/quota-ledger/inbox.jsonl": "claude -p x\n",
+    ".claude/quota-ledger/note.sh": "claude -p x\n",
+    "ok.sh": "claude -p x\n",
+  });
+  const sites = findSpawnSites([root]);
+  expect(sites.map((s) => s.file.split("/").pop())).toEqual(["ok.sh"]);
+  for (const f of [
+    "settings.json",
+    "x/settings.local.json",
+    "a/remote-settings.json",
+    ".credentials.json",
+    ".env.local",
+    "k.pem",
+    "k.key",
+    "/h/.claude/quota-ledger/x.sh",
+  ]) {
+    expect(isExcluded(f)).toBe(true);
+  }
+  expect(isExcluded("/h/ops/quota-ledger/src/a.ts")).toBe(false);
+});
+
+test("comment mentions neither count, nor cover; comment lines are tallied", () => {
+  const root = tree({
+    "mention.sh": "# pipe through ql-record.ts someday\n# claude -p is used below\nclaude -p x\n",
+    "only-comment.ts": "// run claude -p manually\n/* claude --print */\n * claude -p\n",
+  });
+  const stats = { commentLines: 0 };
+  const sites = findSpawnSites([root], { stats });
+  expect(byName(sites, "mention.sh")).toMatchObject([{ line: 3, covered: false }]);
+  expect(byName(sites, "only-comment.ts")).toEqual([]);
+  expect(stats.commentLines).toBe(4);
+});
+
+test("scenarios, data and fixtures paths are classified as test noise", () => {
+  const root = tree({
+    "evals/scenarios/TC-1/scenario.json": '{"cmd":"claude -p x"}\n',
+    "data/lessons.json": '{"t":"claude -p x"}\n',
+    "fixtures/a.sh": "claude -p x\n",
+  });
+  const sites = findSpawnSites([root]);
+  expect(sites.map((s) => s.kind)).toEqual(["test", "test", "test"]);
+});
+
+test("query( calls are flagged only in files importing the Agent SDK", () => {
+  const root = tree({
+    "sdk.ts":
+      'import { query } from "@anthropic-ai/claude-agent-sdk";\nconst r = query({});\ndb.query("x");\n',
+    "db.ts": "const r = query(sql);\n",
+  });
+  const sites = findSpawnSites([root]);
+  expect(byName(sites, "sdk.ts").map((s) => [s.line, s.pattern])).toEqual([
+    [1, "claude-agent-sdk"],
+    [2, "query("],
+  ]);
+  expect(byName(sites, "db.ts")).toEqual([]);
+});
+
+test("skip option drops files under the given prefixes", () => {
+  const root = tree({ "a/x.sh": "claude -p x\n", "b/y.sh": "claude -p x\n" });
+  const sites = findSpawnSites([root], { skip: [join(root, "a")] });
+  expect(sites.map((s) => s.file.split("/").pop())).toEqual(["y.sh"]);
+});
+
+test("ps -p and lsof -p argv in a file that mentions claude are not spawn sites", () => {
+  const root = tree({
+    "pid.ts": "// claude helper\nconst r = spawnSync('ps', ['-p', String(pid)]);\n",
+  });
+  expect(findSpawnSites([root])).toEqual([]);
 });

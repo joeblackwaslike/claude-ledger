@@ -12,7 +12,8 @@ export type Site = {
   kind: Kind;
 };
 
-export type AuditOptions = { skip?: string[] };
+export type AuditStats = { commentLines: number };
+export type AuditOptions = { skip?: string[]; stats?: AuditStats };
 
 const CODE = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".sh", ".bash", ".zsh", ""]);
 const CONFIG = new Set([".json", ".yaml", ".yml", ".toml", ".plist"]);
@@ -38,7 +39,20 @@ const EXCLUDE_GLOBS = [
   "package-lock.json",
   "bun.lock",
   "bun.lockb",
+  "settings*.json",
+  "*settings.json.bak*",
+  "remote-settings.json",
+  ".credentials*",
+  ".env*",
+  "*.pem",
+  "*.key",
+  "**/.claude/quota-ledger",
 ];
+
+const SENSITIVE_PATH =
+  /(^|\/)(settings[^/]*\.json|[^/]*settings\.json\.bak[^/]*|remote-settings\.json|\.credentials[^/]*|\.env[^/]*|[^/]*\.pem|[^/]*\.key)$|\/\.claude\/quota-ledger\//;
+
+export const isExcluded = (file: string): boolean => SENSITIVE_PATH.test(file);
 
 const RG_PATTERN = [
   String.raw`claude(\.exe)?\s+(-p\b|--print\b|--output-format\b)`,
@@ -53,6 +67,7 @@ const RG_PATTERN = [
   "@anthropic-ai/sdk",
   String.raw`anthropic\.(Async)?Anthropic\(`,
   String.raw`api\.anthropic\.com`,
+  String.raw`\bquery\s*\(`,
 ].join("|");
 
 const CLAUDE_CMD = /claude(\.exe)?\s+(-p\b|--print\b|--output-format\b)/;
@@ -62,9 +77,15 @@ const IMPORT_LINE = /\bimport\b|\brequire\(|\bfrom\s+['"]?(@anthropic|claude)/;
 const MINIFIED_LINE = 1000;
 const API_LINE =
   /api\.anthropic\.com|messages\.create|new Anthropic\(|@anthropic-ai\/sdk|anthropic\.(Async)?Anthropic\(/;
-const CLAUDE_BIN = /['"`]claude['"`]/;
+const PROCESS_TOOL = /['"](ps|lsof|pgrep|pkill)['"]|\b(ps|lsof|pgrep)\s+(-\w+\s+)*-p\b/;
+const CLAUDE_HINT = /claude/i;
+const SDK_FILE = /(claude-agent-sdk|claude_agent_sdk|claude-code\/sdk)/;
+const QUERY_CALL = /(^|[^.\w])query\s*\(/;
+const COMMENT_LINE = /^\s*(\/\/|#(?!!)|\*|\/\*|<!--)/;
+const isComment = (line: string) => COMMENT_LINE.test(line);
 
-const TEST_PATH = /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/|\/fixtures?\/)/;
+const TEST_PATH =
+  /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/|\/fixtures?\/|\/scenarios?\/|\/data\/)/;
 
 function kindOf(file: string): Kind | null {
   const ext = extname(file).toLowerCase();
@@ -77,7 +98,8 @@ function kindOf(file: string): Kind | null {
 
 function classify(
   text: string,
-  hasClaudeBin: boolean,
+  hasClaudeHint: boolean,
+  importsSdk: boolean,
 ): { category: Category; pattern: string } | null {
   const cmd = CLAUDE_CMD.exec(text);
   if (cmd) return { category: "spawn", pattern: cmd[0].replace(/\s+/g, " ") };
@@ -87,7 +109,9 @@ function classify(
   if (API_LINE.test(text))
     return { category: "api-sdk", pattern: API_LINE.exec(text)?.[0] ?? "api" };
   const flag = ARGV_FLAG.exec(text);
-  if (flag && hasClaudeBin) return { category: "spawn", pattern: `argv ${flag[0]}` };
+  if (flag && hasClaudeHint && !PROCESS_TOOL.test(text))
+    return { category: "spawn", pattern: `argv ${flag[0]}` };
+  if (importsSdk && QUERY_CALL.test(text)) return { category: "agent-sdk", pattern: "query(" };
   return null;
 }
 
@@ -103,14 +127,19 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
   const proc = Bun.spawnSync(args, { stdout: "pipe", stderr: "ignore" });
   const out = proc.stdout.toString();
 
-  const fileInfo = new Map<string, { covered: boolean; hasClaudeBin: boolean } | null>();
+  const fileInfo = new Map<
+    string,
+    { covered: boolean; hasClaudeHint: boolean; importsSdk: boolean } | null
+  >();
   const info = (file: string) => {
     if (!fileInfo.has(file)) {
       try {
-        const body = readFileSync(file, "utf8");
+        const lines = readFileSync(file, "utf8").split("\n");
+        const code = lines.filter((l) => !isComment(l));
         fileInfo.set(file, {
-          covered: body.includes("ql-record"),
-          hasClaudeBin: CLAUDE_BIN.test(body),
+          covered: code.some((l) => l.includes("ql-record")),
+          hasClaudeHint: lines.some((l) => CLAUDE_HINT.test(l)),
+          importsSdk: code.some((l) => SDK_FILE.test(l) && IMPORT_LINE.test(l)),
         });
       } catch {
         fileInfo.set(file, null);
@@ -130,13 +159,17 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
     }
     if (ev.type !== "match") continue;
     const file = ev.data.path.text;
-    if (opts.skip?.some((p) => file.startsWith(p))) continue;
+    if (isExcluded(file) || opts.skip?.some((p) => file.startsWith(p))) continue;
     const kind = kindOf(file);
     const fi = info(file);
     if (!kind || !fi) continue;
     const text = ev.data.lines.text ?? "";
     if (text.length > MINIFIED_LINE) continue;
-    const hit = classify(text, fi.hasClaudeBin);
+    if (kind !== "docs" && isComment(text)) {
+      if (opts.stats) opts.stats.commentLines++;
+      continue;
+    }
+    const hit = classify(text, fi.hasClaudeHint, fi.importsSdk);
     if (!hit || (hit.category !== "spawn" && kind !== "code")) continue;
     sites.push({ file, line: ev.data.line_number, covered: fi.covered, kind, ...hit });
   }
