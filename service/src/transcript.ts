@@ -42,7 +42,15 @@ const SKIP_TYPES = new Set([
   "started",
   "result",
   "launched",
+  "progress",
+  "worktree-state",
+  "frame-link",
+  "agent-setting",
+  "continued-in",
 ]);
+
+const isThirdPartyModel = (model: unknown): boolean =>
+  typeof model === "string" && model !== "<synthetic>" && !model.startsWith("claude-");
 
 const counters = (u: Record<string, unknown> | null | undefined): number[] => {
   if (!u || typeof u !== "object") return [];
@@ -90,7 +98,7 @@ const assistantSchema = z
     timestamp: z.string(),
     cwd: z.string().nullish(),
     gitBranch: z.string().nullish(),
-    requestId: z.string(),
+    requestId: z.string().nullish(),
     message: z
       .object({
         id: z.string(),
@@ -124,6 +132,9 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   if (typeof type === "string" && SKIP_TYPES.has(type)) return { kind: "skip" };
   if (type !== "assistant") return unknown(`type:${String(type)}`);
   if (isNonBilling(raw as Parameters<typeof isNonBilling>[0])) return { kind: "skip" };
+  if (isThirdPartyModel((raw as { message?: { model?: unknown } }).message?.model)) {
+    return { kind: "skip" };
+  }
 
   const parsed = assistantSchema.safeParse(raw);
   if (!parsed.success) {
@@ -132,7 +143,7 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   const { timestamp, cwd, gitBranch, requestId, message } = parsed.data;
   const u = message.usage;
   if (counters(u).length === 0) return unknown("assistant:usage-without-counters");
-  const dedupeKey = `${message.id}|${requestId}`;
+  const dedupeKey = `${message.id}|${requestId ?? ""}`;
   const split = u.cache_creation;
   const has5m = typeof split?.ephemeral_5m_input_tokens === "number";
   const has1h = typeof split?.ephemeral_1h_input_tokens === "number";

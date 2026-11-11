@@ -187,6 +187,11 @@ describe("non-billing records are skipped", () => {
     "started",
     "result",
     "launched",
+    "progress",
+    "worktree-state",
+    "frame-link",
+    "agent-setting",
+    "continued-in",
   ])("%s", (type) => {
     expect(parseLine(JSON.stringify({ type }), ctx)).toEqual({ kind: "skip" });
   });
@@ -233,6 +238,23 @@ describe("non-billing records are skipped", () => {
   test("assistant without usage stays unknown", () => {
     const line = JSON.stringify({ type: "assistant", timestamp: "t", message: { id: "m" } });
     expect(parseLine(line, ctx).kind).toBe("unknown");
+  });
+
+  test("reply without requestId is parsed with an id-only key", () => {
+    const line = JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-11-08T08:45:04.845Z",
+      message: { id: "m1", model: "claude-opus-4-7", usage: { output_tokens: 7 }, content: [] },
+    });
+    const r = parseLine(line, ctx);
+    expect(r.kind).toBe("usage");
+    if (r.kind === "usage") expect(r.usage.dedupeKey).toBe("m1|");
+  });
+
+  test("reply from a non-Claude model is skip", () => {
+    expect(parseLine(reply({ model: "glm-4.7" }, { output_tokens: 5 }), ctx)).toEqual({
+      kind: "skip",
+    });
   });
 
   test("unrecognized type stays unknown", () => {
