@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS meter_samples (
   status TEXT,
   PRIMARY KEY (ts, source, window)
 );
+CREATE TABLE IF NOT EXISTS meter_extra (
+  ts TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value TEXT,
+  PRIMARY KEY (ts, key)
+);
 CREATE TABLE IF NOT EXISTS usage (
   source TEXT NOT NULL,
   dedupe_key TEXT NOT NULL,
@@ -140,6 +146,15 @@ export class Ledger {
     );
     this.transaction(() => {
       for (const r of rows) stmt.run(r.ts, r.source, r.window, r.utilization, r.resetsAt, r.status);
+    });
+  }
+
+  insertMeterExtra(ts: string, entries: Record<string, string>): void {
+    const stmt = this.db.query(
+      "INSERT OR IGNORE INTO meter_extra (ts, key, value) VALUES (?, ?, ?)",
+    );
+    this.transaction(() => {
+      for (const [k, v] of Object.entries(entries)) stmt.run(ts, k, v);
     });
   }
 

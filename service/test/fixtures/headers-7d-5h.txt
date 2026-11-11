@@ -1,0 +1,15 @@
+HTTP/2 200 
+content-type: application/json
+anthropic-ratelimit-unified-overage-status: rejected
+anthropic-ratelimit-unified-representative-claim: seven_day
+anthropic-ratelimit-unified-reset: 1794942000
+anthropic-ratelimit-unified-7d-reset: 1794942000
+anthropic-ratelimit-unified-7d-status: allowed
+anthropic-ratelimit-unified-fallback-percentage: 0.5
+anthropic-ratelimit-unified-overage-disabled-reason: org_level_disabled
+anthropic-ratelimit-unified-7d-utilization: 0.05
+anthropic-ratelimit-unified-status: allowed
+anthropic-ratelimit-unified-5h-utilization: 0.31
+anthropic-ratelimit-unified-5h-reset: 1794800000
+anthropic-ratelimit-unified-5h-status: allowed_warning
+
