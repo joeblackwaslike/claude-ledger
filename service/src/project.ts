@@ -6,5 +6,6 @@ export function repoRootOf(cwd: string): string {
 }
 
 export function projectOf(cwd: string): string {
+  if (/\/\.claude-mem\/observer-sessions[^/]*(\/|$)/.test(cwd)) return "claude-mem";
   return basename(repoRootOf(cwd));
 }

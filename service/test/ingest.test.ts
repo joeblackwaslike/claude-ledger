@@ -11,7 +11,7 @@ const line = (n: number, out: number, extra: object = {}) =>
   JSON.stringify({
     type: "assistant",
     timestamp: `2026-11-08T08:45:0${n}.000Z`,
-    cwd: "/x/agent-harness/.worktrees/quota-ledger",
+    cwd: `${repo}/.worktrees/quota-ledger`,
     gitBranch: "feat",
     requestId: `req_${n}`,
     message: {
@@ -24,6 +24,7 @@ const line = (n: number, out: number, extra: object = {}) =>
   });
 
 let dir: string;
+let repo: string;
 let ledger: Ledger;
 let calls: number;
 const lookupRoots: string[] = [];
@@ -38,6 +39,8 @@ const opts = {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ql-ingest-"));
   ledger = new Ledger(join(dir, "l.db"));
+  repo = join(dir, "agent-harness");
+  mkdirSync(join(repo, ".git"), { recursive: true });
   calls = 0;
   lookupRoots.length = 0;
 });
@@ -59,7 +62,7 @@ describe("ingestFile", () => {
     expect(r.map((x) => x.turn_index)).toEqual([0, 1, 2]);
     expect(r[0]).toMatchObject({ project: "agent-harness", pr: 42, work_kind: "coding" });
     expect(calls).toBe(1);
-    expect(lookupRoots).toEqual(["/x/agent-harness"]);
+    expect(lookupRoots).toEqual([repo]);
     expect((await ingestFile(ledger, f, opts)).rows).toBe(0);
     expect(rows().length).toBe(3);
   });
@@ -192,7 +195,7 @@ describe("ingestFile resume details", () => {
     expect(c.count).toBe(1);
   });
 
-  test("failed lookups are not cached", async () => {
+  test("failed lookups are negative-cached", async () => {
     const f = join(dir, "fail.jsonl");
     writeFileSync(f, `${line(1, 10)}\n`);
     await ingestFile(ledger, f, {
@@ -201,7 +204,119 @@ describe("ingestFile resume details", () => {
       },
     });
     expect(rows()[0]?.pr).toBeNull();
-    expect(ledger.db.query("SELECT count(*) AS n FROM pr_cache").get()).toEqual({ n: 0 });
+    expect(ledger.db.query("SELECT count(*) AS n FROM pr_cache").get()).toEqual({ n: 1 });
+  });
+});
+
+describe("multi-line replies", () => {
+  const block = (content: object, out = 5) =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-11-08T08:45:01.000Z",
+      cwd: repo,
+      gitBranch: "feat",
+      requestId: "req_m",
+      message: {
+        id: "msg_m",
+        model: "claude-sonnet-5-5",
+        usage: { input_tokens: 1, output_tokens: out, cache_read_input_tokens: 2 },
+        content: [content],
+      },
+    });
+
+  test("every block line of one reply stores its tool_uses and work_kind uses all of them", async () => {
+    const f = join(dir, "multi.jsonl");
+    const lines = [
+      block({ type: "thinking", thinking: "hm" }),
+      block({ type: "text", text: "ok" }),
+      block({ type: "tool_use", id: "tu_a", name: "Read", input: {} }),
+      block({ type: "tool_use", id: "tu_b", name: "Edit", input: {} }),
+    ];
+    writeFileSync(f, `${lines.join("\n")}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(ledger.db.query("SELECT count(*) AS n FROM tool_uses").get()).toEqual({ n: 2 });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ work_kind: "coding", turn_index: 0, kind: "startup" });
+    await ingestFile(ledger, f, opts);
+    appendFileSync(f, `${lines.join("\n")}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(ledger.db.query("SELECT count(*) AS n FROM tool_uses").get()).toEqual({ n: 2 });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
+describe("turn counter", () => {
+  test("only transcript rows of the session are counted", async () => {
+    ledger.upsertUsage({
+      source: "spawn:x",
+      dedupeKey: "k",
+      ts: "2026-11-08T00:00:00.000Z",
+      input: 1,
+      output: 1,
+      cacheWrite5m: 0,
+      cacheWrite1h: 0,
+      cacheRead: 0,
+      model: null,
+      exact: 0,
+      costUsd: null,
+      kind: null,
+      sessionId: "sess-9",
+      agentId: null,
+      parentSessionId: null,
+      agentType: null,
+      spawnDepth: null,
+      project: null,
+      branch: null,
+      pr: null,
+      workKind: null,
+      turnIndex: null,
+    });
+    const f = join(dir, "sess-9.jsonl");
+    writeFileSync(f, `${line(1, 10)}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(rows("source = 'transcript'")[0]).toMatchObject({ turn_index: 0, kind: "startup" });
+  });
+});
+
+describe("pr lookup skips and negative cache", () => {
+  const T0 = Date.parse("2026-11-08T00:00:00Z");
+  const counting = () => {
+    let n = 0;
+    return { count: () => n, lookup: async () => ++n };
+  };
+
+  test("empty branch and HEAD are skipped", async () => {
+    const c = counting();
+    await refreshPr(ledger, c.lookup, "", "r", repo, T0);
+    await refreshPr(ledger, c.lookup, "HEAD", "r", repo, T0);
+    expect(c.count()).toBe(0);
+  });
+
+  test("a repo root without .git is skipped, a .git file counts", async () => {
+    const c = counting();
+    const bare = join(dir, "bare");
+    mkdirSync(bare);
+    await refreshPr(ledger, c.lookup, "b", "r", bare, T0);
+    expect(c.count()).toBe(0);
+    const wt = join(dir, "wt");
+    mkdirSync(wt);
+    writeFileSync(join(wt, ".git"), "gitdir: x");
+    await refreshPr(ledger, c.lookup, "b", "r", wt, T0);
+    expect(c.count()).toBe(1);
+  });
+
+  test("failure is cached for an hour, success for a day", async () => {
+    let n = 0;
+    const lookup = async () => {
+      n++;
+      throw new Error("gh down");
+    };
+    await refreshPr(ledger, lookup, "b", "r", repo, T0);
+    await refreshPr(ledger, lookup, "b", "r", repo, T0 + 30 * 60_000);
+    expect(n).toBe(1);
+    expect(cachedPr(ledger, "b", "r", T0 + 30 * 60_000)).toEqual({ hit: true, pr: null });
+    await refreshPr(ledger, lookup, "b", "r", repo, T0 + 61 * 60_000);
+    expect(n).toBe(2);
   });
 });
 
@@ -247,11 +362,11 @@ describe("pr", () => {
     let n = 0;
     const lookup = async () => ++n;
     const t0 = Date.parse("2026-11-08T00:00:00Z");
-    await refreshPr(ledger, lookup, "b", "r", "/r", t0);
-    await refreshPr(ledger, lookup, "b", "r", "/r", t0 + 23 * 3600_000);
+    await refreshPr(ledger, lookup, "b", "r", repo, t0);
+    await refreshPr(ledger, lookup, "b", "r", repo, t0 + 23 * 3600_000);
     expect(n).toBe(1);
     expect(cachedPr(ledger, "b", "r", t0 + 23 * 3600_000)).toEqual({ hit: true, pr: 1 });
-    await refreshPr(ledger, lookup, "b", "r", "/r", t0 + 25 * 3600_000);
+    await refreshPr(ledger, lookup, "b", "r", repo, t0 + 25 * 3600_000);
     expect(n).toBe(2);
   });
 });
@@ -270,5 +385,10 @@ describe("projectOf", () => {
   test("maps worktree paths to parent repo", async () => {
     expect(projectOf("/x/agent-harness/.worktrees/quota-ledger")).toBe("agent-harness");
     expect(projectOf("/x/other")).toBe("other");
+  });
+
+  test("maps claude-mem observer session cwds to claude-mem", async () => {
+    expect(projectOf("/Users/joe/.claude-mem/observer-sessions")).toBe("claude-mem");
+    expect(projectOf("/Users/joe/.claude-mem/observer-sessions-2/abc")).toBe("claude-mem");
   });
 });

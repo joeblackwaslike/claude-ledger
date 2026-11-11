@@ -79,6 +79,26 @@ async function firstPromptOf(file: string, size: number): Promise<string | null>
 
 type Counter = { n: number };
 
+function recomputeWorkKind(
+  ledger: Ledger,
+  source: string,
+  dedupeKey: string,
+  sessionId: string | null,
+  firstPrompt: string | null,
+): void {
+  const names = ledger.db
+    .query("SELECT tool FROM tool_uses WHERE session_id = ? AND usage_dedupe_key = ?")
+    .all(sessionId, dedupeKey) as Array<{ tool: string }>;
+  ledger.db.query("UPDATE usage SET work_kind = ? WHERE source = ? AND dedupe_key = ?").run(
+    workKind(
+      names.map((n) => n.tool),
+      firstPrompt,
+    ),
+    source,
+    dedupeKey,
+  );
+}
+
 function place(
   ledger: Ledger,
   res: Usage,
@@ -90,7 +110,12 @@ function place(
   const prev = ledger.db
     .query("SELECT output, turn_index FROM usage WHERE source = ? AND dedupe_key = ?")
     .get(u.source, u.dedupeKey) as { output: number | null; turn_index: number | null } | null;
-  if (prev && (u.output ?? -1) <= (prev.output ?? -1)) return false;
+  if (prev && (u.output ?? -1) <= (prev.output ?? -1)) {
+    if (res.tools.length === 0) return false;
+    for (const t of res.tools) ledger.insertToolUse(t);
+    recomputeWorkKind(ledger, u.source, u.dedupeKey, u.sessionId, firstPrompt);
+    return false;
+  }
   const turnIndex = prev?.turn_index ?? counter.n++;
   const repo = u.project ? projectOf(u.project) : null;
   ledger.upsertUsage({
@@ -106,6 +131,9 @@ function place(
   });
   for (let i = 0; i < res.unknownTools; i++) ledger.countUnknown("tool_use");
   for (const t of res.tools) ledger.insertToolUse(t);
+  if (res.tools.length > 0) {
+    recomputeWorkKind(ledger, u.source, u.dedupeKey, u.sessionId, firstPrompt);
+  }
   return true;
 }
 
@@ -126,7 +154,9 @@ export async function ingestFile(
   const counter: Counter = {
     n: (
       ledger.db
-        .query("SELECT count(*) AS n FROM usage WHERE session_id = ? AND agent_id IS ?")
+        .query(
+          "SELECT count(*) AS n FROM usage WHERE source = 'transcript' AND session_id = ? AND agent_id IS ?",
+        )
         .get(ctx.sessionId, ctx.agentId) as { n: number }
     ).n,
   };

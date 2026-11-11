@@ -68,7 +68,7 @@ const row = ledger.db
   .query(
     `SELECT sum(input) AS input, sum(output) AS output,
             sum(coalesce(cache_write_5m,0) + coalesce(cache_write_1h,0)) AS cw, sum(cache_read) AS cr, count(*) AS n
-     FROM usage WHERE ts >= ? AND ts < ?`,
+     FROM usage WHERE source = 'transcript' AND ts >= ? AND ts < ?`,
   )
   .get(`${start}T00:00:00`, `${endExclusive}T00:00:00`) as {
   input: number;

@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Ledger } from "./ledger";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
+const FAILURE_TTL_MS = 60 * 60 * 1000;
 
 export type PrLookup = (branch: string, repoRoot: string) => Promise<number | null>;
 export type Spawn = (cmd: string[], cwd: string) => Promise<{ exitCode: number; stdout: string }>;
@@ -44,16 +47,18 @@ export async function refreshPr(
   repoRoot: string,
   now = Date.now(),
 ): Promise<void> {
+  if (!branch || branch === "HEAD" || !existsSync(join(repoRoot, ".git"))) return;
   if (cachedPr(ledger, branch, repo, now).hit) return;
-  let pr: number | null;
+  let pr: number | null = null;
+  let fetchedAt = now;
   try {
     pr = await lookup(branch, repoRoot);
   } catch {
-    return;
+    fetchedAt = now - (TTL_MS - FAILURE_TTL_MS);
   }
   ledger.db
     .query(
       "INSERT INTO pr_cache (branch, repo, pr, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT (branch, repo) DO UPDATE SET pr = excluded.pr, fetched_at = excluded.fetched_at",
     )
-    .run(branch, repo, pr, new Date(now).toISOString());
+    .run(branch, repo, pr, new Date(fetchedAt).toISOString());
 }
