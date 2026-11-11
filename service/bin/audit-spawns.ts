@@ -1,0 +1,91 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { findSpawnSites, type Site } from "../src/audit";
+
+const HOME = homedir();
+const GITHUB = join(HOME, "github", "joeblackwaslike");
+const WORKTREE = resolve(import.meta.dir, "..", "..", "..");
+
+function defaultRoots(): string[] {
+  const repos = readdirSync(GITHUB, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(GITHUB, d.name, ".git")))
+    .map((d) => join(GITHUB, d.name));
+  return [WORKTREE, join(HOME, ".claude"), ...repos.filter((r) => !WORKTREE.startsWith(`${r}/`))];
+}
+
+const show = (p: string) => (p.startsWith(HOME) ? `~${p.slice(HOME.length)}` : p);
+
+function repoOf(file: string): string {
+  if (file.startsWith(`${WORKTREE}/`)) return "agent-harness (this worktree)";
+  if (file.startsWith(`${GITHUB}/`)) return file.slice(GITHUB.length + 1).split("/")[0] ?? file;
+  if (file.startsWith(join(HOME, ".claude"))) return "~/.claude";
+  return "other";
+}
+
+function envelope(file: string, category: Site["category"]): string {
+  if (category === "agent-sdk") return "sdk result message";
+  try {
+    return /--output-format[\s"',=]+json/.test(readFileSync(file, "utf8")) ? "json" : "no json flag";
+  } catch {
+    return "?";
+  }
+}
+
+function table(sites: Site[], withStatus = true): string[] {
+  const head = withStatus ? "| file | lines | pattern | envelope | status |" : "| file | lines | pattern |";
+  const rows = [head, withStatus ? "|---|---|---|---|---|" : "|---|---|---|"];
+  for (const [file, list] of groupBy(sites, (s) => s.file)) {
+    const lines = list.map((s) => s.line).join(", ");
+    const patterns = [...new Set(list.map((s) => `\`${s.pattern}\``))].join(" ");
+    rows.push(`| \`${show(file)}\` | ${lines} | ${patterns}${withStatus ? ` | ${envelope(file, list[0]?.category ?? "spawn")} | ${list[0]?.covered ? "covered" : "uncovered"}` : ""} |`);
+  }
+  return rows;
+}
+
+function groupBy<T>(items: T[], key: (t: T) => string): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const i of items) m.set(key(i), [...(m.get(key(i)) ?? []), i]);
+  return new Map([...m].sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function render(roots: string[], sites: Site[]): string {
+  const sorted = [...sites].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  const live = sorted.filter((s) => s.kind === "code" || s.kind === "config");
+  const real = live.filter((s) => s.category !== "api-sdk");
+  const api = live.filter((s) => s.category === "api-sdk");
+  const docs = sorted.filter((s) => s.kind === "docs");
+  const tests = sorted.filter((s) => s.kind === "test");
+  const files = new Set(real.map((s) => s.file));
+  const coveredFiles = new Set(real.filter((s) => s.covered).map((s) => s.file));
+  const covered = real.filter((s) => s.covered).length;
+  const out: string[] = [
+    "# Quota ledger spawn-site audit",
+    "",
+    `Roots searched: ${roots.length} (this worktree, \`~/.claude\`, ${roots.length - 2} repos under \`~/github/joeblackwaslike\`).`,
+    "",
+    `Code/config spawn sites: ${real.length} lines in ${files.size} files (${covered} lines covered, ${real.length - covered} uncovered; ${coveredFiles.size} files covered, ${files.size - coveredFiles.size} uncovered). Docs hits: ${docs.length}. Test-file hits: ${tests.length}. api-sdk sites: ${api.length}.`,
+    "",
+    "A site is covered when its file references `ql-record`. Skipped under `~/.claude`: `projects/`, `plugins/marketplaces/` (third-party checkouts; the same code is audited in its own repo), `skills/.trash`, `skills/synced`. Lines over 1000 characters (minified bundles) are ignored.",
+    "",
+  ];
+  for (const [repo, list] of groupBy(real, (s) => repoOf(s.file))) {
+    out.push(`## ${repo}`, "", ...table(list), "");
+  }
+  out.push("## api-sdk (may use subscription OAuth token?)", "", "Coverage is not claimed for these.", "");
+  out.push(...(api.length ? table(api, false) : ["(none)"]), "");
+  const counts = [...groupBy(docs, (s) => repoOf(s.file))].map(([r, l]) => `- ${r}: ${l.length}`);
+  const testCounts = [...groupBy(tests, (s) => repoOf(s.file))].map(([r, l]) => `- ${r}: ${l.length}`);
+  out.push("<details><summary>Docs hits (markdown that mentions a command)</summary>", "", ...counts, "", "</details>", "");
+  out.push("<details><summary>Test and fixture file hits</summary>", "", ...testCounts, "", "</details>", "");
+  return out.join("\n");
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const roots = args.length ? args.map((a) => resolve(a)) : defaultRoots();
+  const claude = join(HOME, ".claude");
+  const own = ["src/audit.ts", "test/audit.test.ts", "bin/audit-spawns.ts"].map((f) => join(WORKTREE, "ops", "quota-ledger", f));
+  const skip = [...own, ...["projects", "plugins/marketplaces", "skills/.trash", "skills/synced"].map((d) => join(claude, d))];
+  console.log(render(roots, findSpawnSites(roots, { skip })));
+}
