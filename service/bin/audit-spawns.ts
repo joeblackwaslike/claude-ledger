@@ -1,16 +1,14 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AuditStats, findSpawnSites, type Site } from "../src/audit";
+import { type AuditStats, discoverRoots, findSpawnSites, type Site } from "../src/audit";
 
 const HOME = homedir();
 const GITHUB = join(HOME, "github", "joeblackwaslike");
 const WORKTREE = resolve(import.meta.dir, "..", "..", "..");
 
 function defaultRoots(): string[] {
-  const repos = readdirSync(GITHUB, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(join(GITHUB, d.name, ".git")))
-    .map((d) => join(GITHUB, d.name));
+  const repos = discoverRoots(GITHUB);
   return [WORKTREE, join(HOME, ".claude"), ...repos.filter((r) => !WORKTREE.startsWith(`${r}/`))];
 }
 

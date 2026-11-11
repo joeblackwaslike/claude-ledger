@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { extname } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
 
 export type Category = "spawn" | "agent-sdk" | "api-sdk";
 export type Kind = "code" | "config" | "docs" | "test";
@@ -40,8 +40,8 @@ const EXCLUDE_GLOBS = [
   "bun.lock",
   "bun.lockb",
   "settings*.json",
-  "*settings.json.bak*",
-  "remote-settings.json",
+  "*settings.json*",
+  "remote-settings*",
   ".credentials*",
   ".env*",
   "*.pem",
@@ -50,7 +50,7 @@ const EXCLUDE_GLOBS = [
 ];
 
 const SENSITIVE_PATH =
-  /(^|\/)(settings[^/]*\.json|[^/]*settings\.json\.bak[^/]*|remote-settings\.json|\.credentials[^/]*|\.env[^/]*|[^/]*\.pem|[^/]*\.key)$|\/\.claude\/quota-ledger\//;
+  /(^|\/)(settings[^/]*\.json|[^/]*settings\.json[^/]*|remote-settings[^/]*|\.credentials[^/]*|\.env[^/]*|[^/]*\.pem|[^/]*\.key)$|\/\.claude\/[^/]*settings[^/]*$|\/\.claude\/quota-ledger\//;
 
 export const isExcluded = (file: string): boolean => SENSITIVE_PATH.test(file);
 
@@ -84,12 +84,13 @@ const QUERY_CALL = /(^|[^.\w])query\s*\(/;
 const COMMENT_LINE = /^\s*(\/\/|#(?!!)|\*|\/\*|<!--)/;
 const isComment = (line: string) => COMMENT_LINE.test(line);
 
-const TEST_PATH =
-  /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/|\/fixtures?\/|\/scenarios?\/|\/data\/)/;
+const TEST_PATH = /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/|\/fixtures?\/|\/scenarios?\/)/;
+const DATA_PATH = /\/(scenarios?|data)\//;
 
 function kindOf(file: string): Kind | null {
   const ext = extname(file).toLowerCase();
-  if (TEST_PATH.test(file) && (CODE.has(ext) || CONFIG.has(ext))) return "test";
+  const noisy = TEST_PATH.test(file) || (DATA_PATH.test(file) && !file.includes("/src/"));
+  if (noisy && (CODE.has(ext) || CONFIG.has(ext))) return "test";
   if (CODE.has(ext)) return "code";
   if (CONFIG.has(ext)) return "config";
   if (ext === ".md" || ext === ".mdx") return "docs";
@@ -174,4 +175,22 @@ export function findSpawnSites(roots: string[], opts: AuditOptions = {}): Site[]
     sites.push({ file, line: ev.data.line_number, covered: fi.covered, kind, ...hit });
   }
   return sites;
+}
+
+const subdirs = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== "node_modules")
+    .map((d) => join(dir, d.name));
+
+export function discoverRoots(base: string): string[] {
+  const roots: string[] = [];
+  for (const child of subdirs(base)) {
+    if (existsSync(join(child, ".git"))) {
+      roots.push(child);
+      continue;
+    }
+    const nested = subdirs(child).filter((g) => existsSync(join(g, ".git")));
+    roots.push(...(nested.length ? nested : [child]));
+  }
+  return roots;
 }

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { findSpawnSites, isExcluded } from "../src/audit";
+import { discoverRoots, findSpawnSites, isExcluded } from "../src/audit";
 
 function tree(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "ql-audit-"));
@@ -144,4 +144,36 @@ test("ps -p and lsof -p argv in a file that mentions claude are not spawn sites"
     "pid.ts": "// claude helper\nconst r = spawnSync('ps', ['-p', String(pid)]);\n",
   });
   expect(findSpawnSites([root])).toEqual([]);
+});
+
+test("discoverRoots finds direct, nested and plain roots", () => {
+  const base = tree({
+    "direct/.git/HEAD": "x",
+    "nested/inner/.git/HEAD": "x",
+    "nested/other/.git/HEAD": "x",
+    "nested/readme.txt": "x",
+    "plain/a.sh": "claude -p x\n",
+  });
+  const roots = discoverRoots(base)
+    .map((r) => r.slice(base.length + 1))
+    .sort();
+  expect(roots).toEqual(["direct", "nested/inner", "nested/other", "plain"]);
+});
+
+test("remote-settings synced-at and settings backups are excluded", () => {
+  expect(isExcluded("/h/.claude/remote-settings.json.synced-at")).toBe(true);
+  expect(isExcluded("/h/.claude/settings.json.bak-1")).toBe(true);
+  expect(isExcluded("/h/proj/src/settings.ts")).toBe(false);
+});
+
+test("src/data stays code while lessons data and scenarios are noise", () => {
+  const root = tree({
+    "app/src/data/foo.ts": "spawn('claude', ['-p', 'x']);\n",
+    "lessons-learned/data/x.json": '{"t":"claude -p x"}\n',
+  });
+  const kinds = Object.fromEntries(
+    findSpawnSites([root]).map((s) => [s.file.split("/").slice(-3).join("/"), s.kind]),
+  );
+  expect(kinds["src/data/foo.ts"]).toBe("code");
+  expect(kinds["learned/data/x.json"] ?? kinds["lessons-learned/data/x.json"]).toBe("test");
 });
