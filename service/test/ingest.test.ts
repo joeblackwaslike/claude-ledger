@@ -245,6 +245,32 @@ describe("multi-line replies", () => {
   });
 });
 
+describe("work_kind on replacement", () => {
+  test("a larger later line without tools keeps work_kind derived from earlier tool_uses", async () => {
+    const f = join(dir, "wk.jsonl");
+    const mk = (content: object[], out: number) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-11-08T08:45:01.000Z",
+        cwd: repo,
+        gitBranch: "feat",
+        requestId: "req_w",
+        message: {
+          id: "msg_w",
+          model: "claude-sonnet-5-5",
+          usage: { input_tokens: 1, output_tokens: out },
+          content,
+        },
+      });
+    writeFileSync(
+      f,
+      `${mk([{ type: "tool_use", id: "tu_w", name: "Edit", input: {} }], 5)}\n${mk([{ type: "text", text: "done" }], 9)}\n`,
+    );
+    await ingestFile(ledger, f, opts);
+    expect(rows()[0]).toMatchObject({ output: 9, work_kind: "coding" });
+  });
+});
+
 describe("turn counter", () => {
   test("only transcript rows of the session are counted", async () => {
     ledger.upsertUsage({

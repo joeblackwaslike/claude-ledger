@@ -131,7 +131,7 @@ function place(
   });
   for (let i = 0; i < res.unknownTools; i++) ledger.countUnknown("tool_use");
   for (const t of res.tools) ledger.insertToolUse(t);
-  if (res.tools.length > 0) {
+  if (prev || res.tools.length > 0) {
     recomputeWorkKind(ledger, u.source, u.dedupeKey, u.sessionId, firstPrompt);
   }
   return true;
