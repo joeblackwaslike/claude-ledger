@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { ingestFile } from "../src/ingest";
@@ -31,6 +31,10 @@ if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
 const dbPath = arg("--db");
 if (!dbPath) {
   console.error("--db is required");
+  process.exit(2);
+}
+if (resolve(dbPath).startsWith(join(homedir(), ".claude/quota-ledger"))) {
+  console.error("--db must be a scratch path, not the live ledger under ~/.claude/quota-ledger");
   process.exit(2);
 }
 const root = arg("--root") ?? join(homedir(), ".claude/projects");
@@ -87,8 +91,25 @@ function runBurn(): Totals {
     ["bash", join(REPO, "ops/quota-burn-report.sh"), "--days", "7", "--json"],
     { env: { ...process.env, QUOTA_TODAY: endDay, CLAUDE_PROJECTS_DIR: root } },
   );
-  const json = JSON.parse(r.stdout.toString()) as { week_total: number };
-  return { input: null, output: null, cacheWrite: null, cacheRead: null, core: json.week_total };
+  if (r.exitCode !== 0) {
+    throw new Error(`quota-burn-report.sh exited ${r.exitCode}: ${r.stderr.toString().slice(0, 500)}`);
+  }
+  const json = JSON.parse(r.stdout.toString()) as { days: { day: string; total: number }[] };
+  const core = json.days
+    .filter((d) => d.day >= start && d.day <= endDay)
+    .reduce((n, d) => n + d.total, 0);
+  return { input: null, output: null, cacheWrite: null, cacheRead: null, core };
+}
+
+function skippedByBurnPrefilter(): number {
+  const cutoff = Date.now() - 8 * DAY_MS;
+  const days = Array.from({ length: 7 }, (_, i) =>
+    new Date(startMs + i * DAY_MS).toISOString().slice(0, 10),
+  );
+  const marker = new RegExp(`"timestamp":"(${days.join("|")})`);
+  return candidateFiles().filter(
+    (f) => statSync(f).mtimeMs < cutoff && marker.test(readFileSync(f, "utf8")),
+  ).length;
 }
 
 function runPython(): Totals {
@@ -122,4 +143,6 @@ for (const k of ["input", "output", "cacheWrite", "cacheRead", "core"] as const)
     `${k.padEnd(10)} ledger=${fmt(mine[k])} burn=${fmt(burn[k])} py=${fmt(py[k])}  ledger/burn=${pct(mine[k], burn[k])} ledger/py=${pct(mine[k], py[k])} burn/py=${pct(burn[k], py[k])}`,
   );
 }
+console.log("burn input/output/cache columns are n/a: quota-burn-report.sh --json exposes only per-day input + cache_creation + output totals");
+console.log(`files skipped by burn-report's -mtime pre-filter that hold in-window messages: ${skippedByBurnPrefilter()}`);
 console.log(`unknown_shapes: ${unknown.length === 0 ? "none" : JSON.stringify(unknown)}`);
