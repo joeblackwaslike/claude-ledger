@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS usage (
   PRIMARY KEY (source, dedupe_key)
 );
 CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts);
+CREATE INDEX IF NOT EXISTS usage_session ON usage (session_id, agent_id);
 CREATE TABLE IF NOT EXISTS tool_uses (
   session_id TEXT NOT NULL,
   tool_use_id TEXT NOT NULL,

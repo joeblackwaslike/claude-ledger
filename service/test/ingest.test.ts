@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backfill, ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
+import { cachedPr, ghPrLookup, refreshPr } from "../src/pr";
 import { projectOf } from "../src/project";
 
 const line = (n: number, out: number, extra: object = {}) =>
@@ -25,9 +26,11 @@ const line = (n: number, out: number, extra: object = {}) =>
 let dir: string;
 let ledger: Ledger;
 let calls: number;
+const lookupRoots: string[] = [];
 const opts = {
-  prLookup: () => {
+  prLookup: async (_b: string, root: string) => {
     calls++;
+    lookupRoots.push(root);
     return 42;
   },
 };
@@ -36,6 +39,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ql-ingest-"));
   ledger = new Ledger(join(dir, "l.db"));
   calls = 0;
+  lookupRoots.length = 0;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -45,51 +49,57 @@ const rows = (where = "1=1") =>
   >;
 
 describe("ingestFile", () => {
-  test("sums distinct replies, fills project/pr/turn/kind, and resumes with zero new rows", () => {
+  test("sums distinct replies, fills project/pr/turn/kind, and resumes with zero new rows", async () => {
     const f = join(dir, "sess-1.jsonl");
     writeFileSync(f, `${[line(1, 10), line(2, 20), line(2, 20), line(3, 30)].join("\n")}\n`);
-    expect(ingestFile(ledger, f, opts).rows).toBe(3);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(3);
     const r = rows();
     expect(r.reduce((s, x) => s + (x.output as number), 0)).toBe(60);
     expect(r.map((x) => x.kind)).toEqual(["startup", "turn", "turn"]);
     expect(r.map((x) => x.turn_index)).toEqual([0, 1, 2]);
     expect(r[0]).toMatchObject({ project: "agent-harness", pr: 42, work_kind: "coding" });
     expect(calls).toBe(1);
-    expect(ingestFile(ledger, f, opts).rows).toBe(0);
+    expect(lookupRoots).toEqual(["/x/agent-harness"]);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(0);
     expect(rows().length).toBe(3);
   });
 
-  test("partial last line is deferred until completed", () => {
+  test("partial last line is deferred until completed", async () => {
     const f = join(dir, "sess-2.jsonl");
     const last = line(2, 20);
     writeFileSync(f, `${line(1, 10)}\n${last.slice(0, 40)}`);
-    expect(ingestFile(ledger, f, opts).rows).toBe(1);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(1);
     appendFileSync(f, `${last.slice(40)}\n`);
-    expect(ingestFile(ledger, f, opts).rows).toBe(1);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(1);
     expect(rows().length).toBe(2);
   });
 
-  test("truncated file restarts from zero", () => {
+  test("truncated file restarts from zero", async () => {
     const f = join(dir, "sess-3.jsonl");
     writeFileSync(f, `${line(1, 10)}\n${line(2, 20)}\n`);
-    ingestFile(ledger, f, opts);
+    await ingestFile(ledger, f, opts);
     writeFileSync(f, `${line(4, 40)}\n`);
-    expect(ingestFile(ledger, f, opts).rows).toBe(1);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(1);
+    expect(rows().length).toBe(3);
+    expect(new Set(rows().map((x) => x.dedupe_key)).size).toBe(3);
+    expect(ledger.getOffset(f)?.offset).toBe(statSync(f).size);
   });
 
-  test("unknown lines and unknown tools are counted", () => {
+  test("unknown lines and unknown tools are counted", async () => {
     const f = join(dir, "sess-4.jsonl");
     const bad = line(1, 10, {
       content: [{ type: "tool_use", name: 5 }],
     });
     writeFileSync(f, `${bad}\n{"type":"weird"}\n`);
-    const res = ingestFile(ledger, f, opts);
+    const res = await ingestFile(ledger, f, opts);
     expect(res.unknown).toBe(2);
-    const shapes = ledger.db.query("SELECT shape FROM unknown_shapes").all();
-    expect(shapes.length).toBe(2);
+    const shapes = ledger.db.query("SELECT shape FROM unknown_shapes").all() as Array<{
+      shape: string;
+    }>;
+    expect(shapes.map((x) => x.shape).sort()).toEqual(["tool_use", "type:weird"]);
   });
 
-  test("subagent file gets meta, parent session, and its own startup", () => {
+  test("subagent file gets meta, parent session, and its own startup", async () => {
     const sub = join(dir, "proj", "sid-1", "subagents");
     mkdirSync(sub, { recursive: true });
     const f = join(sub, "agent-a1.jsonl");
@@ -98,7 +108,7 @@ describe("ingestFile", () => {
       join(sub, "agent-a1.meta.json"),
       JSON.stringify({ agentType: "skill-reviewer", spawnDepth: 1 }),
     );
-    ingestFile(ledger, f, opts);
+    await ingestFile(ledger, f, opts);
     const r = rows();
     expect(r.map((x) => x.kind)).toEqual(["startup", "turn"]);
     expect(r[0]).toMatchObject({
@@ -110,13 +120,139 @@ describe("ingestFile", () => {
     });
   });
 
-  test("missing meta leaves agentType null", () => {
+  test("missing meta leaves agentType null", async () => {
     const sub = join(dir, "proj", "sid-2", "subagents");
     mkdirSync(sub, { recursive: true });
     const f = join(sub, "agent-a2.jsonl");
     writeFileSync(f, `${line(1, 10)}\n`);
-    ingestFile(ledger, f, opts);
+    await ingestFile(ledger, f, opts);
     expect(rows()[0]).toMatchObject({ agent_type: null, parent_session_id: "sid-2" });
+  });
+});
+
+describe("ingestFile resume details", () => {
+  test("multi-chunk file with lines split across chunk boundaries", async () => {
+    const f = join(dir, "big.jsonl");
+    const all = [1, 2, 3, 4, 5].map((n) => line(n, n * 10));
+    writeFileSync(f, `${all.join("\n")}\n`);
+    const res = await ingestFile(ledger, f, { ...opts, chunkBytes: 100 });
+    expect(res.rows).toBe(5);
+    expect(rows().reduce((a, x) => a + (x.output as number), 0)).toBe(150);
+    expect(rows().map((x) => x.turn_index)).toEqual([0, 1, 2, 3, 4]);
+    expect(ledger.getOffset(f)?.offset).toBe(statSync(f).size);
+  });
+
+  test("first prompt containing review yields kind review, also on resume", async () => {
+    const f = join(dir, "rev.jsonl");
+    const user = JSON.stringify({
+      type: "user",
+      message: { role: "user", content: [{ type: "text", text: "please review this diff" }] },
+    });
+    writeFileSync(f, `${user}\n${line(1, 10)}\n`);
+    await ingestFile(ledger, f, opts);
+    appendFileSync(f, `${line(2, 20)}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(rows().map((x) => x.work_kind)).toEqual(["review", "review"]);
+  });
+
+  test("a throw inside the transaction leaves no rows and no offset", async () => {
+    const f = join(dir, "boom.jsonl");
+    writeFileSync(f, `${line(1, 10)}\n`);
+    ledger.insertToolUse = () => {
+      throw new Error("boom");
+    };
+    await expect(ingestFile(ledger, f, opts)).rejects.toThrow("boom");
+    expect(rows().length).toBe(0);
+    expect(ledger.getOffset(f)).toBeNull();
+  });
+
+  test("higher-output replacement keeps turn_index and startup kind", async () => {
+    const f = join(dir, "repl.jsonl");
+    writeFileSync(f, `${line(1, 10)}\n${line(2, 20)}\n`);
+    await ingestFile(ledger, f, opts);
+    appendFileSync(f, `${line(1, 50)}\n`);
+    expect((await ingestFile(ledger, f, opts)).rows).toBe(1);
+    const r = rows("dedupe_key = 'msg_1|req_1'");
+    expect(r[0]).toMatchObject({ output: 50, turn_index: 0, kind: "startup" });
+    expect(rows().length).toBe(2);
+  });
+
+  test("replayed duplicates do not count unknown tools", async () => {
+    const f = join(dir, "dup.jsonl");
+    const bad = line(1, 10, { content: [{ type: "tool_use", name: 5 }] });
+    writeFileSync(f, `${bad}\n`);
+    await ingestFile(ledger, f, opts);
+    appendFileSync(f, `${bad}\n`);
+    await ingestFile(ledger, f, opts);
+    const c = ledger.db
+      .query("SELECT count FROM unknown_shapes WHERE shape = 'tool_use'")
+      .get() as {
+      count: number;
+    };
+    expect(c.count).toBe(1);
+  });
+
+  test("failed lookups are not cached", async () => {
+    const f = join(dir, "fail.jsonl");
+    writeFileSync(f, `${line(1, 10)}\n`);
+    await ingestFile(ledger, f, {
+      prLookup: async () => {
+        throw new Error("gh down");
+      },
+    });
+    expect(rows()[0]?.pr).toBeNull();
+    expect(ledger.db.query("SELECT count(*) AS n FROM pr_cache").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("pr", () => {
+  const spawnOk = (stdout: string, exitCode = 0) => {
+    const seen: Array<{ cmd: string[]; cwd: string }> = [];
+    return {
+      seen,
+      spawn: async (cmd: string[], cwd: string) => {
+        seen.push({ cmd, cwd });
+        return { exitCode, stdout };
+      },
+    };
+  };
+
+  test("gh args, cwd, and JSON parse", async () => {
+    const s = spawnOk('[{"number":7}]');
+    expect(await ghPrLookup(s.spawn)("feat", "/x/repo")).toBe(7);
+    expect(s.seen[0]).toEqual({
+      cmd: [
+        "gh",
+        "pr",
+        "list",
+        "--head",
+        "feat",
+        "--state",
+        "all",
+        "--json",
+        "number",
+        "--limit",
+        "1",
+      ],
+      cwd: "/x/repo",
+    });
+  });
+
+  test("empty result is null, non-zero exit throws", async () => {
+    expect(await ghPrLookup(spawnOk("[]").spawn)("b", "/r")).toBeNull();
+    await expect(ghPrLookup(spawnOk("", 1).spawn)("b", "/r")).rejects.toThrow();
+  });
+
+  test("cache TTL expires via injected now", async () => {
+    let n = 0;
+    const lookup = async () => ++n;
+    const t0 = Date.parse("2026-11-08T00:00:00Z");
+    await refreshPr(ledger, lookup, "b", "r", "/r", t0);
+    await refreshPr(ledger, lookup, "b", "r", "/r", t0 + 23 * 3600_000);
+    expect(n).toBe(1);
+    expect(cachedPr(ledger, "b", "r", t0 + 23 * 3600_000)).toEqual({ hit: true, pr: 1 });
+    await refreshPr(ledger, lookup, "b", "r", "/r", t0 + 25 * 3600_000);
+    expect(n).toBe(2);
   });
 });
 
@@ -131,7 +267,7 @@ describe("backfill", () => {
 });
 
 describe("projectOf", () => {
-  test("maps worktree paths to parent repo", () => {
+  test("maps worktree paths to parent repo", async () => {
     expect(projectOf("/x/agent-harness/.worktrees/quota-ledger")).toBe("agent-harness");
     expect(projectOf("/x/other")).toBe("other");
   });

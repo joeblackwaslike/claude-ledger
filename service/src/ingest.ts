@@ -1,13 +1,21 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Ledger } from "./ledger";
-import { cachedPr, type PrLookup } from "./pr";
-import { projectOf } from "./project";
-import { type LineCtx, parseLine } from "./transcript";
-import type { UsageRow } from "./types";
+import { cachedPr, type PrLookup, refreshPr } from "./pr";
+import { projectOf, repoRootOf } from "./project";
+import { type LineCtx, type ParseResult, parseLine } from "./transcript";
 import { workKind } from "./work-kind";
 
-export type IngestOpts = { prLookup: PrLookup };
+export type IngestOpts = {
+  prLookup: PrLookup;
+  chunkBytes?: number;
+  now?: () => number;
+};
+
+type Usage = Extract<ParseResult, { kind: "usage" }>;
+
+const CHUNK_BYTES = 1024 * 1024;
+const HEAD_BYTES = 64 * 1024;
 
 export function ctxForPath(file: string): LineCtx {
   const dir = dirname(file);
@@ -41,70 +49,146 @@ export function ctxForPath(file: string): LineCtx {
   };
 }
 
-function place(ledger: Ledger, u: UsageRow, tools: string[], opts: IngestOpts): boolean {
+async function readRange(file: string, from: number, to: number): Promise<Buffer> {
+  return Buffer.from(await Bun.file(file).slice(from, to).arrayBuffer());
+}
+
+function userText(raw: unknown): string | null {
+  const content = (raw as { message?: { content?: unknown } })?.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    const block = content.find((b) => b?.type === "text" && typeof b.text === "string");
+    return block ? block.text : null;
+  }
+  return null;
+}
+
+async function firstPromptOf(file: string, size: number): Promise<string | null> {
+  const head = (await readRange(file, 0, Math.min(size, HEAD_BYTES))).toString("utf8");
+  for (const text of head.split("\n")) {
+    if (!text.includes('"type":"user"')) continue;
+    try {
+      const raw = JSON.parse(text) as { type?: unknown };
+      if (raw.type !== "user") continue;
+      const t = userText(raw);
+      if (t) return t;
+    } catch {}
+  }
+  return null;
+}
+
+type Counter = { n: number };
+
+function place(
+  ledger: Ledger,
+  res: Usage,
+  counter: Counter,
+  firstPrompt: string | null,
+  now: number,
+): boolean {
+  const u = res.usage;
   const prev = ledger.db
     .query("SELECT output, turn_index FROM usage WHERE source = ? AND dedupe_key = ?")
     .get(u.source, u.dedupeKey) as { output: number | null; turn_index: number | null } | null;
   if (prev && (u.output ?? -1) <= (prev.output ?? -1)) return false;
-  const turnIndex =
-    prev?.turn_index ??
-    (
-      ledger.db
-        .query("SELECT count(*) AS n FROM usage WHERE session_id = ? AND agent_id IS ?")
-        .get(u.sessionId, u.agentId) as { n: number }
-    ).n;
+  const turnIndex = prev?.turn_index ?? counter.n++;
   const repo = u.project ? projectOf(u.project) : null;
   ledger.upsertUsage({
     ...u,
     project: repo,
-    pr: u.branch && repo ? cachedPr(ledger, opts.prLookup, u.branch, repo) : null,
-    workKind: workKind(tools, null),
+    pr: u.branch && repo ? cachedPr(ledger, u.branch, repo, now).pr : null,
+    workKind: workKind(
+      res.tools.map((t) => t.tool),
+      firstPrompt,
+    ),
     turnIndex,
     kind: turnIndex === 0 ? "startup" : "turn",
   });
+  for (let i = 0; i < res.unknownTools; i++) ledger.countUnknown("tool_use");
+  for (const t of res.tools) ledger.insertToolUse(t);
   return true;
 }
 
-export function ingestFile(
+export async function ingestFile(
   ledger: Ledger,
   file: string,
   opts: IngestOpts,
-): { rows: number; unknown: number } {
+): Promise<{ rows: number; unknown: number }> {
+  const now = opts.now ?? Date.now;
+  const chunk = opts.chunkBytes ?? CHUNK_BYTES;
   const stat = statSync(file);
+  const size = stat.size;
   const stored = ledger.getOffset(file);
-  const start = stored && stored.offset <= stat.size ? stored.offset : 0;
-  const buf = Buffer.from(readFileSync(file)).subarray(start);
-  const end = buf.lastIndexOf(0x0a) + 1;
-  if (end === 0) return { rows: 0, unknown: 0 };
+  let pos = stored && stored.offset <= size ? stored.offset : 0;
+  if (pos >= size) return { rows: 0, unknown: 0 };
+
   const ctx = ctxForPath(file);
+  const counter: Counter = {
+    n: (
+      ledger.db
+        .query("SELECT count(*) AS n FROM usage WHERE session_id = ? AND agent_id IS ?")
+        .get(ctx.sessionId, ctx.agentId) as { n: number }
+    ).n,
+  };
+  let firstPrompt: string | null | undefined;
   let rows = 0;
   let unknown = 0;
-  ledger.transaction(() => {
-    for (const text of buf.subarray(0, end).toString("utf8").split("\n")) {
-      if (!text.trim()) continue;
-      const res = parseLine(text, ctx);
-      if (res.kind === "skip") continue;
-      if (res.kind === "unknown") {
-        unknown++;
-        ledger.countUnknown(res.shape);
-        continue;
-      }
-      for (let i = 0; i < res.unknownTools; i++) ledger.countUnknown("tool_use");
-      unknown += res.unknownTools;
-      if (
-        !place(
-          ledger,
-          res.usage,
-          res.tools.map((t) => t.tool),
-          opts,
-        )
-      )
-        continue;
-      rows++;
-      for (const t of res.tools) ledger.insertToolUse(t);
+  let len = chunk;
+
+  while (pos < size) {
+    const buf = await readRange(file, pos, Math.min(pos + len, size));
+    const end = buf.lastIndexOf(0x0a) + 1;
+    if (end === 0) {
+      if (pos + len >= size) break;
+      len *= 2;
+      continue;
     }
-    ledger.setOffset(file, start + end, Math.floor(stat.mtimeMs));
-  });
+    len = chunk;
+    const results: ParseResult[] = [];
+    for (const text of buf.subarray(0, end).toString("utf8").split("\n")) {
+      if (text.trim()) results.push(parseLine(text, ctx));
+    }
+    const pairs = new Map<string, { branch: string; repo: string; root: string }>();
+    for (const r of results) {
+      if (r.kind !== "usage" || !r.usage.branch || !r.usage.project) continue;
+      const repo = projectOf(r.usage.project);
+      pairs.set(`${repo}\0${r.usage.branch}`, {
+        branch: r.usage.branch,
+        repo,
+        root: repoRootOf(r.usage.project),
+      });
+    }
+    for (const p of pairs.values()) {
+      await refreshPr(ledger, opts.prLookup, p.branch, p.repo, p.root, now());
+    }
+    if (firstPrompt === undefined && results.some((r) => r.kind === "usage")) {
+      firstPrompt = await firstPromptOf(file, size);
+    }
+    const nextPos = pos + end;
+    const startRows = rows;
+    const startUnknown = unknown;
+    try {
+      ledger.transaction(() => {
+        for (const r of results) {
+          if (r.kind === "skip") continue;
+          if (r.kind === "unknown") {
+            unknown++;
+            ledger.countUnknown(r.shape);
+            continue;
+          }
+          if (!place(ledger, r, counter, firstPrompt ?? null, now())) continue;
+          rows++;
+          unknown += r.unknownTools;
+        }
+        ledger.setOffset(file, nextPos, Math.floor(stat.mtimeMs));
+      });
+    } catch (e) {
+      rows = startRows;
+      unknown = startUnknown;
+      throw e;
+    }
+    pos = nextPos;
+  }
   return { rows, unknown };
 }
 
@@ -118,9 +202,18 @@ function walk(root: string): string[] {
   return out;
 }
 
-export async function backfill(ledger: Ledger, root: string, opts: IngestOpts): Promise<void> {
+export async function backfill(
+  ledger: Ledger,
+  root: string,
+  opts: IngestOpts & { yieldEvery?: number },
+): Promise<void> {
+  const every = opts.yieldEvery ?? 5;
   const files = walk(root)
     .map((f) => ({ f, m: statSync(f).mtimeMs }))
     .sort((a, b) => b.m - a.m);
-  for (const { f } of files) ingestFile(ledger, f, opts);
+  let i = 0;
+  for (const { f } of files) {
+    await ingestFile(ledger, f, opts);
+    if (++i % every === 0) await Bun.sleep(0);
+  }
 }

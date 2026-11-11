@@ -1,6 +1,10 @@
 import { basename } from "node:path";
 
-export function projectOf(cwd: string): string {
+export function repoRootOf(cwd: string): string {
   const i = cwd.indexOf("/.worktrees/");
-  return basename(i >= 0 ? cwd.slice(0, i) : cwd);
+  return i >= 0 ? cwd.slice(0, i) : cwd;
+}
+
+export function projectOf(cwd: string): string {
+  return basename(repoRootOf(cwd));
 }
