@@ -1,16 +1,22 @@
 import { execFileSync } from "node:child_process";
 
-export function readToken(): string | null {
+type Exec = (cmd: string, args: string[]) => string;
+
+const securityExec: Exec = (cmd, args) =>
+  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+
+export function readToken(
+  exec: Exec = securityExec,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
   try {
-    const out = execFileSync(
-      "security",
-      ["find-generic-password", "-s", "quota-ledger-oauth", "-w"],
-      {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      },
-    ).trim();
+    const out = exec("security", [
+      "find-generic-password",
+      "-s",
+      "quota-ledger-oauth",
+      "-w",
+    ]).trim();
     if (out) return out;
   } catch {}
-  return process.env.CLAUDE_OAUTH_TOKEN?.trim() || null;
+  return env.CLAUDE_OAUTH_TOKEN?.trim() || null;
 }

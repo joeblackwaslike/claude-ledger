@@ -137,7 +137,7 @@ export async function pollOnce(
       turnIndex: null,
     });
   } catch (e) {
-    console.error(`quota-ledger: poll failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    console.error(`quota-ledger: poll failed (${e instanceof Error ? e.name : "unknown"})`);
   }
 }
 
@@ -171,7 +171,7 @@ export function importStatuslineInbox(ledger: Ledger, path: string): number {
       } catch {
         continue;
       }
-      if (!rec.ts || !rec.rate_limits) continue;
+      if (typeof rec !== "object" || rec === null || !rec.ts || !rec.rate_limits) continue;
       for (const [key, w] of Object.entries(rec.rate_limits)) {
         if (typeof w?.used_percentage !== "number") continue;
         rows.push({
