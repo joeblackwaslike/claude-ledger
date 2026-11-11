@@ -99,6 +99,66 @@ describe("parseLine", () => {
   });
 });
 
+describe("cache write breakdown", () => {
+  const mk = (usage: object) =>
+    parseLine(
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "t",
+        requestId: "r",
+        message: { id: "m", usage, content: [] },
+      }),
+      ctx,
+    );
+  const writes = (usage: object) => {
+    const r = mk(usage);
+    if (r.kind !== "usage") throw new Error("expected usage");
+    return [r.usage.cacheWrite5m, r.usage.cacheWrite1h];
+  };
+
+  test("empty cache_creation falls back to total", () => {
+    expect(writes({ cache_creation_input_tokens: 700, cache_creation: {} })).toEqual([700, 0]);
+  });
+
+  test("one-field breakdown zero-fills the other", () => {
+    const only1h = {
+      cache_creation_input_tokens: 9,
+      cache_creation: { ephemeral_1h_input_tokens: 9 },
+    };
+    expect(writes(only1h)).toEqual([0, 9]);
+    const only5m = {
+      cache_creation_input_tokens: 4,
+      cache_creation: { ephemeral_5m_input_tokens: 4 },
+    };
+    expect(writes(only5m)).toEqual([4, 0]);
+  });
+});
+
+describe("streamed lines and bad tool blocks", () => {
+  const line = (output: number, content: object[]) =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: "t",
+      requestId: "r",
+      message: { id: "m", usage: { input_tokens: 1, output_tokens: output }, content },
+    });
+
+  test("different output_tokens still share a dedupeKey", () => {
+    const a = parseLine(line(10, []), ctx);
+    const b = parseLine(line(250, []), ctx);
+    if (a.kind !== "usage" || b.kind !== "usage") throw new Error("expected usage");
+    expect(a.usage.dedupeKey).toBe(b.usage.dedupeKey);
+    expect([a.usage.output, b.usage.output]).toEqual([10, 250]);
+  });
+
+  test("malformed tool_use block is counted", () => {
+    const r = parseLine(line(1, [{ type: "tool_use", name: "Bash" }]), ctx);
+    if (r.kind !== "usage") throw new Error("expected usage");
+    expect(r.tools).toEqual([]);
+    expect(r.unknownTools).toBe(1);
+  });
+});
+
 describe("non-billing records are skipped", () => {
   test.each([
     "user",
@@ -129,6 +189,7 @@ describe("non-billing records are skipped", () => {
     JSON.stringify({
       type: "assistant",
       timestamp: "2026-11-08T08:45:04.845Z",
+      requestId: "r",
       message: { id: "m", model: "claude-sonnet-5-5", usage, content: [], ...extra },
     });
 
@@ -146,6 +207,21 @@ describe("non-billing records are skipped", () => {
   test("all-zero usage is skip", () => {
     const zero = { input_tokens: 0, output_tokens: 0 };
     expect(parseLine(reply({}, zero), ctx)).toEqual({ kind: "skip" });
+  });
+
+  test("nonzero usage on a synthetic reply is parsed", () => {
+    const r = parseLine(reply({ model: "<synthetic>" }, { output_tokens: 5 }), ctx);
+    expect(r.kind).toBe("usage");
+  });
+
+  test("usage with only cache_creation breakdown nonzero is not skipped", () => {
+    const u = { input_tokens: 0, cache_creation: { ephemeral_1h_input_tokens: 9 } };
+    expect(parseLine(reply({}, u), ctx).kind).toBe("usage");
+  });
+
+  test("empty usage object is unknown", () => {
+    expect(parseLine(reply({}, {}), ctx).kind).toBe("unknown");
+    expect(parseLine(reply({ model: "<synthetic>" }, {}), ctx).kind).toBe("unknown");
   });
 
   test("assistant without usage stays unknown", () => {

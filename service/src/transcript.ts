@@ -11,7 +11,7 @@ export type LineCtx = {
 };
 
 export type ParseResult =
-  | { kind: "usage"; usage: UsageRow; tools: ToolUseRow[] }
+  | { kind: "usage"; usage: UsageRow; tools: ToolUseRow[]; unknownTools: number }
   | { kind: "skip" }
   | { kind: "unknown"; shape: string };
 
@@ -38,21 +38,28 @@ const SKIP_TYPES = new Set([
   "fork-context-ref",
 ]);
 
-const isSyntheticReply = (raw: {
+const counters = (u: Record<string, unknown> | null | undefined): number[] => {
+  if (!u || typeof u !== "object") return [];
+  const split = (u.cache_creation ?? {}) as Record<string, unknown>;
+  return [
+    u.input_tokens,
+    u.output_tokens,
+    u.cache_read_input_tokens,
+    u.cache_creation_input_tokens,
+    split.ephemeral_5m_input_tokens,
+    split.ephemeral_1h_input_tokens,
+  ].filter((n): n is number => typeof n === "number");
+};
+
+const isNonBilling = (raw: {
   isApiErrorMessage?: unknown;
   message?: { model?: unknown; usage?: Record<string, unknown> | null };
 }): boolean => {
-  if (raw.isApiErrorMessage === true || raw.message?.model === "<synthetic>") return true;
   const u = raw.message?.usage;
-  return (
-    !!u &&
-    [
-      "input_tokens",
-      "output_tokens",
-      "cache_read_input_tokens",
-      "cache_creation_input_tokens",
-    ].every((k) => !u[k])
-  );
+  const flagged = raw.isApiErrorMessage === true || raw.message?.model === "<synthetic>";
+  if (flagged && !u) return true;
+  const c = counters(u);
+  return c.length > 0 && c.every((n) => n === 0);
 };
 
 const usageSchema = z
@@ -110,7 +117,7 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   const type = (raw as { type?: unknown }).type;
   if (typeof type === "string" && SKIP_TYPES.has(type)) return { kind: "skip" };
   if (type !== "assistant") return unknown(`type:${String(type)}`);
-  if (isSyntheticReply(raw as Parameters<typeof isSyntheticReply>[0])) return { kind: "skip" };
+  if (isNonBilling(raw as Parameters<typeof isNonBilling>[0])) return { kind: "skip" };
 
   const parsed = assistantSchema.safeParse(raw);
   if (!parsed.success) {
@@ -118,8 +125,12 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   }
   const { timestamp, cwd, gitBranch, requestId, message } = parsed.data;
   const u = message.usage;
+  if (counters(u).length === 0) return unknown("assistant:usage-without-counters");
   const dedupeKey = `${message.id}|${requestId}`;
   const split = u.cache_creation;
+  const has5m = typeof split?.ephemeral_5m_input_tokens === "number";
+  const has1h = typeof split?.ephemeral_1h_input_tokens === "number";
+  const hasSplit = has5m || has1h;
 
   const usage: UsageRow = {
     source: "transcript",
@@ -127,10 +138,10 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
     ts: timestamp,
     input: u.input_tokens ?? null,
     output: u.output_tokens ?? null,
-    cacheWrite5m: split
-      ? (split.ephemeral_5m_input_tokens ?? null)
+    cacheWrite5m: hasSplit
+      ? (split?.ephemeral_5m_input_tokens ?? 0)
       : (u.cache_creation_input_tokens ?? null),
-    cacheWrite1h: split ? (split.ephemeral_1h_input_tokens ?? null) : 0,
+    cacheWrite1h: hasSplit ? (split?.ephemeral_1h_input_tokens ?? 0) : 0,
     cacheRead: u.cache_read_input_tokens ?? null,
     model: message.model ?? null,
     exact: 1,
@@ -149,10 +160,14 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   };
 
   const tools: ToolUseRow[] = [];
+  let unknownTools = 0;
   for (const block of message.content ?? []) {
     if (block.type !== "tool_use") continue;
     const t = toolUseSchema.safeParse(block);
-    if (!t.success) continue;
+    if (!t.success) {
+      unknownTools++;
+      continue;
+    }
     const command = t.data.input?.command;
     tools.push({
       sessionId: ctx.sessionId,
@@ -163,5 +178,5 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
       usageDedupeKey: dedupeKey,
     });
   }
-  return { kind: "usage", usage, tools };
+  return { kind: "usage", usage, tools, unknownTools };
 }
