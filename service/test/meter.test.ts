@@ -187,9 +187,9 @@ describe("pollOnce extra", () => {
         TOK,
       ),
     );
-    const init = seen[0].init as RequestInit;
+    const init = seen[0]?.init as RequestInit;
     const h = init.headers as Record<string, string>;
-    expect(seen[0].url).toBe("https://api.anthropic.com/v1/messages");
+    expect(seen[0]?.url).toBe("https://api.anthropic.com/v1/messages");
     expect(h.Authorization).toBe("Bearer sekrit-token");
     expect(h["anthropic-beta"]).toBe("oauth-2025-04-20");
     expect(h["anthropic-version"]).toBe("2023-06-01");
