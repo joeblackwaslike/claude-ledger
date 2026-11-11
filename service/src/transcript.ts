@@ -36,6 +36,12 @@ const SKIP_TYPES = new Set([
   "api-request-blob",
   "api-request-shape",
   "fork-context-ref",
+  "custom-title",
+  "agent-name",
+  "relocated",
+  "started",
+  "result",
+  "launched",
 ]);
 
 const counters = (u: Record<string, unknown> | null | undefined): number[] => {

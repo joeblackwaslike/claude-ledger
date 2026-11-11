@@ -181,6 +181,12 @@ describe("non-billing records are skipped", () => {
     "api-request-blob",
     "api-request-shape",
     "fork-context-ref",
+    "custom-title",
+    "agent-name",
+    "relocated",
+    "started",
+    "result",
+    "launched",
   ])("%s", (type) => {
     expect(parseLine(JSON.stringify({ type }), ctx)).toEqual({ kind: "skip" });
   });
