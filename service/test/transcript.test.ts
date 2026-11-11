@@ -99,6 +99,65 @@ describe("parseLine", () => {
   });
 });
 
+describe("non-billing records are skipped", () => {
+  test.each([
+    "user",
+    "system",
+    "summary",
+    "attachment",
+    "last-prompt",
+    "ai-title",
+    "permission-mode",
+    "mode",
+    "atis-latch",
+    "file-history-snapshot",
+    "file-history-delta",
+    "recall-record",
+    "cost-state",
+    "pr-link",
+    "queue-operation",
+    "tools-used",
+    "api-request",
+    "api-request-blob",
+    "api-request-shape",
+    "fork-context-ref",
+  ])("%s", (type) => {
+    expect(parseLine(JSON.stringify({ type }), ctx)).toEqual({ kind: "skip" });
+  });
+
+  const reply = (extra: object, usage: object) =>
+    JSON.stringify({
+      type: "assistant",
+      timestamp: "2026-11-08T08:45:04.845Z",
+      message: { id: "m", model: "claude-sonnet-5-5", usage, content: [], ...extra },
+    });
+
+  test("synthetic model reply is skip", () => {
+    expect(parseLine(reply({ model: "<synthetic>" }, { input_tokens: 0 }), ctx)).toEqual({
+      kind: "skip",
+    });
+  });
+
+  test("api error reply is skip", () => {
+    const line = JSON.stringify({ type: "assistant", isApiErrorMessage: true, message: {} });
+    expect(parseLine(line, ctx)).toEqual({ kind: "skip" });
+  });
+
+  test("all-zero usage is skip", () => {
+    const zero = { input_tokens: 0, output_tokens: 0 };
+    expect(parseLine(reply({}, zero), ctx)).toEqual({ kind: "skip" });
+  });
+
+  test("assistant without usage stays unknown", () => {
+    const line = JSON.stringify({ type: "assistant", timestamp: "t", message: { id: "m" } });
+    expect(parseLine(line, ctx).kind).toBe("unknown");
+  });
+
+  test("unrecognized type stays unknown", () => {
+    expect(parseLine('{"type":"brand-new"}', ctx).kind).toBe("unknown");
+  });
+});
+
 describe("workKind", () => {
   test.each([
     [["Edit"], null, "coding"],

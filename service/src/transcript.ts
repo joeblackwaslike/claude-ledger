@@ -15,7 +15,45 @@ export type ParseResult =
   | { kind: "skip" }
   | { kind: "unknown"; shape: string };
 
-const SKIP_TYPES = new Set(["user", "system", "summary", "file-history-snapshot"]);
+const SKIP_TYPES = new Set([
+  "user",
+  "system",
+  "summary",
+  "attachment",
+  "last-prompt",
+  "ai-title",
+  "permission-mode",
+  "mode",
+  "atis-latch",
+  "file-history-snapshot",
+  "file-history-delta",
+  "recall-record",
+  "cost-state",
+  "pr-link",
+  "queue-operation",
+  "tools-used",
+  "api-request",
+  "api-request-blob",
+  "api-request-shape",
+  "fork-context-ref",
+]);
+
+const isSyntheticReply = (raw: {
+  isApiErrorMessage?: unknown;
+  message?: { model?: unknown; usage?: Record<string, unknown> | null };
+}): boolean => {
+  if (raw.isApiErrorMessage === true || raw.message?.model === "<synthetic>") return true;
+  const u = raw.message?.usage;
+  return (
+    !!u &&
+    [
+      "input_tokens",
+      "output_tokens",
+      "cache_read_input_tokens",
+      "cache_creation_input_tokens",
+    ].every((k) => !u[k])
+  );
+};
 
 const usageSchema = z
   .object({
@@ -72,6 +110,7 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
   const type = (raw as { type?: unknown }).type;
   if (typeof type === "string" && SKIP_TYPES.has(type)) return { kind: "skip" };
   if (type !== "assistant") return unknown(`type:${String(type)}`);
+  if (isSyntheticReply(raw as Parameters<typeof isSyntheticReply>[0])) return { kind: "skip" };
 
   const parsed = assistantSchema.safeParse(raw);
   if (!parsed.success) {
