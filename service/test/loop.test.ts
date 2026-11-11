@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { statusMain } from "../bin/status";
+import { newestFirst } from "../src/ingest";
+import { Ledger } from "../src/ledger";
+import { type CycleDeps, startLoop, transcriptPass } from "../src/loop";
+
+let dir: string;
+let ledger: Ledger;
+const none = async () => 0;
+const log = () => {};
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "ql-loop-"));
+  ledger = new Ledger(join(dir, "ledger.db"));
+});
+afterEach(() => {
+  ledger.db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function fakeScheduler() {
+  const fns: (() => unknown)[] = [];
+  return { fns, setInterval: (fn: () => unknown) => void fns.push(fn) };
+}
+
+const deps = (events: string[], over: Partial<CycleDeps> = {}): CycleDeps => ({
+  poll: async () => void events.push("cycle"),
+  statusline: none,
+  inbox: none,
+  claudeMem: none,
+  modelCalls: none,
+  transcripts: none,
+  ...over,
+});
+
+describe("startLoop", () => {
+  test("a cycle due mid-backfill runs between batches, not after the backfill", async () => {
+    const events: string[] = [];
+    const sched = fakeScheduler();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const loop = startLoop({
+      ledger,
+      deps: deps(events),
+      pass: { run: none },
+      batches: [["a"], ["b"], ["c"]],
+      ingestBatch: async (files) => {
+        events.push(`batch:${files[0]}`);
+        if (files[0] === "a") await gate;
+      },
+      scheduler: sched,
+      cycleMs: 1,
+      tickMs: 1,
+      log,
+    });
+    await Bun.sleep(5);
+    sched.fns[0]?.();
+    release();
+    await loop.done;
+    expect(events).toEqual(["cycle", "batch:a", "cycle", "batch:b", "batch:c"]);
+  });
+
+  test("skips a cycle tick while one is in flight", async () => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const sched = fakeScheduler();
+    const loop = startLoop({
+      ledger,
+      deps: deps([], {
+        poll: async () => {
+          calls++;
+          await gate;
+          return 0;
+        },
+      }),
+      pass: { run: none },
+      batches: [],
+      ingestBatch: none,
+      scheduler: sched,
+      cycleMs: 1,
+      tickMs: 1,
+      log,
+    });
+    sched.fns[0]?.();
+    sched.fns[0]?.();
+    release();
+    await loop.done;
+    await loop.idle();
+    expect(calls).toBe(1);
+  });
+});
+
+describe("transcriptPass", () => {
+  test("missing root does not throw and run still works", async () => {
+    const pass = transcriptPass(join(dir, "nope"), { ingest: none, log });
+    expect(() => pass.start()).not.toThrow();
+    expect(await pass.run(ledger)).toBe(0);
+  });
+
+  test("a watcher error event does not crash", () => {
+    const w = new EventEmitter() as EventEmitter & { close(): void };
+    w.close = () => {};
+    const pass = transcriptPass(dir, { ingest: none, log, watchFn: () => w as never });
+    pass.start();
+    expect(() => w.emit("error", new Error("boom"))).not.toThrow();
+  });
+
+  test("a deleted file does not block files after it nor loop", async () => {
+    const good1 = join(dir, "g1.jsonl");
+    const good2 = join(dir, "g2.jsonl");
+    copyFileSync(join(import.meta.dir, "fixtures/session.jsonl"), good1);
+    copyFileSync(join(import.meta.dir, "fixtures/subagent.jsonl"), good2);
+    const gone = join(dir, "gone.jsonl");
+    const seen: string[] = [];
+    const { ingestFile } = await import("../src/ingest");
+    const pass = transcriptPass(dir, {
+      ingest: async (l, f) => {
+        seen.push(f);
+        return (await ingestFile(l, f, { prLookup: async () => null })).rows;
+      },
+      log,
+      watchFn: (() => new EventEmitter()) as never,
+    });
+    for (const f of [good1, gone, good2]) pass.markDirty(f);
+    const rows = await pass.run(ledger);
+    expect(rows).toBeGreaterThan(0);
+    expect(seen).toEqual([good1, gone, good2]);
+    await pass.run(ledger);
+    expect(seen.filter((f) => f === gone).length).toBe(1);
+  });
+
+  test("a persistently failing file is dropped after 3 failures", async () => {
+    let n = 0;
+    const pass = transcriptPass(dir, {
+      ingest: async () => {
+        n++;
+        throw new TypeError("x");
+      },
+      log,
+    });
+    pass.markDirty("/x.jsonl");
+    for (let i = 0; i < 6; i++) await pass.run(ledger);
+    expect(n).toBe(3);
+  });
+});
+
+test("newestFirst skips a file deleted during the walk", () => {
+  const stat = (f: string) => {
+    if (f === "b") throw Object.assign(new Error("x"), { code: "ENOENT" });
+    return { mtimeMs: f === "a" ? 1 : 2 };
+  };
+  expect(newestFirst(["a", "b", "c"], stat)).toEqual(["c", "a"]);
+});
+
+test("statusMain with no ledger returns one line and exit code 1", () => {
+  const r = statusMain(join(dir, "missing.db"), Date.now());
+  expect(r.code).toBe(1);
+  expect(r.text).toBe(`no ledger at ${join(dir, "missing.db")}`);
+});

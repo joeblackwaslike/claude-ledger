@@ -202,17 +202,34 @@ function walk(root: string): string[] {
   return out;
 }
 
+export function newestFirst(
+  files: string[],
+  stat: (f: string) => { mtimeMs: number } = statSync,
+): string[] {
+  const out: { f: string; m: number }[] = [];
+  for (const f of files) {
+    try {
+      out.push({ f, m: stat(f).mtimeMs });
+    } catch {}
+  }
+  return out.sort((a, b) => b.m - a.m).map((x) => x.f);
+}
+
+export function backfillBatches(root: string, size = 25): string[][] {
+  const files = newestFirst(walk(root));
+  const out: string[][] = [];
+  for (let i = 0; i < files.length; i += size) out.push(files.slice(i, i + size));
+  return out;
+}
+
 export async function backfill(
   ledger: Ledger,
   root: string,
   opts: IngestOpts & { yieldEvery?: number },
 ): Promise<void> {
   const every = opts.yieldEvery ?? 5;
-  const files = walk(root)
-    .map((f) => ({ f, m: statSync(f).mtimeMs }))
-    .sort((a, b) => b.m - a.m);
   let i = 0;
-  for (const { f } of files) {
+  for (const f of newestFirst(walk(root))) {
     await ingestFile(ledger, f, opts);
     if (++i % every === 0) await Bun.sleep(0);
   }

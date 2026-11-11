@@ -1,0 +1,183 @@
+import { type FSWatcher, readdirSync, statSync, watch } from "node:fs";
+import { join } from "node:path";
+import type { Ledger } from "./ledger";
+
+const STEPS = ["poll", "statusline", "inbox", "claudeMem", "modelCalls", "transcripts"] as const;
+export type Step = (typeof STEPS)[number];
+export type CycleDeps = Record<
+  Step,
+  (ledger: Ledger) => Promise<number | undefined> | number | undefined
+>;
+export type CycleReport = {
+  rows: Partial<Record<Step, number>>;
+  errors: { step: Step; name: string }[];
+};
+
+export async function runCycle(ledger: Ledger, deps: CycleDeps): Promise<CycleReport> {
+  const report: CycleReport = { rows: {}, errors: [] };
+  for (const step of STEPS) {
+    try {
+      report.rows[step] = (await deps[step](ledger)) || 0;
+    } catch (e) {
+      report.errors.push({ step, name: e instanceof Error ? e.name : "unknown" });
+    }
+  }
+  return report;
+}
+
+const SWEEP_MS = 5 * 60_000;
+const RECENT_MS = 2 * 24 * 3600_000;
+const MAX_FAILURES = 3;
+const errName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
+
+export type PassOpts = {
+  ingest: (ledger: Ledger, file: string) => Promise<number>;
+  log: (msg: string) => void;
+  watchFn?: typeof watch;
+};
+
+export function transcriptPass(root: string, opts: PassOpts) {
+  const dirty = new Set<string>();
+  const failures = new Map<string, number>();
+  const watchFn = opts.watchFn ?? watch;
+  let lastSweep = 0;
+  let watcher: FSWatcher | null = null;
+  let warned = false;
+
+  const start = () => {
+    try {
+      watcher = watchFn(root, { recursive: true }, (_ev, name) => {
+        if (typeof name === "string" && name.endsWith(".jsonl")) dirty.add(join(root, name));
+      });
+      watcher.on("error", (e) => opts.log(`quota-ledger: watcher error (${errName(e)})`));
+      warned = false;
+    } catch (e) {
+      watcher = null;
+      if (!warned) opts.log(`quota-ledger: watcher unavailable (${errName(e)})`);
+      warned = true;
+    }
+  };
+
+  const sweep = (now: number) => {
+    lastSweep = now;
+    if (!watcher) start();
+    let rels: string[];
+    try {
+      rels = readdirSync(root, { recursive: true }) as string[];
+    } catch {
+      return;
+    }
+    for (const rel of rels) {
+      if (!rel.endsWith(".jsonl")) continue;
+      const f = join(root, rel);
+      try {
+        if (now - statSync(f).mtimeMs < RECENT_MS) dirty.add(f);
+      } catch {}
+    }
+  };
+
+  return {
+    start,
+    stop() {
+      watcher?.close();
+    },
+    markDirty(f: string) {
+      dirty.add(f);
+    },
+    async run(ledger: Ledger): Promise<number> {
+      const now = Date.now();
+      if (now - lastSweep >= SWEEP_MS) sweep(now);
+      const batch = [...dirty];
+      dirty.clear();
+      let rows = 0;
+      for (const f of batch) {
+        try {
+          rows += await opts.ingest(ledger, f);
+          failures.delete(f);
+        } catch (e) {
+          if ((e as { code?: string })?.code === "ENOENT") {
+            failures.delete(f);
+            continue;
+          }
+          opts.log(`quota-ledger: ingest failed (${errName(e)})`);
+          const n = (failures.get(f) ?? 0) + 1;
+          if (n >= MAX_FAILURES) failures.delete(f);
+          else {
+            failures.set(f, n);
+            dirty.add(f);
+          }
+        }
+      }
+      return rows;
+    },
+  };
+}
+
+export type LoopOpts = {
+  ledger: Ledger;
+  deps: CycleDeps;
+  pass: { run: (ledger: Ledger) => Promise<number> };
+  batches: Iterable<string[]>;
+  ingestBatch: (files: string[]) => Promise<unknown>;
+  scheduler: { setInterval: (fn: () => unknown, ms: number) => unknown };
+  cycleMs: number;
+  tickMs: number;
+  log: (msg: string) => void;
+};
+
+export function startLoop(o: LoopOpts) {
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chain.then(fn, fn);
+    chain = next.catch(() => {});
+    return next;
+  };
+  let cyclePending = false;
+  let tickPending = false;
+
+  const cycle = () => {
+    if (cyclePending) return Promise.resolve();
+    cyclePending = true;
+    return serial(async () => {
+      try {
+        const r = await runCycle(o.ledger, o.deps);
+        if (r.errors.length) o.log(`quota-ledger: cycle errors ${JSON.stringify(r.errors)}`);
+      } finally {
+        cyclePending = false;
+      }
+    });
+  };
+  const tick = () => {
+    if (tickPending) return Promise.resolve();
+    tickPending = true;
+    return serial(async () => {
+      try {
+        await o.pass.run(o.ledger);
+      } catch (e) {
+        o.log(`quota-ledger: ingest failed (${errName(e)})`);
+      } finally {
+        tickPending = false;
+      }
+    });
+  };
+
+  o.scheduler.setInterval(cycle, o.cycleMs);
+  o.scheduler.setInterval(tick, o.tickMs);
+  void cycle();
+
+  const iter = o.batches[Symbol.iterator]();
+  const pump = async (): Promise<void> => {
+    const next = iter.next();
+    if (next.done) return;
+    await serial(async () => {
+      try {
+        await o.ingestBatch(next.value);
+      } catch (e) {
+        o.log(`quota-ledger: backfill batch failed (${errName(e)})`);
+      }
+    });
+    return pump();
+  };
+  const done = pump();
+  return { done, idle: () => chain, cycle, tick };
+}

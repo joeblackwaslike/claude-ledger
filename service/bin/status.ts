@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { defaultConfig } from "../src/main";
 
 type Db = { db: Database };
@@ -47,9 +47,18 @@ export function formatStatus(ledger: Db, now: number, dbPath: string): string {
   return lines.join("\n");
 }
 
-if (import.meta.main) {
-  const path = defaultConfig().ledgerPath;
+export function statusMain(path: string, now: number): { text: string; code: number } {
+  if (!existsSync(path)) return { text: `no ledger at ${path}`, code: 1 };
   const db = new Database(path, { readonly: true });
-  console.log(formatStatus({ db }, Date.now(), path));
-  db.close();
+  try {
+    return { text: formatStatus({ db }, now, path), code: 0 };
+  } finally {
+    db.close();
+  }
+}
+
+if (import.meta.main) {
+  const r = statusMain(defaultConfig().ledgerPath, Date.now());
+  console.log(r.text);
+  process.exit(r.code);
 }
