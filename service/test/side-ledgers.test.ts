@@ -186,3 +186,22 @@ test("a bad epoch is skipped and counted; schema drift is counted", () => {
   expect(shape("import:claude-mem")).toEqual({ count: 1 });
   expect(shape("import:mistake-mining")).toEqual({ count: 1 });
 });
+
+test("a bad-epoch row does not stall the watermark", () => {
+  const dir = tmp();
+  const path = join(dir, "cm.db");
+  const cm = new Database(path);
+  cm.exec(
+    "CREATE TABLE observations (id INTEGER PRIMARY KEY, discovery_tokens INTEGER, created_at_epoch INTEGER)",
+  );
+  cm.run("INSERT INTO observations VALUES (1, 100, 1794378957500), (2, 5, 9e18)");
+  const l = new Ledger(join(dir, "l.db"));
+  importClaudeMem(l, path);
+  cm.run("INSERT INTO observations VALUES (3, 7, 1794378999000)");
+  expect(importClaudeMem(l, path)).toBe(1);
+  expect(rows(l, "claude-mem").map((r) => r.dedupe_key)).toEqual(["obs:1", "obs:3"]);
+  const c = l.db
+    .query("SELECT count FROM unknown_shapes WHERE shape = 'import:claude-mem:bad-epoch'")
+    .get();
+  expect(c).toEqual({ count: 2 });
+});

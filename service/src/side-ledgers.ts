@@ -59,7 +59,11 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
     const fresh = found.filter((o) => !ledger.hasUsage("claude-mem", `obs:${o.id}`));
     if (!found.length) return 0;
     let written = 0;
+    let top = mark;
     ledger.transaction(() => {
+      for (const o of found) {
+        if (!Number.isNaN(new Date(o.epoch).getTime())) top = Math.max(top, o.epoch);
+      }
       for (const o of fresh) {
         const d = new Date(o.epoch);
         if (Number.isNaN(d.getTime())) {
@@ -76,7 +80,7 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
         );
         written++;
       }
-      ledger.setOffset(CLAUDE_MEM_MARK, Math.max(mark, ...found.map((o) => o.epoch)), Date.now());
+      ledger.setOffset(CLAUDE_MEM_MARK, top, Date.now());
     });
     return written;
   } catch (e) {
