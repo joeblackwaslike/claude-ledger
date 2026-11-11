@@ -108,3 +108,10 @@ describe("Ledger", () => {
     });
   });
 });
+
+test("pragmas: busy_timeout and synchronous=NORMAL under WAL", () => {
+  const l = new Ledger(join(mkdtempSync(join(tmpdir(), "ql-pragma-")), "l.db"));
+  expect(l.db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5000 });
+  expect(l.db.query("PRAGMA synchronous").get()).toEqual({ synchronous: 1 });
+  expect(l.db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+});

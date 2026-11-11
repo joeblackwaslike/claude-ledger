@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS meter_samples (
   status TEXT,
   PRIMARY KEY (ts, source, window)
 );
+CREATE INDEX IF NOT EXISTS meter_samples_window_ts ON meter_samples (window, ts);
 CREATE TABLE IF NOT EXISTS meter_extra (
   ts TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -109,7 +110,9 @@ export class Ledger {
 
   constructor(path: string) {
     this.db = new Database(path);
+    this.db.exec("PRAGMA busy_timeout=5000");
     this.db.exec("PRAGMA journal_mode=WAL");
+    this.db.exec("PRAGMA synchronous=NORMAL");
     this.db.exec(SCHEMA);
   }
 

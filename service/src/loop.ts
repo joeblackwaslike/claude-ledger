@@ -120,6 +120,7 @@ export type LoopOpts = {
   batches: Iterable<string[]>;
   ingestBatch: (files: string[]) => Promise<unknown>;
   scheduler: { setInterval: (fn: () => unknown, ms: number) => unknown };
+  batchPauseMs?: number;
   cycleMs: number;
   tickMs: number;
   log: (msg: string) => void;
@@ -176,6 +177,7 @@ export function startLoop(o: LoopOpts) {
         o.log(`quota-ledger: backfill batch failed (${errName(e)})`);
       }
     });
+    await Bun.sleep(o.batchPauseMs ?? 5);
     return pump();
   };
   const done = pump();

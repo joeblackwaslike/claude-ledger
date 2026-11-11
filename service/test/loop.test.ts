@@ -66,6 +66,25 @@ describe("startLoop", () => {
     expect(events).toEqual(["cycle", "batch:a", "cycle", "batch:b", "batch:c"]);
   });
 
+  test("pauses batchPauseMs between backfill batches", async () => {
+    const times: number[] = [];
+    const loop = startLoop({
+      ledger,
+      deps: deps([]),
+      pass: { run: none },
+      batches: [["a"], ["b"], ["c"]],
+      ingestBatch: async () => void times.push(performance.now()),
+      scheduler: fakeScheduler(),
+      batchPauseMs: 40,
+      cycleMs: 1,
+      tickMs: 1,
+      log,
+    });
+    await loop.done;
+    expect(times).toHaveLength(3);
+    expect((times[2] as number) - (times[0] as number)).toBeGreaterThanOrEqual(70);
+  });
+
   test("skips a cycle tick while one is in flight", async () => {
     let calls = 0;
     let release!: () => void;

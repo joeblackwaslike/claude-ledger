@@ -9,6 +9,14 @@
     <string>/opt/homebrew/bin/bun</string>
     <string>/Users/joe/github/joeblackwaslike/agent-harness/ops/quota-ledger/src/main.ts</string>
   </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/joe/github/joeblackwaslike/agent-harness/ops/quota-ledger</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>

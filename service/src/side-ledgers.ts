@@ -4,7 +4,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type { Ledger } from "./ledger";
 import type { UsageRow } from "./types";
 
-const CLAUDE_MEM_MARK = "claude-mem:watermark";
+const CLAUDE_MEM_MARK = "claude-mem:id-watermark";
 const MODEL_CALLS_MARK = "mistake-mining:watermark";
 
 const sideRow = (
@@ -46,6 +46,10 @@ function importFailed(ledger: Ledger, name: string, e: unknown): 0 {
   return 0;
 }
 
+/**
+ * Estimate rows duplicate the exact transcript rows for claude-mem observer sessions; Phase 2 must
+ * exclude source 'claude-mem' from sums (or drop this importer).
+ */
 export function importClaudeMem(ledger: Ledger, dbPath: string): number {
   const src = readOnly(dbPath);
   if (!src) return 0;
@@ -53,18 +57,13 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
     const mark = ledger.getOffset(CLAUDE_MEM_MARK)?.offset ?? 0;
     const found = src
       .query(
-        "SELECT id, discovery_tokens AS tokens, created_at_epoch AS epoch FROM observations WHERE created_at_epoch >= ? AND discovery_tokens IS NOT NULL ORDER BY created_at_epoch, id",
+        "SELECT id, discovery_tokens AS tokens, created_at_epoch AS epoch FROM observations WHERE id > ? AND discovery_tokens IS NOT NULL ORDER BY id",
       )
       .all(mark) as { id: number; tokens: number; epoch: number }[];
-    const fresh = found.filter((o) => !ledger.hasUsage("claude-mem", `obs:${o.id}`));
     if (!found.length) return 0;
     let written = 0;
-    let top = mark;
     ledger.transaction(() => {
       for (const o of found) {
-        if (!Number.isNaN(new Date(o.epoch).getTime())) top = Math.max(top, o.epoch);
-      }
-      for (const o of fresh) {
         const d = new Date(o.epoch);
         if (Number.isNaN(d.getTime())) {
           ledger.countUnknown("import:claude-mem:bad-epoch");
@@ -80,7 +79,7 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
         );
         written++;
       }
-      ledger.setOffset(CLAUDE_MEM_MARK, top, Date.now());
+      ledger.setOffset(CLAUDE_MEM_MARK, (found.at(-1) as { id: number }).id, Date.now());
     });
     return written;
   } catch (e) {
@@ -204,6 +203,10 @@ export function importInbox(ledger: Ledger, path: string): number {
         }
         if (!isObj(rec)) continue;
         const source = str(rec.source);
+        if (source && !source.startsWith("spawn:")) {
+          ledger.countUnknown("import:inbox:bad-source");
+          continue;
+        }
         if (source && recordEnvelope(ledger, rec.envelope, source, str(rec.ts) ?? undefined))
           written++;
       }

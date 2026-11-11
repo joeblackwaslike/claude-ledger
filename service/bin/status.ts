@@ -10,8 +10,7 @@ export function formatStatus(ledger: Db, now: number, dbPath: string): string {
 
   lines.push("meter (last sample per window)");
   const meter = q<{ window: string; source: string; ts: string; utilization: number | null }>(
-    `SELECT window, source, ts, utilization FROM meter_samples m
-     WHERE ts = (SELECT max(ts) FROM meter_samples WHERE window = m.window)
+    `SELECT window, source, max(ts) AS ts, utilization FROM meter_samples
      GROUP BY window ORDER BY window LIMIT 20`,
   );
   if (!meter.length) lines.push("  (none)");
@@ -35,7 +34,7 @@ export function formatStatus(ledger: Db, now: number, dbPath: string): string {
   const extra = q<{ n: number }>("SELECT count(*) AS n FROM meter_extra")[0]?.n ?? 0;
   lines.push(`  ${"meter_extra".padEnd(14)} ${extra}`);
 
-  const newest = q<{ ts: string | null }>("SELECT max(ts) AS ts FROM usage")[0]?.ts;
+  const newest = q<{ ts: string | null }>("SELECT max(ts) AS ts FROM usage WHERE source = 'transcript'")[0]?.ts;
   const lag = newest ? Math.round((now - Date.parse(newest)) / 1000) : null;
   lines.push(`ingest lag: ${lag === null ? "n/a" : `${lag}s`}`);
 

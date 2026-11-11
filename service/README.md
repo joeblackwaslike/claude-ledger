@@ -9,6 +9,8 @@ service (`src/main.ts`) ingests transcripts incrementally and polls the unified 
 - Static checks: `pnpm check`
 - Status: `bun bin/status.ts` (read-only; last meter sample per window, rows per source,
   unknown-shape counters, ingest lag, DB path and size)
+- Legacy import: `bun bin/import-legacy.ts [--db PATH] [--meter PATH]` (one-shot, idempotent;
+  converts old `meter.jsonl` 200 lines into meter rows, never writes the file)
 
 ## Files
 
@@ -26,4 +28,7 @@ fs.watch-reported transcript changes every 30 seconds, with a 5-minute sweep of 
 in the last 2 days.
 
 `launchd/com.joeblack.quota-ledger.plist` is not loaded by anything here. Cutover (bootstrap from the
-main checkout, never a worktree) is a separate step.
+main checkout, never a worktree) is a separate step. Before bootstrapping, run
+`pnpm install --frozen-lockfile` in `ops/quota-ledger` of the main checkout. A second instance logs
+"already running (pid N)" and exits 0 (lock file `~/.claude/quota-ledger/service.lock`, `QL_LOCK`
+overrides).

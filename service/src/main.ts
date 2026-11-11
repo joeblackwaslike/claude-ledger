@@ -2,6 +2,7 @@ import { homedir, setPriority } from "node:os";
 import { join } from "node:path";
 import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
+import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox, pollOnce } from "./meter";
 import { ghPrLookup } from "./pr";
@@ -16,6 +17,8 @@ export type Config = {
   claudeMemDb: string;
   modelCallsDb: string;
   transcriptsRoot: string;
+  lockPath: string;
+  batchPauseMs: number;
 };
 
 export function defaultConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -28,6 +31,8 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): Config {
     claudeMemDb: join(home, ".claude-mem", "claude-mem.db"),
     modelCallsDb: join(env.MISTAKE_MINING_HOME || join(home, ".mistake-mining"), "metrics.db"),
     transcriptsRoot: join(home, ".claude", "projects"),
+    lockPath: env.QL_LOCK || join(ql, "service.lock"),
+    batchPauseMs: 5,
   };
 }
 
@@ -49,6 +54,11 @@ export function defaultDeps(
 }
 
 export async function main(config: Config = defaultConfig()): Promise<void> {
+  const lock = acquireLock(config.lockPath);
+  if (!lock.acquired) {
+    console.error(`quota-ledger: already running (pid ${lock.pid})`);
+    process.exit(0);
+  }
   setPriority(process.pid, 10);
   const ledger = new Ledger(config.ledgerPath);
   const prLookup = ghPrLookup();
@@ -59,6 +69,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   });
   const shutdown = () => {
     pass.stop();
+    lock.release();
     ledger.db.close();
     process.exit(0);
   };
@@ -88,6 +99,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
       }
     },
     scheduler: { setInterval },
+    batchPauseMs: config.batchPauseMs,
     cycleMs: CYCLE_MS,
     tickMs: TICK_MS,
     log,

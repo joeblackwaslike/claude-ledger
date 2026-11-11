@@ -120,8 +120,14 @@ describe("formatStatus", () => {
         "INSERT INTO usage (source, dedupe_key, ts, exact) VALUES ('transcript', 'k', '2026-11-11T10:00:00Z', 1)",
       )
       .run();
+    ledger.db
+      .query(
+        "INSERT INTO usage (source, dedupe_key, ts, exact) VALUES ('spawn:x', 'k', '2026-11-11T10:09:00Z', 1)",
+      )
+      .run();
     const out = formatStatus(ledger, Date.parse("2026-11-11T10:10:00Z"), join(dir, "ledger.db"));
-    expect(out).toContain("7d");
+    expect(out).toMatch(/7d\s+0\.42\s+poll/);
+    expect(out).toMatch(/5h\s+0\.1\s+statusline/);
     expect(out).toContain("0.42");
     expect(out).toContain("5h");
     expect(out).toMatch(/transcript\s+1/);

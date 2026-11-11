@@ -110,13 +110,13 @@ test("importInbox reads new lines, holds back a partial line, skips garbage", ()
   const l = new Ledger(join(dir, "l.db"));
   const env = (id: string) => ({ uuid: id, usage: { input_tokens: 1, output_tokens: 2 } });
   const line = (id: string) =>
-    `${JSON.stringify({ ts: "2026-11-11T00:00:00Z", source: "s", envelope: env(id) })}\n`;
+    `${JSON.stringify({ ts: "2026-11-11T00:00:00Z", source: "spawn:s", envelope: env(id) })}\n`;
   writeFileSync(inbox, `${line("a")}garbled\nnull\n123\n${line("b").slice(0, 20)}`);
   expect(importInbox(l, inbox)).toBe(1);
   writeFileSync(inbox, `${line("a")}garbled\nnull\n123\n${line("b")}`);
   expect(importInbox(l, inbox)).toBe(1);
   expect(importInbox(l, inbox)).toBe(0);
-  expect(rows(l, "s").map((r) => r.dedupe_key)).toEqual(["a", "b"]);
+  expect(rows(l, "spawn:s").map((r) => r.dedupe_key)).toEqual(["a", "b"]);
   expect(importInbox(l, join(dir, "nope.jsonl"))).toBe(0);
 });
 
@@ -132,14 +132,14 @@ test("importInbox is idempotent after the offset is reset", () => {
   const l = new Ledger(join(dir, "l.db"));
   const rec = {
     ts: "2026-11-11T00:00:00Z",
-    source: "s",
+    source: "spawn:s",
     envelope: { usage: { input_tokens: 1, output_tokens: 2 } },
   };
   writeFileSync(inbox, `${JSON.stringify(rec)}\n`);
   expect(importInbox(l, inbox)).toBe(1);
   l.setOffset(inbox, 0, 0);
   importInbox(l, inbox);
-  expect(rows(l, "s")).toHaveLength(1);
+  expect(rows(l, "spawn:s")).toHaveLength(1);
 });
 
 test("uuid-less envelopes in one session stay distinct", () => {
@@ -203,5 +203,53 @@ test("a bad-epoch row does not stall the watermark", () => {
   const c = l.db
     .query("SELECT count FROM unknown_shapes WHERE shape = 'import:claude-mem:bad-epoch'")
     .get();
-  expect(c).toEqual({ count: 2 });
+  expect(c).toEqual({ count: 1 });
+});
+
+test("importClaudeMem imports a late row with an older epoch but a higher id", () => {
+  const dir = tmp();
+  const path = join(dir, "cm.db");
+  const cm = new Database(path);
+  cm.exec(
+    "CREATE TABLE observations (id INTEGER PRIMARY KEY, discovery_tokens INTEGER, created_at_epoch INTEGER)",
+  );
+  cm.run("INSERT INTO observations VALUES (1, 100, 1794378965687)");
+  const l = new Ledger(join(dir, "l.db"));
+  expect(importClaudeMem(l, path)).toBe(1);
+  cm.run("INSERT INTO observations VALUES (2, 50, 1794378957500)");
+  expect(importClaudeMem(l, path)).toBe(1);
+  expect(rows(l, "claude-mem").map((r) => r.dedupe_key)).toEqual(["obs:2", "obs:1"]);
+});
+
+test("a legacy epoch watermark is not read as an id", () => {
+  const dir = tmp();
+  const path = join(dir, "cm.db");
+  const cm = new Database(path);
+  cm.exec(
+    "CREATE TABLE observations (id INTEGER PRIMARY KEY, discovery_tokens INTEGER, created_at_epoch INTEGER)",
+  );
+  cm.run("INSERT INTO observations VALUES (1, 100, 1794378957500)");
+  const l = new Ledger(join(dir, "l.db"));
+  l.setOffset("claude-mem:watermark", 1794378957500, 0);
+  expect(importClaudeMem(l, path)).toBe(1);
+});
+
+test("importInbox accepts only spawn: sources and counts the rest", () => {
+  const dir = tmp();
+  const inbox = join(dir, "inbox.jsonl");
+  const l = new Ledger(join(dir, "l.db"));
+  const env = { usage: { input_tokens: 1, output_tokens: 2 } };
+  const rec = (source: string, uuid: string) =>
+    JSON.stringify({ ts: "2026-11-11T00:00:00Z", source, envelope: { ...env, uuid } });
+  writeFileSync(
+    inbox,
+    `${[rec("spawn:x", "a"), rec("mistake-mining:review", "b"), rec("transcript", "c")].join("\n")}\n`,
+  );
+  expect(importInbox(l, inbox)).toBe(1);
+  expect(rows(l, "spawn:x")).toHaveLength(1);
+  expect(rows(l, "mistake-mining:review")).toHaveLength(0);
+  expect(rows(l, "transcript")).toHaveLength(0);
+  expect(
+    l.db.query("SELECT count FROM unknown_shapes WHERE shape = 'import:inbox:bad-source'").get(),
+  ).toEqual({ count: 2 });
 });

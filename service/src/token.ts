@@ -2,8 +2,18 @@ import { execFileSync } from "node:child_process";
 
 type Exec = (cmd: string, args: string[]) => string;
 
-const securityExec: Exec = (cmd, args) =>
-  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+export const KEYCHAIN_TIMEOUT_MS = 5000;
+
+export const makeSecurityExec =
+  (run: typeof execFileSync = execFileSync): Exec =>
+  (cmd, args) =>
+    run(cmd, args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: KEYCHAIN_TIMEOUT_MS,
+    });
+
+const securityExec = makeSecurityExec();
 
 export function readToken(
   exec: Exec = securityExec,
