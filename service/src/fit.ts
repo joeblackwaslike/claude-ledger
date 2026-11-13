@@ -44,8 +44,8 @@ function scoreWeighting(w: Weighting, older: Interval[], newer: Interval[]) {
   let num = 0;
   let den = 0;
   for (const i of older) {
-    num += i.tokens[w] * i.dPct;
-    den += i.dPct * i.dPct;
+    num += i.tokens[w] * i.tokens[w];
+    den += i.tokens[w] * i.dPct;
   }
   const tpp = den > 0 ? num / den : 0;
   if (!(tpp > 0) || newer.length === 0) return null;

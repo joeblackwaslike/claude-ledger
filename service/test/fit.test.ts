@@ -59,6 +59,21 @@ describe("fitTpp", () => {
     expect(r.intervals).toBe(16);
   });
 
+  test("recovers tpp when only the meter percent is noisy", () => {
+    const tpp = 7_000_000;
+    const intervals = Array.from({ length: 16 }, (_, i) => {
+      const truePct = 1 + (i % 4);
+      const tokens = {} as Record<Weighting, number>;
+      WEIGHTINGS.forEach((w, k) => {
+        tokens[w] = truePct * tpp * (w === "cost" ? 1 : 1 + 0.6 * Math.sin(i * 1.7 + k));
+      });
+      return { dPct: truePct * (1 + 0.05 * Math.sin(i * 2.9)), tokens };
+    });
+    const r = fitTpp(intervals);
+    expect(r.weighting).toBe("cost");
+    expect(Math.abs(r.tpp - tpp) / tpp).toBeLessThan(0.05);
+  });
+
   test("labels estimate under 8 intervals and returns DEFAULT_TPP", () => {
     const r = fitTpp(synthetic(7, 7_000_000, 0));
     expect(r).toMatchObject({ label: "estimate", tpp: DEFAULT_TPP, intervals: 7 });
@@ -134,5 +149,37 @@ describe("runFit", () => {
       label: r.label,
       weighting: r.weighting,
     });
+  });
+
+  test("an empty meter inserts an estimate row with no window", () => {
+    const l = new Ledger(":memory:");
+    const r = runFit(l, new Date("2026-11-07T11:00:00Z"));
+    expect(r).toMatchObject({ label: "estimate", tpp: DEFAULT_TPP, intervals: 0 });
+    expect(l.db.query("SELECT window_start, intervals, label FROM fit_runs").all()).toEqual([
+      { window_start: null, intervals: 0, label: "estimate" },
+    ]);
+  });
+
+  test("only the latest resets_at week feeds the fit", () => {
+    const l = new Ledger(":memory:");
+    const newReset = Date.parse("2026-11-14T00:00:00Z") / 1000;
+    const row = (ts: string, utilization: number, resetsAt: number) => ({
+      ts,
+      source: "poll" as const,
+      window: "7d",
+      utilization,
+      resetsAt,
+      status: "allowed",
+    });
+    l.insertMeter([
+      row("2026-11-01T00:00:00Z", 0.5, newReset - 7 * 86400),
+      row("2026-11-02T00:00:00Z", 0.6, newReset - 7 * 86400),
+      row("2026-11-03T00:00:00Z", 0.7, newReset - 7 * 86400),
+      row("2026-11-08T00:00:00Z", 0.01, newReset),
+      row("2026-11-09T00:00:00Z", 0.03, newReset),
+      row("2026-11-10T00:00:00Z", 0.05, newReset),
+    ]);
+    const r = runFit(l, new Date("2026-11-10T01:00:00Z"));
+    expect(r.intervals).toBe(2);
   });
 });
