@@ -54,6 +54,15 @@ CREATE TABLE IF NOT EXISTS tool_uses (
   usage_dedupe_key TEXT NOT NULL,
   PRIMARY KEY (session_id, tool_use_id)
 );
+CREATE TABLE IF NOT EXISTS fit_runs (
+  ts TEXT PRIMARY KEY,
+  window_start TEXT,
+  tpp REAL,
+  weighting TEXT,
+  error REAL,
+  intervals INTEGER,
+  label TEXT
+);
 CREATE TABLE IF NOT EXISTS ingest_state (
   file TEXT PRIMARY KEY,
   byte_offset INTEGER NOT NULL,
