@@ -233,9 +233,9 @@ function sourceSpikeConditions(ledger: Ledger, now: Date): Condition[] {
   const mem = ledger.db
     .query(
       `SELECT ts, COALESCE(input,0)+COALESCE(output,0)+COALESCE(cache_write_5m,0)+COALESCE(cache_write_1h,0)+COALESCE(cache_read,0) AS n
-       FROM usage WHERE source = 'claude-mem' AND substr(ts, 1, 19) >= ? AND substr(ts, 1, 19) < ?`,
+       FROM usage WHERE source = 'claude-mem' AND ts >= ? AND ts < ?`,
     )
-    .all(oldest, to) as { ts: string; n: number }[];
+    .all(norm19(oldest), norm19(to)) as { ts: string; n: number }[];
   for (const r of mem) add("claude-mem", r.ts, r.n);
   const out: Condition[] = [];
   for (const [source, arr] of totals) {

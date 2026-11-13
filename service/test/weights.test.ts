@@ -94,6 +94,29 @@ describe("weights", () => {
     expect(countedRows(l, FROM, TO)).toHaveLength(1);
   });
 
+  test("second boundaries behave the same for seconds and millisecond timestamps", () => {
+    const l = ledgerWith(
+      { ts: "2026-11-11T19:00:00Z" },
+      { ts: "2026-11-11T19:00:00.500Z" },
+      { ts: "2026-11-11T20:00:00Z" },
+      { ts: "2026-11-11T20:00:00.500Z" },
+    );
+    const got = countedRows(l, "2026-11-11T19:00:00Z", "2026-11-11T20:00:00Z").map((r) => r.ts);
+    expect(got.sort()).toEqual(["2026-11-11T19:00:00.500Z", "2026-11-11T19:00:00Z"]);
+    const ms = countedRows(l, "2026-11-11T19:00:00.250Z", "2026-11-11T20:00:00.750Z");
+    expect(ms).toHaveLength(2);
+  });
+
+  test("the range filter searches usage through the ts index", () => {
+    const l = ledgerWith({});
+    const plan = l.db
+      .query(
+        `EXPLAIN QUERY PLAN SELECT 1 FROM usage WHERE source = 'transcript' AND ts >= ? AND ts < ?`,
+      )
+      .all("a", "b") as { detail: string }[];
+    expect(plan.map((p) => p.detail).join(" ")).toContain("SEARCH usage");
+  });
+
   test("unknown model is priced as sonnet-5-5 and reported", () => {
     const l = ledgerWith({ model: "claude-mystery-9" }, { model: "claude-sonnet-5-5" });
     const { total, unpricedModels } = weightedTokens(l, FROM, TO);

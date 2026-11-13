@@ -53,7 +53,7 @@ export function countedRows(ledger: Ledger, fromIso: string, toIso: string): Cou
               OR (source LIKE 'spawn:%'
                   AND (session_id IS NULL
                        OR session_id NOT IN (SELECT session_id FROM usage WHERE source = 'transcript' AND session_id IS NOT NULL))))
-         AND substr(ts, 1, 19) >= ? AND substr(ts, 1, 19) < ?`,
+         AND ts >= ? AND ts < ?`,
     )
     .all(norm19(fromIso), norm19(toIso)) as CountedRow[];
 }
