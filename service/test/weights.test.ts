@@ -101,6 +101,13 @@ describe("weights", () => {
     expect(unpricedModels).toEqual(["claude-mystery-9"]);
   });
 
+  test("a model named like an inherited property is unpriced, not looked up", () => {
+    const l = ledgerWith({ model: "constructor" });
+    const r = one(l, FROM, TO);
+    expect(rowWeight(r)).toBe(13000);
+    expect(weightedTokens(l, FROM, TO).unpricedModels).toEqual(["constructor"]);
+  });
+
   test("null token fields count as zero", () => {
     const l = ledgerWith({
       input: null,

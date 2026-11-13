@@ -63,7 +63,8 @@ export function rowWeight(r: CountedRow, w: Weighting = "cost"): number {
   if (w === "fresh") return input + cw5 + cw1h + output;
   if (w === "all_raw") return input + cw5 + cw1h + cr + output;
   if (w === "fresh+cr/10") return input + cw5 + cw1h + output + cr / 10;
-  const [pi, po, pr] = (r.model && PRICE[r.model]) || DEFAULT_PRICE;
+  const [pi, po, pr] =
+    (r.model && Object.hasOwn(PRICE, r.model) ? PRICE[r.model] : undefined) ?? DEFAULT_PRICE;
   const writes = cw5 * 1.25 * pi + cw1h * 2 * pi;
   const reads = w === "cost" ? cr * pr : 0;
   return (input * pi + writes + reads + output * po) / UNIT;
@@ -79,7 +80,7 @@ export function weightedTokens(
   const unpriced = new Set<string>();
   for (const r of countedRows(ledger, fromIso, toIso)) {
     total += rowWeight(r, w);
-    if (r.model && !(r.model in PRICE)) unpriced.add(r.model);
+    if (r.model && !Object.hasOwn(PRICE, r.model)) unpriced.add(r.model);
   }
   return { total, unpricedModels: [...unpriced].sort() };
 }
