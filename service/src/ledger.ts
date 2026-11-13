@@ -123,6 +123,11 @@ export class Ledger {
     this.db.exec("PRAGMA journal_mode=WAL");
     this.db.exec("PRAGMA synchronous=NORMAL");
     this.db.exec(SCHEMA);
+    try {
+      this.db.exec("ALTER TABLE tool_uses ADD COLUMN input_hash TEXT");
+    } catch (e) {
+      if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
+    }
   }
 
   upsertUsage(r: UsageRow): void {
@@ -179,9 +184,9 @@ export class Ledger {
   insertToolUse(r: ToolUseRow): void {
     this.db
       .query(
-        "INSERT OR IGNORE INTO tool_uses (session_id, tool_use_id, tool, bash_class, ts, usage_dedupe_key) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO tool_uses (session_id, tool_use_id, tool, bash_class, ts, usage_dedupe_key, input_hash) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, tool_use_id) DO UPDATE SET input_hash = excluded.input_hash",
       )
-      .run(r.sessionId, r.toolUseId, r.tool, r.bashClass, r.ts, r.usageDedupeKey);
+      .run(r.sessionId, r.toolUseId, r.tool, r.bashClass, r.ts, r.usageDedupeKey, r.inputHash);
   }
 
   getOffset(file: string): { offset: number; mtime: number } | null {

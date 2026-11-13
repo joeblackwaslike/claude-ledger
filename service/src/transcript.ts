@@ -118,6 +118,26 @@ const toolUseSchema = z
   })
   .passthrough();
 
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === "object") {
+    return Object.fromEntries(
+      Object.entries(v)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, x]) => [k, canonical(x)]),
+    );
+  }
+  return v;
+}
+
+function hashInput(input: unknown): string | null {
+  if (input == null) return null;
+  return new Bun.CryptoHasher("sha256")
+    .update(JSON.stringify(canonical(input)))
+    .digest("hex")
+    .slice(0, 16);
+}
+
 const unknown = (shape: string): ParseResult => ({ kind: "unknown", shape });
 
 export function parseLine(line: string, ctx: LineCtx): ParseResult {
@@ -193,6 +213,7 @@ export function parseLine(line: string, ctx: LineCtx): ParseResult {
       bashClass: t.data.name === "Bash" && typeof command === "string" ? bashClass(command) : null,
       ts: timestamp,
       usageDedupeKey: dedupeKey,
+      inputHash: hashInput(t.data.input),
     });
   }
   return { kind: "usage", usage, tools, unknownTools };

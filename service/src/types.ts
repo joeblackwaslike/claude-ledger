@@ -39,4 +39,5 @@ export type ToolUseRow = {
   bashClass: string | null;
   ts: string;
   usageDedupeKey: string;
+  inputHash: string | null;
 };

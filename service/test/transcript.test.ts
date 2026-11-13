@@ -60,6 +60,7 @@ describe("parseLine", () => {
         bashClass: "git",
         ts: "2026-11-08T08:45:04.845Z",
         usageDedupeKey: "msg_b|req_b",
+        inputHash: expect.stringMatching(/^[0-9a-f]{16}$/),
       },
     ]);
   });
@@ -156,6 +157,38 @@ describe("streamed lines and bad tool blocks", () => {
     if (r.kind !== "usage") throw new Error("expected usage");
     expect(r.tools).toEqual([]);
     expect(r.unknownTools).toBe(1);
+  });
+});
+
+describe("tool input hash", () => {
+  const hash = (input?: object) => {
+    const block = { type: "tool_use", id: "u", name: "Read", ...(input ? { input } : {}) };
+    const r = parseLine(
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "t",
+        requestId: "r",
+        message: { id: "m", usage: { input_tokens: 1, output_tokens: 1 }, content: [block] },
+      }),
+      ctx,
+    );
+    if (r.kind !== "usage") throw new Error("expected usage");
+    return r.tools[0]?.inputHash;
+  };
+
+  test("same tool input in a different key order hashes the same", () => {
+    expect(hash({ a: 1, b: { c: 2, d: [1, { y: 1, x: 2 }] } })).toBe(
+      hash({ b: { d: [1, { x: 2, y: 1 }], c: 2 }, a: 1 }),
+    );
+  });
+
+  test("different inputs hash differently", () => {
+    expect(hash({ a: 1 })).not.toBe(hash({ a: 2 }));
+    expect(hash({ a: [1, 2] })).not.toBe(hash({ a: [2, 1] }));
+  });
+
+  test("tool_use with no input has a null hash", () => {
+    expect(hash()).toBeNull();
   });
 });
 

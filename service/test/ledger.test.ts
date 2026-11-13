@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,6 +98,7 @@ describe("Ledger", () => {
       bashClass: "git",
       ts: "t",
       usageDedupeKey: "k",
+      inputHash: null,
     };
     l.insertToolUse(t);
     l.insertToolUse(t);
@@ -114,4 +116,42 @@ test("pragmas: busy_timeout and synchronous=NORMAL under WAL", () => {
   expect(l.db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5000 });
   expect(l.db.query("PRAGMA synchronous").get()).toEqual({ synchronous: 1 });
   expect(l.db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+});
+
+describe("input_hash", () => {
+  const tool = {
+    sessionId: "s",
+    toolUseId: "u",
+    tool: "Read",
+    bashClass: null,
+    ts: "t",
+    usageDedupeKey: "k",
+    inputHash: null as string | null,
+  };
+
+  test("ledger migration adds input_hash to an existing database", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "ql-mig-")), "l.db");
+    const old = new Database(path);
+    old.exec(
+      "CREATE TABLE tool_uses (session_id TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool TEXT NOT NULL, bash_class TEXT, ts TEXT NOT NULL, usage_dedupe_key TEXT NOT NULL, PRIMARY KEY (session_id, tool_use_id))",
+    );
+    old.exec("INSERT INTO tool_uses VALUES ('s','u','Read',NULL,'t','k')");
+    old.close();
+    for (const _ of [1, 2]) {
+      const l = new Ledger(path);
+      expect(l.db.query("SELECT tool, input_hash FROM tool_uses").all()).toEqual([
+        { tool: "Read", input_hash: null },
+      ]);
+      l.db.close();
+    }
+  });
+
+  test("re-inserting a tool use fills a null input_hash", () => {
+    const l = new Ledger(":memory:");
+    l.insertToolUse(tool);
+    l.insertToolUse({ ...tool, inputHash: "abcdef0123456789" });
+    expect(l.db.query("SELECT input_hash FROM tool_uses").all()).toEqual([
+      { input_hash: "abcdef0123456789" },
+    ]);
+  });
 });
