@@ -79,6 +79,12 @@ describe("fitTpp", () => {
     expect(r).toMatchObject({ label: "estimate", tpp: DEFAULT_TPP, intervals: 7 });
   });
 
+  test("an estimate fit reports the cost weighting even when another scored best", () => {
+    const r = fitTpp(Array.from({ length: 4 }, (_, i) => interval(2, 7_000_000, i, "fresh")));
+    expect(r.label).toBe("estimate");
+    expect(r.weighting).toBe("cost");
+  });
+
   test("labels estimate when held-out error is 20% or more", () => {
     const noisy = Array.from({ length: 12 }, (_, i) => interval(2, i % 2 ? 3_000_000 : 12_000_000));
     const r = fitTpp(noisy);

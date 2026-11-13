@@ -6,6 +6,9 @@ type Db = { db: Database };
 
 export function formatStatus(ledger: Db, now: number, dbPath: string): string {
   const q = <T>(sql: string): T[] => ledger.db.query(sql).all() as T[];
+  const has = (table: string): boolean =>
+    q<{ n: number }>(`SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name='${table}'`)[0]
+      ?.n === 1;
   const lines: string[] = [];
 
   lines.push("meter (last sample per window)");
@@ -34,18 +37,25 @@ export function formatStatus(ledger: Db, now: number, dbPath: string): string {
   const extra = q<{ n: number }>("SELECT count(*) AS n FROM meter_extra")[0]?.n ?? 0;
   lines.push(`  ${"meter_extra".padEnd(14)} ${extra}`);
 
-  const fit = q<{ tpp: number | null; label: string | null; error: number | null; weighting: string | null }>(
-    "SELECT tpp, label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1",
-  )[0];
+  const fit = has("fit_runs")
+    ? q<{ tpp: number | null; label: string | null; error: number | null; weighting: string | null }>(
+        "SELECT tpp, label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1",
+      )[0]
+    : undefined;
   lines.push(
-    fit
+    !has("fit_runs")
+      ? "fit: (not created yet)"
+      : fit
       ? `fit: tpp ${fit.tpp ?? "-"} ${fit.label ?? "-"} error ${fit.error ?? "-"} ${fit.weighting ?? "-"}`
       : "fit: (none)",
   );
-  const alerts = q<{ kind: string; key: string; first_ts: string }>(
-    "SELECT kind, key, first_ts FROM alerts WHERE state = 'active' ORDER BY id LIMIT 20",
-  );
-  lines.push(alerts.length ? "alerts:" : "alerts: (none)");
+  const alertsExist = has("alerts");
+  const alerts = alertsExist
+    ? q<{ kind: string; key: string; first_ts: string }>(
+        "SELECT kind, key, first_ts FROM alerts WHERE state = 'active' ORDER BY id LIMIT 20",
+      )
+    : [];
+  lines.push(alerts.length ? "alerts:" : alertsExist ? "alerts: (none)" : "alerts: (not created yet)");
   for (const a of alerts) lines.push(`  ${a.kind.padEnd(14)} ${a.key}  ${a.first_ts}`);
 
   const newest = q<{ ts: string | null }>("SELECT max(ts) AS ts FROM usage WHERE source = 'transcript'")[0]?.ts;

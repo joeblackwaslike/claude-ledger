@@ -9,7 +9,8 @@ export const notifyCommand = (title: string, body: string): string[] => [
 ];
 
 const spawn = (cmd: string[]): void => {
-  const r = Bun.spawnSync(cmd);
+  const r = Bun.spawnSync(cmd, { timeout: 5000 });
+  if (r.exitedDueToTimeout) throw new Error("osascript timed out after 5s");
   if (r.exitCode !== 0) throw new Error(`osascript exited ${r.exitCode}`);
 };
 

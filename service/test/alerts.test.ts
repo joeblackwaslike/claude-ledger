@@ -243,19 +243,53 @@ describe("lifecycle", () => {
 
   test("a cleared condition resolves the row", () => {
     const { l, notify } = setup();
+    meter(l, "7d", 0.1);
     reconcileAlerts(l, [cond], NOW, notify);
     reconcileAlerts(l, [], at(MIN), notify);
     expect(activeAlerts(l)).toHaveLength(0);
     expect(l.db.query("SELECT state FROM alerts").all()).toEqual([{ state: "resolved" }]);
   });
 
-  test("re-raise after resolve notifies again", () => {
+  test("re-raise after resolve notifies again once renotifyMs has passed", () => {
     const { l, sent, notify } = setup();
+    meter(l, "7d", 0.1, -7 * HOUR);
+    reconcileAlerts(l, [cond], NOW, notify);
+    reconcileAlerts(l, [], at(MIN), notify);
+    reconcileAlerts(l, [cond], at(7 * HOUR), notify);
+    expect(sent).toHaveLength(2);
+    expect(activeAlerts(l)).toHaveLength(1);
+  });
+
+  test("oscillation within renotifyMs notifies once but keeps the row active", () => {
+    const { l, sent, notify } = setup();
+    meter(l, "7d", 0.1);
     reconcileAlerts(l, [cond], NOW, notify);
     reconcileAlerts(l, [], at(MIN), notify);
     reconcileAlerts(l, [cond], at(2 * MIN), notify);
-    expect(sent).toHaveLength(2);
+    reconcileAlerts(l, [], at(3 * MIN), notify);
+    reconcileAlerts(l, [cond], at(4 * MIN), notify);
+    expect(sent).toHaveLength(1);
     expect(activeAlerts(l)).toHaveLength(1);
+  });
+
+  test("a stale 7d sample keeps an active pace row", () => {
+    const { l, notify } = setup();
+    meter(l, "7d", 0.1, 2 * HOUR);
+    reconcileAlerts(l, [cond], NOW, notify);
+    reconcileAlerts(l, [], at(MIN), notify);
+    expect(activeAlerts(l)).toHaveLength(1);
+  });
+
+  test("the notifier runs after the transaction has committed", () => {
+    const { l } = setup();
+    const seen: { inTx: boolean; rows: number }[] = [];
+    reconcileAlerts(l, [cond], NOW, () => {
+      seen.push({
+        inTx: l.db.inTransaction,
+        rows: (l.db.query("SELECT count(*) AS n FROM alerts").get() as { n: number }).n,
+      });
+    });
+    expect(seen).toEqual([{ inTx: false, rows: 1 }]);
   });
 
   test("an active alert renotifies after 6 hours", () => {

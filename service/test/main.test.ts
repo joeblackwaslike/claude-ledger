@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -155,6 +156,17 @@ describe("formatStatus", () => {
     const out = formatStatus(ledger, Date.now(), path);
     expect(out).toMatch(/fit: tpp 6100000 fitted error 0\.05 norm19/);
     expect(out).toMatch(/pace\s+wk\s+2026-11-11T09:00:00Z/);
+  });
+
+  test("prints not-created-yet when fit_runs and alerts tables are missing", () => {
+    const raw = new Database(":memory:");
+    raw.exec("CREATE TABLE meter_samples (ts TEXT, source TEXT, window TEXT, utilization REAL)");
+    raw.exec("CREATE TABLE usage (source TEXT, ts TEXT)");
+    raw.exec("CREATE TABLE unknown_shapes (shape TEXT, count INTEGER)");
+    raw.exec("CREATE TABLE meter_extra (ts TEXT)");
+    const out = formatStatus({ db: raw }, Date.now(), join(dir, "x.db"));
+    expect(out).toContain("fit: (not created yet)");
+    expect(out).toContain("alerts: (not created yet)");
   });
 
   test("shows meter per window, source counts, unknown shapes, lag, db path", () => {

@@ -45,5 +45,6 @@ conditions and reconciles the `alerts` table. Fit and alert evaluation fail inde
   `five_hour` is absent on plans without a 5-hour window.
 - Notifications: one macOS notification when an alert is raised, repeated every
   `T.renotifyMs` while it stays active; resolved alerts are marked `resolved`, not re-notified.
+- If the fit switches weighting between runs, headline figures jump; the weighting is reported in `/api/status` (`week.weighting`).
 - Thresholds live in `src/thresholds.ts` (`T`).
 - `bun bin/status.ts` also prints the latest fit line and active alerts.

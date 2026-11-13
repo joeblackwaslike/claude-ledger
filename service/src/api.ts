@@ -1,4 +1,4 @@
-import { activeAlerts, burnProjections, latestSample, latestTpp, type Sample } from "./alerts";
+import { activeAlerts, burnProjections, latestFitUnits, latestSample, type Sample } from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import type { Ledger } from "./ledger";
 import { norm19, weightedTokens } from "./weights";
@@ -33,14 +33,16 @@ const FIVE_HOUR_GRACE_MS = 30 * 6e4;
 const sampleMs = (s: Sample): number => Date.parse(`${norm19(s.ts)}Z`);
 
 function latestFit(ledger: Ledger) {
-  const r = ledger.db
-    .query("SELECT label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
-    .get() as { label: string | null; error: number | null; weighting: string | null } | null;
+  const r = ledger.db.query("SELECT label, error FROM fit_runs ORDER BY ts DESC LIMIT 1").get() as {
+    label: string | null;
+    error: number | null;
+  } | null;
+  const units = latestFitUnits(ledger);
   return {
-    tpp: latestTpp(ledger),
+    tpp: units.tpp,
+    weighting: units.weighting,
     label: r?.label ?? "estimate",
     error: r?.error ?? null,
-    weighting: r?.weighting ?? null,
   };
 }
 
@@ -66,6 +68,7 @@ export function buildStatus(ledger: Ledger, now: Date): Status {
       ledger,
       new Date((resetsAt - 7 * 86_400) * 1000).toISOString(),
       now.toISOString(),
+      fit.weighting,
     );
     used = w.total;
     unpriced = w.unpricedModels;
@@ -83,8 +86,10 @@ export function buildStatus(ledger: Ledger, now: Date): Status {
   };
 
   const burn =
-    newest && resetsAt ? burnProjections(ledger, now, newest.utilization, resetsAt, fit.tpp) : null;
-  const usedToday = usedSince(ledger, nyDayStart(now), now);
+    newest && resetsAt
+      ? burnProjections(ledger, now, newest.utilization, resetsAt, fit.tpp, fit.weighting)
+      : null;
+  const usedToday = usedSince(ledger, nyDayStart(now), now, fit.weighting);
   const day =
     newest && resetsAt
       ? allowance({

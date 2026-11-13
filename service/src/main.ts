@@ -8,7 +8,7 @@ import { Ledger } from "./ledger";
 import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox, pollOnce } from "./meter";
-import { macNotifier } from "./notify";
+import { macNotifier, type Notifier } from "./notify";
 import { ghPrLookup } from "./pr";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 
@@ -46,6 +46,7 @@ const CYCLE_MS = 5 * 60_000;
 export function defaultDeps(
   config: Config,
   transcripts: (l: Ledger) => Promise<number>,
+  notifier: Notifier = macNotifier(),
 ): CycleDeps {
   return {
     poll: (l) => pollOnce(l).then(() => undefined),
@@ -61,7 +62,7 @@ export function defaultDeps(
       } catch (e) {
         console.error(`quota-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
-      reconcileAlerts(l, evaluateConditions(l, now), now, macNotifier());
+      reconcileAlerts(l, evaluateConditions(l, now), now, notifier);
       return activeAlerts(l).length;
     },
   };

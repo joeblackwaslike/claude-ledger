@@ -115,6 +115,25 @@ describe("buildStatus", () => {
     expect(p.percent_at_reset_24h).not.toBeNull();
   });
 
+  test("a fit that picked a non-cost weighting drives used_tokens, explained_percent, projections and today", () => {
+    const l = new Ledger(":memory:");
+    meter(l, "7d", 0.5);
+    l.db
+      .query(
+        "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES (?, NULL, 1000000, 'fresh+cr/10', 0.05, 12, 'fitted')",
+      )
+      .run(ago(HOUR));
+    l.upsertUsage(row({ ts: ago(2 * HOUR), input: 10_000_000, cacheRead: 20_000_000 }));
+    const s = buildStatus(l, NOW);
+    expect(s.week.weighting).toBe("fresh+cr/10");
+    expect(s.week.used_tokens).toBeCloseTo(12_000_000);
+    expect(s.week.explained_percent).toBeCloseTo(12);
+    expect(s.projection.percent_at_reset_6h).toBeCloseTo(194);
+    expect(s.projection.percent_at_reset_24h).toBeCloseTo(86);
+    expect(s.today.used).toBeCloseTo(12_000_000);
+    expect(s.today.left).toBeCloseTo(Math.max(0, (s.today.allowance as number) - 12_000_000));
+  });
+
   test("a fit_runs row with null tpp falls back to the default", () => {
     const l = new Ledger(":memory:");
     meter(l, "7d", 0.5);

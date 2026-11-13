@@ -3,7 +3,14 @@ import { DEFAULT_TPP } from "./fit";
 import type { Ledger } from "./ledger";
 import type { Notifier } from "./notify";
 import { T } from "./thresholds";
-import { type CountedRow, countedRows, norm19, rowWeight } from "./weights";
+import {
+  type CountedRow,
+  countedRows,
+  norm19,
+  rowWeight,
+  WEIGHTINGS,
+  type Weighting,
+} from "./weights";
 
 export type AlertKind =
   | "pace"
@@ -34,11 +41,13 @@ export function latestSample(ledger: Ledger, window: string): Sample | null {
 const isFresh = (s: Sample, now: Date): boolean =>
   now.getTime() - Date.parse(`${norm19(s.ts)}Z`) <= T.staleSampleMs;
 
-export function latestTpp(ledger: Ledger): number {
-  const r = ledger.db.query("SELECT tpp FROM fit_runs ORDER BY ts DESC LIMIT 1").get() as {
-    tpp: number;
-  } | null;
-  return r?.tpp ?? DEFAULT_TPP;
+export function latestFitUnits(ledger: Ledger): { tpp: number; weighting: Weighting } {
+  const r = ledger.db
+    .query("SELECT tpp, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
+    .get() as { tpp: number | null; weighting: string | null } | null;
+  if (r?.tpp == null) return { tpp: DEFAULT_TPP, weighting: "cost" };
+  const w = WEIGHTINGS.find((x) => x === r.weighting) ?? "cost";
+  return { tpp: r.tpp, weighting: w };
 }
 
 export function burnProjections(
@@ -47,11 +56,12 @@ export function burnProjections(
   utilization: number,
   resetsAt: number,
   tpp: number,
+  weighting: Weighting,
 ): { projection6: number; sixHourQualified: boolean; projection24: number; used24: number } | null {
   const hoursToReset = (resetsAt * 1000 - now.getTime()) / HOUR;
   if (hoursToReset <= 0) return null;
-  const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now);
-  const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now);
+  const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now, weighting);
+  const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now, weighting);
   const project = (perHour: number) => utilization + (perHour * hoursToReset) / (tpp * 100);
   const sixHourQualified = used6 >= T.sixHourMinTokens;
   return {
@@ -65,8 +75,8 @@ export function burnProjections(
 function paceCondition(ledger: Ledger, now: Date): Condition[] {
   const s = latestSample(ledger, "7d");
   if (!s?.resetsAt || !isFresh(s, now)) return [];
-  const tpp = latestTpp(ledger);
-  const burn = burnProjections(ledger, now, s.utilization, s.resetsAt, tpp);
+  const { tpp, weighting } = latestFitUnits(ledger);
+  const burn = burnProjections(ledger, now, s.utilization, s.resetsAt, tpp, weighting);
   if (!burn) return [];
   const { projection6, projection24, used24 } = burn;
   const dailyBudget = allowance({
@@ -236,6 +246,7 @@ function sourceSpikeConditions(ledger: Ledger, now: Date): Condition[] {
        FROM usage WHERE source = 'claude-mem' AND ts >= ? AND ts < ?`,
     )
     .all(norm19(oldest), norm19(to)) as { ts: string; n: number }[];
+  // claude-mem rows are summed raw (spec-sanctioned exception) and compared only against their own history.
   for (const r of mem) add("claude-mem", r.ts, r.n);
   const out: Condition[] = [];
   for (const [source, arr] of totals) {
@@ -276,6 +287,11 @@ export function alertMessage(c: Condition): { title: string; body: string } {
 
 type ActiveRow = { id: number; kind: string; key: string; notifiedTs: string | null };
 
+function paceInformed(ledger: Ledger, now: Date): boolean {
+  const s = latestSample(ledger, "7d");
+  return !!s && isFresh(s, now);
+}
+
 export function reconcileAlerts(
   ledger: Ledger,
   conditions: Condition[],
@@ -287,17 +303,11 @@ export function reconcileAlerts(
     .query("SELECT id, kind, key, notified_ts AS notifiedTs FROM alerts WHERE state = 'active'")
     .all() as ActiveRow[];
   const live = new Set(conditions.map((c) => `${c.kind}\u0000${c.key}`));
-  const send = (c: Condition) => {
-    const { title, body } = alertMessage(c);
-    try {
-      notify(title, body);
-    } catch (e) {
-      console.error(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
+  const holdPace = !paceInformed(ledger, now);
+  const pending: Condition[] = [];
   ledger.transaction(() => {
     for (const a of active)
-      if (!live.has(`${a.kind}\u0000${a.key}`))
+      if (!live.has(`${a.kind}\u0000${a.key}`) && !(a.kind === "pace" && holdPace))
         ledger.db
           .query("UPDATE alerts SET state = 'resolved', last_ts = ? WHERE id = ?")
           .run(ts, a.id);
@@ -305,21 +315,36 @@ export function reconcileAlerts(
       const row = active.find((a) => a.kind === c.kind && a.key === c.key);
       const detail = JSON.stringify(c.detail);
       if (!row) {
+        const prev = ledger.db
+          .query(
+            "SELECT notified_ts AS notifiedTs FROM alerts WHERE kind = ? AND key = ? ORDER BY id DESC LIMIT 1",
+          )
+          .get(c.kind, c.key) as { notifiedTs: string | null } | null;
+        const recent =
+          !!prev?.notifiedTs && now.getTime() - Date.parse(prev.notifiedTs) < T.renotifyMs;
         ledger.db
           .query(
             "INSERT INTO alerts (kind, key, state, first_ts, last_ts, notified_ts, detail) VALUES (?, ?, 'active', ?, ?, ?, ?)",
           )
-          .run(c.kind, c.key, ts, ts, ts, detail);
-        send(c);
+          .run(c.kind, c.key, ts, ts, recent ? (prev?.notifiedTs ?? ts) : ts, detail);
+        if (!recent) pending.push(c);
         continue;
       }
       const due = !row.notifiedTs || now.getTime() - Date.parse(row.notifiedTs) >= T.renotifyMs;
       ledger.db
         .query("UPDATE alerts SET last_ts = ?, detail = ?, notified_ts = ? WHERE id = ?")
         .run(ts, detail, due ? ts : row.notifiedTs, row.id);
-      if (due) send(c);
+      if (due) pending.push(c);
     }
   });
+  for (const c of pending) {
+    const { title, body } = alertMessage(c);
+    try {
+      notify(title, body);
+    } catch (e) {
+      console.error(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 }
 
 export function activeAlerts(

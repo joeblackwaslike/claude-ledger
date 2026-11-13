@@ -64,11 +64,11 @@ export function fitTpp(intervals: Interval[]): FitResult {
   }
   const n = usable.length;
   if (!best)
-    return { tpp: DEFAULT_TPP, weighting: null, error: null, intervals: n, label: "estimate" };
+    return { tpp: DEFAULT_TPP, weighting: "cost", error: null, intervals: n, label: "estimate" };
   const fitted = n >= MIN_INTERVALS && best.error < MAX_ERROR;
   return {
     tpp: fitted ? best.tpp : DEFAULT_TPP,
-    weighting: best.w,
+    weighting: fitted ? best.w : "cost",
     error: best.error,
     intervals: n,
     label: fitted ? "fitted" : "estimate",

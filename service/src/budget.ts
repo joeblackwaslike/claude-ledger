@@ -1,5 +1,5 @@
 import type { Ledger } from "./ledger";
-import { countedRows, norm19, rowWeight } from "./weights";
+import { countedRows, norm19, rowWeight, type Weighting } from "./weights";
 
 export type Pace = "under" | "on" | "over" | "unknown";
 
@@ -75,9 +75,9 @@ export function nyDayStart(now: Date): Date {
 
 const nextDayStart = (dayStart: Date): Date => nyDayStart(new Date(dayStart.getTime() + 36 * HOUR));
 
-export function usedSince(ledger: Ledger, from: Date, now: Date): number {
+export function usedSince(ledger: Ledger, from: Date, now: Date, w: Weighting = "cost"): number {
   return countedRows(ledger, from.toISOString(), now.toISOString()).reduce(
-    (sum, r) => sum + rowWeight(r),
+    (sum, r) => sum + rowWeight(r, w),
     0,
   );
 }

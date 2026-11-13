@@ -21,6 +21,18 @@ describe("macNotifier", () => {
     expect(logs.join(" ")).toContain("no osascript");
   });
 
+  test("a runner that reports a timeout is logged and not thrown", () => {
+    const logs: string[] = [];
+    const n = macNotifier(
+      () => {
+        throw new Error("osascript timed out after 5s");
+      },
+      (m) => logs.push(m),
+    );
+    expect(() => n("t", "b")).not.toThrow();
+    expect(logs.join(" ")).toContain("timed out");
+  });
+
   test("runs the command through the injected runner", () => {
     const ran: string[][] = [];
     macNotifier((c) => ran.push(c))("t", "b");
