@@ -34,6 +34,20 @@ export function formatStatus(ledger: Db, now: number, dbPath: string): string {
   const extra = q<{ n: number }>("SELECT count(*) AS n FROM meter_extra")[0]?.n ?? 0;
   lines.push(`  ${"meter_extra".padEnd(14)} ${extra}`);
 
+  const fit = q<{ tpp: number | null; label: string | null; error: number | null; weighting: string | null }>(
+    "SELECT tpp, label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1",
+  )[0];
+  lines.push(
+    fit
+      ? `fit: tpp ${fit.tpp ?? "-"} ${fit.label ?? "-"} error ${fit.error ?? "-"} ${fit.weighting ?? "-"}`
+      : "fit: (none)",
+  );
+  const alerts = q<{ kind: string; key: string; first_ts: string }>(
+    "SELECT kind, key, first_ts FROM alerts WHERE state = 'active' ORDER BY id LIMIT 20",
+  );
+  lines.push(alerts.length ? "alerts:" : "alerts: (none)");
+  for (const a of alerts) lines.push(`  ${a.kind.padEnd(14)} ${a.key}  ${a.first_ts}`);
+
   const newest = q<{ ts: string | null }>("SELECT max(ts) AS ts FROM usage WHERE source = 'transcript'")[0]?.ts;
   const lag = newest ? Math.round((now - Date.parse(newest)) / 1000) : null;
   lines.push(`ingest lag: ${lag === null ? "n/a" : `${lag}s`}`);

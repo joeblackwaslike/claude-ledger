@@ -2,7 +2,15 @@ import { type FSWatcher, readdirSync, statSync, watch } from "node:fs";
 import { join } from "node:path";
 import type { Ledger } from "./ledger";
 
-const STEPS = ["poll", "statusline", "inbox", "claudeMem", "modelCalls", "transcripts"] as const;
+const STEPS = [
+  "poll",
+  "statusline",
+  "inbox",
+  "claudeMem",
+  "modelCalls",
+  "transcripts",
+  "budget",
+] as const;
 export type Step = (typeof STEPS)[number];
 export type CycleDeps = Record<
   Step,

@@ -1,10 +1,14 @@
 import { homedir, setPriority } from "node:os";
 import { join } from "node:path";
+import { activeAlerts, evaluateConditions, reconcileAlerts } from "./alerts";
+import { startServer } from "./api";
+import { runFit } from "./fit";
 import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
 import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox, pollOnce } from "./meter";
+import { macNotifier } from "./notify";
 import { ghPrLookup } from "./pr";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 
@@ -50,6 +54,16 @@ export function defaultDeps(
     claudeMem: (l) => importClaudeMem(l, config.claudeMemDb),
     modelCalls: (l) => importModelCalls(l, config.modelCallsDb),
     transcripts,
+    budget: (l) => {
+      const now = new Date();
+      try {
+        runFit(l, now);
+      } catch (e) {
+        console.error(`quota-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
+      }
+      reconcileAlerts(l, evaluateConditions(l, now), now, macNotifier());
+      return activeAlerts(l).length;
+    },
   };
 }
 
@@ -67,7 +81,9 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     ingest: async (l, f) => (await ingestFile(l, f, { prLookup })).rows,
     log,
   });
+  let server: ReturnType<typeof startServer> = null;
   const shutdown = () => {
+    server?.stop();
     pass.stop();
     lock.release();
     ledger.db.close();
@@ -104,6 +120,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     tickMs: TICK_MS,
     log,
   });
+  server = startServer(ledger, { port: Number(process.env.QL_PORT ?? 47470), log });
 }
 
 if (import.meta.main) await main();

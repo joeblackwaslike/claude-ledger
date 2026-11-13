@@ -34,6 +34,7 @@ const deps = (events: string[], over: Partial<CycleDeps> = {}): CycleDeps => ({
   claudeMem: none,
   modelCalls: none,
   transcripts: none,
+  budget: () => 0,
   ...over,
 });
 

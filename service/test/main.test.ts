@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { formatStatus } from "../bin/status";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
-import { type CycleDeps, runCycle } from "../src/main";
+import { type CycleDeps, defaultConfig, defaultDeps, runCycle } from "../src/main";
 
 let dir: string;
 let ledger: Ledger;
@@ -17,6 +17,7 @@ const stubs = (over: Partial<CycleDeps> = {}): CycleDeps => ({
   claudeMem: none,
   modelCalls: none,
   transcripts: none,
+  budget: () => 0,
   ...over,
 });
 
@@ -50,6 +51,40 @@ describe("runCycle", () => {
     expect(report.rows.inbox).toBe(2);
     expect(report.errors).toEqual([{ step: "poll", name: "TypeError" }]);
     expect(JSON.stringify(report)).not.toContain("secret-token-abc");
+  });
+
+  test("runCycle runs the budget step last and reports its rows", async () => {
+    const order: string[] = [];
+    const record = (name: string) => async () => void order.push(name);
+    const report = await runCycle(
+      ledger,
+      stubs({
+        poll: record("poll"),
+        transcripts: record("transcripts"),
+        budget: () => {
+          order.push("budget");
+          return 2;
+        },
+      }),
+    );
+    expect(order.at(-1)).toBe("budget");
+    expect(report.rows.budget).toBe(2);
+  });
+
+  test("a throwing budget step is reported in errors and later cycles still run", async () => {
+    let calls = 0;
+    const d = stubs({
+      budget: () => {
+        if (calls++ === 0) throw new RangeError("boom-secret");
+        return 1;
+      },
+    });
+    const first = await runCycle(ledger, d);
+    expect(first.errors).toEqual([{ step: "budget", name: "RangeError" }]);
+    expect(JSON.stringify(first)).not.toContain("boom-secret");
+    const second = await runCycle(ledger, d);
+    expect(second.errors).toEqual([]);
+    expect(second.rows.budget).toBe(1);
   });
 
   test("a cycle interrupted mid-ingest then re-run has no duplicate or missing rows", async () => {
@@ -93,7 +128,35 @@ describe("runCycle", () => {
   });
 });
 
+describe("defaultDeps", () => {
+  test("defaultDeps includes budget, which fits and reconciles without error", async () => {
+    const deps = defaultDeps(defaultConfig(), none);
+    expect(typeof deps.budget).toBe("function");
+    expect(await deps.budget(ledger)).toBe(0);
+  });
+});
+
 describe("formatStatus", () => {
+  test("prints the latest fit line and active alerts, and handles empty tables", () => {
+    const path = join(dir, "ledger.db");
+    const empty = formatStatus(ledger, Date.now(), path);
+    expect(empty).toContain("fit: (none)");
+    expect(empty).toContain("alerts: (none)");
+    ledger.db
+      .query(
+        "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES ('2026-11-11T10:00:00Z', 'w', 6100000, 'norm19', 0.05, 4, 'fitted')",
+      )
+      .run();
+    ledger.db
+      .query(
+        "INSERT INTO alerts (kind, key, state, first_ts, last_ts) VALUES ('pace', 'wk', 'active', '2026-11-11T09:00:00Z', '2026-11-11T09:00:00Z')",
+      )
+      .run();
+    const out = formatStatus(ledger, Date.now(), path);
+    expect(out).toMatch(/fit: tpp 6100000 fitted error 0\.05 norm19/);
+    expect(out).toMatch(/pace\s+wk\s+2026-11-11T09:00:00Z/);
+  });
+
   test("shows meter per window, source counts, unknown shapes, lag, db path", () => {
     ledger.insertMeter([
       {
