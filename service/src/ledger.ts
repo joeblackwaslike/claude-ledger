@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS fit_runs (
   intervals INTEGER,
   label TEXT
 );
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  state TEXT NOT NULL,
+  first_ts TEXT NOT NULL,
+  last_ts TEXT NOT NULL,
+  notified_ts TEXT,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS alerts_state ON alerts (state, kind, key);
 CREATE TABLE IF NOT EXISTS ingest_state (
   file TEXT PRIMARY KEY,
   byte_offset INTEGER NOT NULL,

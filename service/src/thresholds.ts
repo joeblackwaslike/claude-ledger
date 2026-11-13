@@ -1,0 +1,16 @@
+export const T = {
+  staleSampleMs: 30 * 60_000,
+  paceProjectionLimit: 1.0,
+  paceBurnRatio: 1.3,
+  sixHourMinTokens: 5_000_000,
+  fiveHourPct: 0.8,
+  runawayFactor: 3,
+  runawayMinTokens10m: 200_000,
+  fanOutCount: 8,
+  repeatToolCount: 6,
+  windowMin: 10,
+  sourceSpikeFactor: 3,
+  sourceSpikeFloor: 2_000_000,
+  renotifyMs: 6 * 36e5,
+  p95LookbackDays: 30,
+} as const;

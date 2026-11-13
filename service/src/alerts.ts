@@ -1,0 +1,322 @@
+import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
+import { DEFAULT_TPP } from "./fit";
+import type { Ledger } from "./ledger";
+import type { Notifier } from "./notify";
+import { T } from "./thresholds";
+import { type CountedRow, countedRows, norm19, rowWeight } from "./weights";
+
+export type AlertKind =
+  | "pace"
+  | "five_hour"
+  | "runaway_rate"
+  | "fan_out"
+  | "repeat_tool"
+  | "source_spike";
+
+export type Condition = { kind: AlertKind; key: string; detail: Record<string, unknown> };
+export type { Notifier };
+
+const MIN = 6e4;
+const HOUR = 36e5;
+const DAY = 24 * HOUR;
+const BUCKET_MS = T.windowMin * MIN;
+
+type Sample = { ts: string; utilization: number; resetsAt: number | null };
+
+function latestSample(ledger: Ledger, window: string): Sample | null {
+  return ledger.db
+    .query(
+      "SELECT ts, utilization, resets_at AS resetsAt FROM meter_samples WHERE window = ? AND utilization IS NOT NULL ORDER BY ts DESC LIMIT 1",
+    )
+    .get(window) as Sample | null;
+}
+
+const isFresh = (s: Sample, now: Date): boolean =>
+  now.getTime() - Date.parse(`${norm19(s.ts)}Z`) <= T.staleSampleMs;
+
+function latestTpp(ledger: Ledger): number {
+  const r = ledger.db.query("SELECT tpp FROM fit_runs ORDER BY ts DESC LIMIT 1").get() as {
+    tpp: number;
+  } | null;
+  return r?.tpp ?? DEFAULT_TPP;
+}
+
+function paceCondition(ledger: Ledger, now: Date): Condition[] {
+  const s = latestSample(ledger, "7d");
+  if (!s?.resetsAt || !isFresh(s, now)) return [];
+  const hoursToReset = (s.resetsAt * 1000 - now.getTime()) / HOUR;
+  if (hoursToReset <= 0) return [];
+  const tpp = latestTpp(ledger);
+  const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now);
+  const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now);
+  const project = (perHour: number) => s.utilization + (perHour * hoursToReset) / (tpp * 100);
+  const projection6 = used6 >= T.sixHourMinTokens ? project(used6 / 6) : 0;
+  const projection24 = project(used24 / 24);
+  const dailyBudget = allowance({
+    now,
+    utilization: s.utilization,
+    resetsAt: s.resetsAt,
+    tpp,
+    used: 0,
+    shares: weekdayShares(ledger, now),
+  }).allowanceToday;
+  const burnRatio = dailyBudget > 0 ? used24 / dailyBudget : 0;
+  const projection = Math.max(projection6, projection24);
+  if (projection <= T.paceProjectionLimit && burnRatio <= T.paceBurnRatio) return [];
+  return [
+    {
+      kind: "pace",
+      key: "7d",
+      detail: {
+        projection: Number(projection.toFixed(3)),
+        burnRatio: Number(burnRatio.toFixed(3)),
+        utilization: s.utilization,
+      },
+    },
+  ];
+}
+
+function fiveHourCondition(ledger: Ledger, now: Date): Condition[] {
+  const s = latestSample(ledger, "5h");
+  if (!s || !isFresh(s, now) || s.utilization < T.fiveHourPct) return [];
+  return [{ kind: "five_hour", key: "5h", detail: { utilization: s.utilization } }];
+}
+
+const groupKey = (r: CountedRow): string => `${r.sessionId}\u0000${r.agentId ?? "main"}`;
+const bucketOf = (ts: string): number => Math.floor(Date.parse(`${norm19(ts)}Z`) / BUCKET_MS);
+
+function p95(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)] ?? 0;
+}
+
+function runawayConditions(rows: CountedRow[], now: Date): Condition[] {
+  const windowStart = norm19(new Date(now.getTime() - BUCKET_MS).toISOString());
+  const nowKey = norm19(now.toISOString());
+  const recent = new Map<string, { tokens: number; sessionId: string; agentId: string }>();
+  const history = new Map<string, Map<number, number>>();
+  for (const r of rows) {
+    if (!r.sessionId) continue;
+    const key = groupKey(r);
+    const w = rowWeight(r);
+    if (norm19(r.ts) >= windowStart) {
+      if (norm19(r.ts) >= nowKey) continue;
+      const cur = recent.get(key) ?? {
+        tokens: 0,
+        sessionId: r.sessionId,
+        agentId: r.agentId ?? "main",
+      };
+      cur.tokens += w;
+      recent.set(key, cur);
+    } else {
+      const buckets = history.get(key) ?? new Map<number, number>();
+      const b = bucketOf(r.ts);
+      buckets.set(b, (buckets.get(b) ?? 0) + w);
+      history.set(key, buckets);
+    }
+  }
+  const out: Condition[] = [];
+  for (const [key, cur] of recent) {
+    if (cur.tokens <= T.runawayMinTokens10m) continue;
+    const peers: number[] = [];
+    for (const [k, buckets] of history)
+      if (k !== key) for (const v of buckets.values()) peers.push(v / T.windowMin);
+    if (peers.length === 0) continue;
+    const peerP95 = p95(peers);
+    const rate = cur.tokens / T.windowMin;
+    if (rate <= T.runawayFactor * peerP95) continue;
+    out.push({
+      kind: "runaway_rate",
+      key: cur.agentId === "main" ? cur.sessionId : `${cur.sessionId}:${cur.agentId}`,
+      detail: {
+        sessionId: cur.sessionId,
+        tokens10m: Math.round(cur.tokens),
+        ratePerMin: Math.round(rate),
+        p95PerMin: Math.round(peerP95),
+      },
+    });
+  }
+  return out;
+}
+
+function fanOutConditions(rows: CountedRow[], now: Date): Condition[] {
+  const windowStart = norm19(new Date(now.getTime() - BUCKET_MS).toISOString());
+  const first = new Map<string, string>();
+  for (const r of rows) {
+    if (!r.sessionId || !r.agentId) continue;
+    const k = `${r.sessionId}\u0000${r.agentId}`;
+    const cur = first.get(k);
+    if (cur === undefined || r.ts < cur) first.set(k, r.ts);
+  }
+  const perSession = new Map<string, number>();
+  for (const [k, ts] of first) {
+    if (norm19(ts) < windowStart) continue;
+    const sid = k.split("\u0000")[0] ?? "";
+    perSession.set(sid, (perSession.get(sid) ?? 0) + 1);
+  }
+  return [...perSession]
+    .filter(([, n]) => n > T.fanOutCount)
+    .map(([sid, n]) => ({
+      kind: "fan_out" as const,
+      key: sid,
+      detail: { sessionId: sid, subagents: n },
+    }));
+}
+
+function repeatToolConditions(ledger: Ledger, now: Date): Condition[] {
+  const from = norm19(new Date(now.getTime() - BUCKET_MS).toISOString());
+  const found = ledger.db
+    .query(
+      `SELECT session_id AS sessionId, tool, input_hash AS hash, COUNT(*) AS n FROM tool_uses
+       WHERE input_hash IS NOT NULL AND substr(ts, 1, 19) >= ? AND substr(ts, 1, 19) < ?
+       GROUP BY session_id, tool, input_hash HAVING COUNT(*) >= ?`,
+    )
+    .all(from, norm19(now.toISOString()), T.repeatToolCount) as {
+    sessionId: string;
+    tool: string;
+    hash: string;
+    n: number;
+  }[];
+  return found.map((f) => ({
+    kind: "repeat_tool" as const,
+    key: `${f.sessionId}:${f.tool}:${f.hash}`,
+    detail: { sessionId: f.sessionId, tool: f.tool, repeats: f.n },
+  }));
+}
+
+function median(v: number[]): number {
+  const s = [...v].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
+}
+
+function dayBoundaries(now: Date, days: number): string[] {
+  const starts = [nyDayStart(now)];
+  for (let i = 0; i < days; i++) {
+    const last = starts[starts.length - 1] as Date;
+    starts.push(nyDayStart(new Date(last.getTime() - 12 * HOUR)));
+  }
+  return starts.map((d) => norm19(d.toISOString()));
+}
+
+function sourceSpikeConditions(ledger: Ledger, now: Date): Condition[] {
+  const bounds = dayBoundaries(now, 14);
+  const oldest = bounds[bounds.length - 1] as string;
+  const to = norm19(now.toISOString());
+  const totals = new Map<string, number[]>();
+  const add = (source: string, ts: string, w: number) => {
+    const day = bounds.findIndex((b) => norm19(ts) >= b);
+    if (day < 0) return;
+    const arr = totals.get(source) ?? new Array<number>(bounds.length).fill(0);
+    arr[day] = (arr[day] ?? 0) + w;
+    totals.set(source, arr);
+  };
+  for (const r of countedRows(ledger, oldest, to)) add(r.source, r.ts, rowWeight(r));
+  const mem = ledger.db
+    .query(
+      `SELECT ts, COALESCE(input,0)+COALESCE(output,0)+COALESCE(cache_write_5m,0)+COALESCE(cache_write_1h,0)+COALESCE(cache_read,0) AS n
+       FROM usage WHERE source = 'claude-mem' AND substr(ts, 1, 19) >= ? AND substr(ts, 1, 19) < ?`,
+    )
+    .all(oldest, to) as { ts: string; n: number }[];
+  for (const r of mem) add("claude-mem", r.ts, r.n);
+  const out: Condition[] = [];
+  for (const [source, arr] of totals) {
+    const today = arr[0] ?? 0;
+    const prior = arr.slice(1).filter((x) => x > 0);
+    if (prior.length === 0) continue;
+    const med = median(prior);
+    if (today >= T.sourceSpikeFloor && today > T.sourceSpikeFactor * med)
+      out.push({
+        kind: "source_spike",
+        key: source,
+        detail: { dayTotal: Math.round(today), median14d: Math.round(med) },
+      });
+  }
+  return out;
+}
+
+export function evaluateConditions(ledger: Ledger, now: Date): Condition[] {
+  const from = new Date(now.getTime() - T.p95LookbackDays * DAY).toISOString();
+  const rows = countedRows(ledger, from, now.toISOString());
+  return [
+    ...paceCondition(ledger, now),
+    ...fiveHourCondition(ledger, now),
+    ...runawayConditions(rows, now),
+    ...fanOutConditions(rows, now),
+    ...repeatToolConditions(ledger, now),
+    ...sourceSpikeConditions(ledger, now),
+  ];
+}
+
+export function alertMessage(c: Condition): { title: string; body: string } {
+  const figures = Object.entries(c.detail)
+    .filter(([, v]) => typeof v === "number")
+    .map(([k, v]) => `${k}=${v}`);
+  const sid = typeof c.detail.sessionId === "string" ? [`session ${c.detail.sessionId}`] : [];
+  return { title: `quota-ledger: ${c.kind}`, body: [...figures, ...sid].join(" ") };
+}
+
+type ActiveRow = { id: number; kind: string; key: string; notifiedTs: string | null };
+
+export function reconcileAlerts(
+  ledger: Ledger,
+  conditions: Condition[],
+  now: Date,
+  notify: Notifier,
+): void {
+  const ts = now.toISOString();
+  const active = ledger.db
+    .query("SELECT id, kind, key, notified_ts AS notifiedTs FROM alerts WHERE state = 'active'")
+    .all() as ActiveRow[];
+  const live = new Set(conditions.map((c) => `${c.kind}\u0000${c.key}`));
+  const send = (c: Condition) => {
+    const { title, body } = alertMessage(c);
+    try {
+      notify(title, body);
+    } catch (e) {
+      console.error(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  ledger.transaction(() => {
+    for (const a of active)
+      if (!live.has(`${a.kind}\u0000${a.key}`))
+        ledger.db
+          .query("UPDATE alerts SET state = 'resolved', last_ts = ? WHERE id = ?")
+          .run(ts, a.id);
+    for (const c of conditions) {
+      const row = active.find((a) => a.kind === c.kind && a.key === c.key);
+      const detail = JSON.stringify(c.detail);
+      if (!row) {
+        ledger.db
+          .query(
+            "INSERT INTO alerts (kind, key, state, first_ts, last_ts, notified_ts, detail) VALUES (?, ?, 'active', ?, ?, ?, ?)",
+          )
+          .run(c.kind, c.key, ts, ts, ts, detail);
+        send(c);
+        continue;
+      }
+      const due = !row.notifiedTs || now.getTime() - Date.parse(row.notifiedTs) >= T.renotifyMs;
+      ledger.db
+        .query("UPDATE alerts SET last_ts = ?, detail = ?, notified_ts = ? WHERE id = ?")
+        .run(ts, detail, due ? ts : row.notifiedTs, row.id);
+      if (due) send(c);
+    }
+  });
+}
+
+export function activeAlerts(
+  ledger: Ledger,
+): { kind: string; key: string; firstTs: string; detail: Record<string, unknown> }[] {
+  const rows = ledger.db
+    .query(
+      "SELECT kind, key, first_ts AS firstTs, detail FROM alerts WHERE state = 'active' ORDER BY id",
+    )
+    .all() as { kind: string; key: string; firstTs: string; detail: string | null }[];
+  return rows.map((r) => ({
+    kind: r.kind,
+    key: r.key,
+    firstTs: r.firstTs,
+    detail: r.detail ? JSON.parse(r.detail) : {},
+  }));
+}
