@@ -280,6 +280,29 @@ describe("lifecycle", () => {
     expect(activeAlerts(l)).toHaveLength(1);
   });
 
+  test("a 23h-old sample still holds an active pace row", () => {
+    const { l, notify } = setup();
+    meter(l, "7d", 0.1, 23 * HOUR);
+    reconcileAlerts(l, [cond], NOW, notify);
+    reconcileAlerts(l, [], at(MIN), notify);
+    expect(activeAlerts(l)).toHaveLength(1);
+  });
+
+  test("a 25h-old sample no longer holds an active pace row", () => {
+    const { l, notify } = setup();
+    meter(l, "7d", 0.1, 25 * HOUR);
+    reconcileAlerts(l, [cond], NOW, notify);
+    reconcileAlerts(l, [], at(MIN), notify);
+    expect(activeAlerts(l)).toHaveLength(0);
+  });
+
+  test("with no 7d sample at all an active pace row resolves", () => {
+    const { l, notify } = setup();
+    reconcileAlerts(l, [cond], NOW, notify);
+    reconcileAlerts(l, [], at(MIN), notify);
+    expect(activeAlerts(l)).toHaveLength(0);
+  });
+
   test("the notifier runs after the transaction has committed", () => {
     const { l } = setup();
     const seen: { inTx: boolean; rows: number }[] = [];

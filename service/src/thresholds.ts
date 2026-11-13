@@ -1,5 +1,6 @@
 export const T = {
   staleSampleMs: 30 * 60_000,
+  holdStaleMs: 24 * 36e5,
   paceProjectionLimit: 1.0,
   paceBurnRatio: 1.3,
   sixHourMinTokens: 5_000_000,

@@ -287,9 +287,11 @@ export function alertMessage(c: Condition): { title: string; body: string } {
 
 type ActiveRow = { id: number; kind: string; key: string; notifiedTs: string | null };
 
-function paceInformed(ledger: Ledger, now: Date): boolean {
+function holdsPace(ledger: Ledger, now: Date): boolean {
   const s = latestSample(ledger, "7d");
-  return !!s && isFresh(s, now);
+  if (!s) return false;
+  const age = now.getTime() - Date.parse(`${norm19(s.ts)}Z`);
+  return age > T.staleSampleMs && age <= T.holdStaleMs;
 }
 
 export function reconcileAlerts(
@@ -303,7 +305,7 @@ export function reconcileAlerts(
     .query("SELECT id, kind, key, notified_ts AS notifiedTs FROM alerts WHERE state = 'active'")
     .all() as ActiveRow[];
   const live = new Set(conditions.map((c) => `${c.kind}\u0000${c.key}`));
-  const holdPace = !paceInformed(ledger, now);
+  const holdPace = holdsPace(ledger, now);
   const pending: Condition[] = [];
   ledger.transaction(() => {
     for (const a of active)
