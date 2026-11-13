@@ -1,5 +1,5 @@
 import type { Ledger } from "./ledger";
-import { countedRows, rowWeight } from "./weights";
+import { countedRows, norm19, rowWeight } from "./weights";
 
 export type Pace = "under" | "on" | "over" | "unknown";
 
@@ -84,21 +84,31 @@ export function usedSince(ledger: Ledger, from: Date, now: Date): number {
 
 export function weekdayShares(ledger: Ledger, now: Date): number[] {
   const today = nyDayStart(now);
-  const rows = countedRows(ledger, "1970-01-01T00:00:00", today.toISOString());
-  if (rows.length === 0) return FLAT;
-  let earliest = rows[0]?.ts ?? "";
-  for (const r of rows) if (r.ts < earliest) earliest = r.ts;
+  const first = ledger.db
+    .query(
+      "SELECT min(ts) AS earliest FROM usage WHERE (source = 'transcript' OR source LIKE 'spawn:%') AND ts < ?",
+    )
+    .get(norm19(today.toISOString())) as { earliest: string | null };
+  if (!first.earliest) return FLAT;
   const spanDays = Math.round(
-    (today.getTime() - nyDayStart(new Date(`${earliest.slice(0, 19)}Z`)).getTime()) / DAY,
+    (today.getTime() - nyDayStart(new Date(`${first.earliest.slice(0, 19)}Z`)).getTime()) / DAY,
   );
   const weeks = Math.min(MAX_WEEKS, Math.floor((spanDays - 1) / 7));
   if (weeks < MIN_COMPLETE_WEEKS) return FLAT;
   const from = nyDayStart(new Date(today.getTime() - weeks * 7 * DAY + 12 * HOUR)).getTime();
+  const rows = countedRows(ledger, new Date(from).toISOString(), today.toISOString());
   const sums = new Array<number>(7).fill(0);
+  const weekdayByHour = new Map<number, number>();
   for (const r of rows) {
     const t = Date.parse(`${r.ts.slice(0, 19)}Z`);
-    if (t >= from)
-      sums[nyWeekday(new Date(t))] = (sums[nyWeekday(new Date(t))] ?? 0) + rowWeight(r) / weeks;
+    if (t < from) continue;
+    const hour = Math.floor(t / HOUR);
+    let wd = weekdayByHour.get(hour);
+    if (wd === undefined) {
+      wd = nyWeekday(new Date(t));
+      weekdayByHour.set(hour, wd);
+    }
+    sums[wd] = (sums[wd] ?? 0) + rowWeight(r) / weeks;
   }
   const total = sums.reduce((a, b) => a + b, 0);
   if (total === 0) return FLAT;
