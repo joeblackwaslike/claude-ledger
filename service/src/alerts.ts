@@ -21,9 +21,9 @@ const HOUR = 36e5;
 const DAY = 24 * HOUR;
 const BUCKET_MS = T.windowMin * MIN;
 
-type Sample = { ts: string; utilization: number; resetsAt: number | null };
+export type Sample = { ts: string; utilization: number; resetsAt: number | null };
 
-function latestSample(ledger: Ledger, window: string): Sample | null {
+export function latestSample(ledger: Ledger, window: string): Sample | null {
   return ledger.db
     .query(
       "SELECT ts, utilization, resets_at AS resetsAt FROM meter_samples WHERE window = ? AND utilization IS NOT NULL ORDER BY ts DESC LIMIT 1",
@@ -41,17 +41,32 @@ function latestTpp(ledger: Ledger): number {
   return r?.tpp ?? DEFAULT_TPP;
 }
 
+export function burnProjections(
+  ledger: Ledger,
+  now: Date,
+  utilization: number,
+  resetsAt: number,
+  tpp: number,
+): { projection6: number; projection24: number; used24: number } | null {
+  const hoursToReset = (resetsAt * 1000 - now.getTime()) / HOUR;
+  if (hoursToReset <= 0) return null;
+  const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now);
+  const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now);
+  const project = (perHour: number) => utilization + (perHour * hoursToReset) / (tpp * 100);
+  return {
+    projection6: used6 >= T.sixHourMinTokens ? project(used6 / 6) : 0,
+    projection24: project(used24 / 24),
+    used24,
+  };
+}
+
 function paceCondition(ledger: Ledger, now: Date): Condition[] {
   const s = latestSample(ledger, "7d");
   if (!s?.resetsAt || !isFresh(s, now)) return [];
-  const hoursToReset = (s.resetsAt * 1000 - now.getTime()) / HOUR;
-  if (hoursToReset <= 0) return [];
   const tpp = latestTpp(ledger);
-  const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now);
-  const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now);
-  const project = (perHour: number) => s.utilization + (perHour * hoursToReset) / (tpp * 100);
-  const projection6 = used6 >= T.sixHourMinTokens ? project(used6 / 6) : 0;
-  const projection24 = project(used24 / 24);
+  const burn = burnProjections(ledger, now, s.utilization, s.resetsAt, tpp);
+  if (!burn) return [];
+  const { projection6, projection24, used24 } = burn;
   const dailyBudget = allowance({
     now,
     utilization: s.utilization,
