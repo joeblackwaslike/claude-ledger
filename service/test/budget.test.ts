@@ -132,20 +132,60 @@ describe("allowance", () => {
     expect(a.allowanceToday).toBeCloseTo(((1 - 0.6) * 100 * 1e6) / ((4 * 24) / 6 - 2), 3);
   });
 
-  test("same totals with and without a five-hour window", () => {
-    expect(allowance(input())).toEqual(allowance(input()));
+  test("result has no dependence on a five-hour window", () => {
+    expect(Object.keys(allowance(input())).sort()).toEqual([
+      "allowanceToday",
+      "left",
+      "pace",
+      "remaining",
+      "used",
+    ]);
+  });
+
+  test("reset today at a partial fraction gives everything left to today", () => {
+    const a = allowance(
+      input({
+        now: new Date("2026-11-13T13:00:00Z"),
+        resetsAt: Date.parse("2026-11-13T15:00:00Z") / 1000,
+      }),
+    );
+    expect(a.allowanceToday).toBeCloseTo((1 - 0.6) * 100 * 1e6, 3);
+  });
+
+  test("week boundary Saturday to Sunday indexes shares by weekday", () => {
+    const a = allowance(
+      input({
+        now: new Date("2026-11-14T17:00:00Z"),
+        resetsAt: Date.parse("2026-11-16T05:00:00Z") / 1000,
+        shares: [1, 0, 0, 0, 0, 0, 3],
+      }),
+    );
+    expect(a.allowanceToday).toBeCloseTo(((1 - 0.6) * 100 * 1e6 * 3) / (3 + 1), 3);
   });
 
   test("DST fall-back day is 25 hours and the elapsed fraction uses it", () => {
     const a = allowance({
       now: new Date("2026-11-01T16:30:00Z"),
-      utilization: 0.61,
+      utilization: 0.46,
       resetsAt: Date.parse("2026-11-02T05:00:00Z") / 1000,
       tpp: 1e5,
-      used: 4.5e6,
+      used: 4.6e6,
       shares: FLAT,
     });
-    expect(a.allowanceToday).toBeCloseTo((1 - 0.61) * 100 * 1e5 + 4.5e6, 3);
+    expect(a.allowanceToday).toBeCloseTo((1 - 0.46) * 100 * 1e5 + 4.6e6, 3);
+    expect(a.pace).toBe("on");
+  });
+
+  test("DST spring-forward day is 23 hours and the elapsed fraction uses it", () => {
+    const a = allowance({
+      now: new Date("2026-03-08T17:00:00Z"),
+      utilization: 0.56,
+      resetsAt: Date.parse("2026-03-09T04:00:00Z") / 1000,
+      tpp: 1e5,
+      used: 5.6e6,
+      shares: FLAT,
+    });
+    expect(a.allowanceToday).toBeCloseTo((1 - 0.56) * 100 * 1e5 + 5.6e6, 3);
     expect(a.pace).toBe("on");
   });
 });
@@ -161,9 +201,15 @@ describe("weekdayShares", () => {
     expect(weekdayShares(new Ledger(":memory:"), NOW)).toEqual(FLAT);
   });
 
+  test("weekdayShares needs four complete weeks, not a partial first day", () => {
+    const skew = (d: number) => (d === 1 ? 2000 : 1000);
+    expect(weekdayShares(ledgerWithDays(28, skew), NOW)).toEqual(FLAT);
+    expect(weekdayShares(ledgerWithDays(29, skew), NOW)[1]).toBeGreaterThan(1);
+  });
+
   test("weekdayShares shrinks halfway toward flat with eight weeks", () => {
     const s = weekdayShares(
-      ledgerWithDays(56, (d) => (d === 1 ? 2000 : 1000)),
+      ledgerWithDays(57, (d) => (d === 1 ? 2000 : 1000)),
       NOW,
     );
     expect(s).toHaveLength(7);

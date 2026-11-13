@@ -86,11 +86,12 @@ export function weekdayShares(ledger: Ledger, now: Date): number[] {
   const today = nyDayStart(now);
   const rows = countedRows(ledger, "1970-01-01T00:00:00", today.toISOString());
   if (rows.length === 0) return FLAT;
-  const earliest = rows.map((r) => r.ts).sort()[0] ?? "";
+  let earliest = rows[0]?.ts ?? "";
+  for (const r of rows) if (r.ts < earliest) earliest = r.ts;
   const spanDays = Math.round(
     (today.getTime() - nyDayStart(new Date(`${earliest.slice(0, 19)}Z`)).getTime()) / DAY,
   );
-  const weeks = Math.min(MAX_WEEKS, Math.floor(spanDays / 7));
+  const weeks = Math.min(MAX_WEEKS, Math.floor((spanDays - 1) / 7));
   if (weeks < MIN_COMPLETE_WEEKS) return FLAT;
   const from = nyDayStart(new Date(today.getTime() - weeks * 7 * DAY + 12 * HOUR)).getTime();
   const sums = new Array<number>(7).fill(0);
@@ -135,6 +136,7 @@ export function allowance(i: {
   utilization: number;
   resetsAt: number;
   tpp: number;
+  /** Weighted tokens used today, or in the current slice when `sliceHours` is not 24. */
   used: number;
   shares: number[];
   sliceHours?: number;
@@ -152,9 +154,14 @@ export function allowance(i: {
   if (sliceHours === 24) {
     const weights = dayWeights(dayStart, resetMs, i.shares);
     const today = i.shares[nyWeekday(new Date(dayStart.getTime() + 12 * HOUR))] ?? 1;
-    allowanceToday = weights > 0 ? (startOfRemaining * today) / weights : startOfRemaining;
+    const dayEnd = nextDayStart(dayStart).getTime();
+    const resetsToday = resetMs <= dayEnd;
+    allowanceToday =
+      resetsToday || weights <= 0
+        ? startOfRemaining
+        : Math.min(startOfRemaining, (startOfRemaining * today) / weights);
     elapsedMs = nowMs - dayStart.getTime();
-    lengthMs = nextDayStart(dayStart).getTime() - dayStart.getTime();
+    lengthMs = dayEnd - dayStart.getTime();
   } else {
     lengthMs = sliceHours * HOUR;
     const sliceStart =
