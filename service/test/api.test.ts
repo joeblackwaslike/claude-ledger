@@ -96,7 +96,7 @@ describe("buildStatus", () => {
     meter(l, "7d", 0.4);
     expect("five_hour" in buildStatus(l, NOW)).toBe(false);
     meter(l, "5h", 0.2, 5 * 60_000);
-    expect(buildStatus(l, NOW).five_hour?.percent).toBeCloseTo(20);
+    expect(buildStatus(l, NOW).five_hour).toEqual({ percent: 20, resets_at: RESET });
   });
 
   test("a 5h sample more than 30 minutes older than the 7d sample is ignored", () => {
@@ -104,6 +104,51 @@ describe("buildStatus", () => {
     meter(l, "5h", 0.2, 3 * HOUR);
     meter(l, "7d", 0.4);
     expect("five_hour" in buildStatus(l, NOW)).toBe(false);
+  });
+
+  test("6h projection is null when 6h usage is below the minimum, 24h still reported", () => {
+    const l = new Ledger(":memory:");
+    meter(l, "7d", 0.5);
+    l.upsertUsage(row({ ts: ago(2 * HOUR), input: 1_000 }));
+    const p = buildStatus(l, NOW).projection;
+    expect(p.percent_at_reset_6h).toBeNull();
+    expect(p.percent_at_reset_24h).not.toBeNull();
+  });
+
+  test("a fit_runs row with null tpp falls back to the default", () => {
+    const l = new Ledger(":memory:");
+    meter(l, "7d", 0.5);
+    l.db.query("INSERT INTO fit_runs (ts, tpp, label) VALUES (?, NULL, NULL)").run(ago(HOUR));
+    const s = buildStatus(l, NOW);
+    expect(Number.isFinite(s.week.remaining_tokens)).toBe(true);
+    expect(Number.isFinite(s.week.tokens_per_percent)).toBe(true);
+    expect(s.week.tpp_label).toBe("estimate");
+    expect(Number.isFinite(s.projection.percent_at_reset_24h)).toBe(true);
+  });
+
+  test("a newer statusline sample without resets_at keeps the week window and its own age", () => {
+    const l = new Ledger(":memory:");
+    meter(l, "7d", 0.5, 10 * 60_000);
+    l.insertMeter([
+      {
+        ts: ago(60_000).slice(0, 19),
+        source: "statusline",
+        window: "7d",
+        utilization: 0.52,
+        resetsAt: null,
+        status: null,
+      },
+    ]);
+    const s = buildStatus(l, NOW);
+    expect(s.sample_age_s).toBe(60);
+    expect(s.week.percent).toBeCloseTo(52);
+    expect(s.week.resets_at).toBe(RESET);
+  });
+
+  test("a sample dated after now gives an age of zero", () => {
+    const l = new Ledger(":memory:");
+    meter(l, "7d", 0.5, -5000);
+    expect(buildStatus(l, NOW).sample_age_s).toBe(0);
   });
 
   test("today carries allowance, used, left and pace", () => {
@@ -161,6 +206,38 @@ describe("server", () => {
         headers: { host: "evil.example:80" },
       });
       expect(r.status).toBe(403);
+    } finally {
+      h?.stop();
+    }
+  });
+
+  test("server returns 403 for missing, wrong-port and uppercase Hosts", async () => {
+    const { h } = start();
+    try {
+      const port = h?.port as number;
+      for (const host of [`localhost:${port + 1}`, `LOCALHOST:${port}`, ""]) {
+        const r = await fetch(`http://127.0.0.1:${port}/api/status`, { headers: { host } });
+        expect(r.status).toBe(403);
+      }
+      const raw = await new Promise<string>((resolve) => {
+        let out = "";
+        Bun.connect({
+          hostname: "127.0.0.1",
+          port,
+          socket: {
+            open(sock) {
+              sock.write("GET /api/status HTTP/1.0\r\n\r\n");
+            },
+            data(_s, d) {
+              out += d.toString();
+            },
+            close() {
+              resolve(out);
+            },
+          },
+        });
+      });
+      expect(raw.startsWith("HTTP/1.1 403")).toBe(true);
     } finally {
       h?.stop();
     }

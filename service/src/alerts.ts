@@ -34,7 +34,7 @@ export function latestSample(ledger: Ledger, window: string): Sample | null {
 const isFresh = (s: Sample, now: Date): boolean =>
   now.getTime() - Date.parse(`${norm19(s.ts)}Z`) <= T.staleSampleMs;
 
-function latestTpp(ledger: Ledger): number {
+export function latestTpp(ledger: Ledger): number {
   const r = ledger.db.query("SELECT tpp FROM fit_runs ORDER BY ts DESC LIMIT 1").get() as {
     tpp: number;
   } | null;
@@ -47,14 +47,16 @@ export function burnProjections(
   utilization: number,
   resetsAt: number,
   tpp: number,
-): { projection6: number; projection24: number; used24: number } | null {
+): { projection6: number; sixHourQualified: boolean; projection24: number; used24: number } | null {
   const hoursToReset = (resetsAt * 1000 - now.getTime()) / HOUR;
   if (hoursToReset <= 0) return null;
   const used6 = usedSince(ledger, new Date(now.getTime() - 6 * HOUR), now);
   const used24 = usedSince(ledger, new Date(now.getTime() - DAY), now);
   const project = (perHour: number) => utilization + (perHour * hoursToReset) / (tpp * 100);
+  const sixHourQualified = used6 >= T.sixHourMinTokens;
   return {
-    projection6: used6 >= T.sixHourMinTokens ? project(used6 / 6) : 0,
+    projection6: sixHourQualified ? project(used6 / 6) : 0,
+    sixHourQualified,
     projection24: project(used24 / 24),
     used24,
   };

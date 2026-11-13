@@ -1,6 +1,5 @@
-import { activeAlerts, burnProjections, latestSample, type Sample } from "./alerts";
+import { activeAlerts, burnProjections, latestSample, latestTpp, type Sample } from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
-import { DEFAULT_TPP } from "./fit";
 import type { Ledger } from "./ledger";
 import { norm19, weightedTokens } from "./weights";
 
@@ -22,7 +21,7 @@ export type Status = {
   as_of: string;
   sample_age_s: number | null;
   week: Window;
-  five_hour?: Window;
+  five_hour?: { percent: number; resets_at: number | null };
   projection: { percent_at_reset_6h: number | null; percent_at_reset_24h: number | null };
   today: { allowance: number | null; used: number; left: number | null; pace: Pace };
   alerts: { kind: string; key: string; first_ts: string; detail: Record<string, unknown> }[];
@@ -35,64 +34,86 @@ const sampleMs = (s: Sample): number => Date.parse(`${norm19(s.ts)}Z`);
 
 function latestFit(ledger: Ledger) {
   const r = ledger.db
-    .query("SELECT tpp, label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
-    .get() as { tpp: number; label: string; error: number | null; weighting: string | null } | null;
-  return r ?? { tpp: DEFAULT_TPP, label: "estimate", error: null, weighting: null };
+    .query("SELECT label, error, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
+    .get() as { label: string | null; error: number | null; weighting: string | null } | null;
+  return {
+    tpp: latestTpp(ledger),
+    label: r?.label ?? "estimate",
+    error: r?.error ?? null,
+    weighting: r?.weighting ?? null,
+  };
+}
+
+function latestResetsAt(ledger: Ledger, window: string): number | null {
+  const r = ledger.db
+    .query(
+      "SELECT resets_at AS resetsAt FROM meter_samples WHERE window = ? AND utilization IS NOT NULL AND resets_at IS NOT NULL ORDER BY ts DESC LIMIT 1",
+    )
+    .get(window) as { resetsAt: number } | null;
+  return r?.resetsAt ?? null;
 }
 
 export function buildStatus(ledger: Ledger, now: Date): Status {
   const fit = latestFit(ledger);
-  const week = latestSample(ledger, "7d");
+  const newest = latestSample(ledger, "7d");
   const five = latestSample(ledger, "5h");
-  const unpriced = new Set<string>();
+  const resetsAt = newest ? (newest.resetsAt ?? latestResetsAt(ledger, "7d")) : null;
 
-  const windowOf = (s: Sample | null, lengthS: number): Window => {
-    let used: number | null = null;
-    if (s?.resetsAt) {
-      const from = new Date((s.resetsAt - lengthS) * 1000).toISOString();
-      const w = weightedTokens(ledger, from, now.toISOString());
-      used = w.total;
-      for (const m of w.unpricedModels) unpriced.add(m);
-    }
-    return {
-      percent: s ? s.utilization * 100 : null,
-      resets_at: s?.resetsAt ?? null,
-      used_tokens: used,
-      remaining_tokens: s ? Math.max(0, (1 - s.utilization) * 100 * fit.tpp) : null,
-      tokens_per_percent: fit.tpp,
-      tpp_label: fit.label,
-      fit_error: fit.error,
-      weighting: fit.weighting,
-      explained_percent: used === null ? null : used / fit.tpp,
-    };
+  let used: number | null = null;
+  let unpriced: string[] = [];
+  if (resetsAt) {
+    const w = weightedTokens(
+      ledger,
+      new Date((resetsAt - 7 * 86_400) * 1000).toISOString(),
+      now.toISOString(),
+    );
+    used = w.total;
+    unpriced = w.unpricedModels;
+  }
+  const week: Window = {
+    percent: newest ? newest.utilization * 100 : null,
+    resets_at: resetsAt,
+    used_tokens: used,
+    remaining_tokens: newest ? Math.max(0, (1 - newest.utilization) * 100 * fit.tpp) : null,
+    tokens_per_percent: fit.tpp,
+    tpp_label: fit.label,
+    fit_error: fit.error,
+    weighting: fit.weighting,
+    explained_percent: used === null ? null : used / fit.tpp,
   };
 
   const burn =
-    week?.resetsAt && burnProjections(ledger, now, week.utilization, week.resetsAt, fit.tpp);
-  const used = usedSince(ledger, nyDayStart(now), now);
+    newest && resetsAt ? burnProjections(ledger, now, newest.utilization, resetsAt, fit.tpp) : null;
+  const usedToday = usedSince(ledger, nyDayStart(now), now);
   const day =
-    week?.resetsAt != null
+    newest && resetsAt
       ? allowance({
           now,
-          utilization: week.utilization,
-          resetsAt: week.resetsAt,
+          utilization: newest.utilization,
+          resetsAt,
           tpp: fit.tpp,
-          used,
+          used: usedToday,
           shares: weekdayShares(ledger, now),
         })
       : null;
 
-  const status: Status = {
+  const hasFive = five && (!newest || sampleMs(five) > sampleMs(newest) - FIVE_HOUR_GRACE_MS);
+  return {
     as_of: now.toISOString(),
-    sample_age_s: week ? Math.round((now.getTime() - sampleMs(week)) / 1000) : null,
-    week: windowOf(week, 7 * 86_400),
+    sample_age_s: newest
+      ? Math.max(0, Math.round((now.getTime() - sampleMs(newest)) / 1000))
+      : null,
+    week,
+    ...(hasFive
+      ? { five_hour: { percent: five.utilization * 100, resets_at: five.resetsAt } }
+      : {}),
     projection: {
-      percent_at_reset_6h: burn ? burn.projection6 * 100 : null,
+      percent_at_reset_6h: burn?.sixHourQualified ? burn.projection6 * 100 : null,
       percent_at_reset_24h: burn ? burn.projection24 * 100 : null,
     },
     today: {
       allowance: day?.allowanceToday ?? null,
-      used,
+      used: usedToday,
       left: day?.left ?? null,
       pace: day?.pace ?? "unknown",
     },
@@ -102,12 +123,8 @@ export function buildStatus(ledger: Ledger, now: Date): Status {
       first_ts: a.firstTs,
       detail: a.detail,
     })),
-    unpriced_models: [],
+    unpriced_models: [...unpriced].sort(),
   };
-  if (five && (!week || sampleMs(five) > sampleMs(week) - FIVE_HOUR_GRACE_MS))
-    status.five_hour = windowOf(five, 5 * 3600);
-  status.unpriced_models = [...unpriced].sort();
-  return status;
 }
 
 export function startServer(
