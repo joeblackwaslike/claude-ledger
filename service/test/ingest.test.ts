@@ -431,10 +431,10 @@ describe("session project attribution", () => {
       join(dir, `${sid}.jsonl`),
       `${JSON.stringify({ type: "user", cwd, message: { content: "go" } })}\n`,
     );
-  const writeSub = (sid: string) => {
+  const writeSub = (sid: string, first = 1) => {
     mkdirSync(join(dir, sid, "subagents"), { recursive: true });
     const f = join(dir, sid, "subagents", "agent-abc.jsonl");
-    writeFileSync(f, `${elsewhere(1)}\n${elsewhere(2)}\n`);
+    writeFileSync(f, `${elsewhere(first)}\n${elsewhere(first + 1)}\n`);
     return f;
   };
 
@@ -455,5 +455,66 @@ describe("session project attribution", () => {
     expect(await reattributeProjects(ledger, dir)).toBe(2);
     expect(rows().map((r) => r.project)).toEqual(["agent-harness", "agent-harness"]);
     expect(await reattributeProjects(ledger, dir)).toBe(0);
+  });
+
+  test("uses the first cwd in the main transcript, skipping lines without one", async () => {
+    writeFileSync(
+      join(dir, "sess-12.jsonl"),
+      `${[{ type: "summary" }, { type: "user", cwd: repo }, { type: "user", cwd: "/x/other" }].map((o) => JSON.stringify(o)).join("\n")}\n`,
+    );
+    await ingestFile(ledger, writeSub("sess-12"), opts);
+    expect(rows().map((r) => r.project)).toEqual(["agent-harness", "agent-harness"]);
+  });
+
+  test("finds the cwd on a first line longer than the head window", async () => {
+    writeFileSync(
+      join(dir, "sess-13.jsonl"),
+      `${JSON.stringify({ type: "user", cwd: repo, message: { content: "x".repeat(100_000) } })}\n`,
+    );
+    await ingestFile(ledger, writeSub("sess-13"), opts);
+    expect(rows().map((r) => r.project)).toEqual(["agent-harness", "agent-harness"]);
+  });
+
+  test("files a main session's own rows under its launch project after it changes directory", async () => {
+    const f = join(dir, "sess-14.jsonl");
+    writeFileSync(f, `${JSON.stringify({ type: "user", cwd: repo })}\n${elsewhere(1)}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(rows().map((r) => r.project)).toEqual(["agent-harness"]);
+  });
+
+  test("looks up the PR in the row's own repo, where its branch lives", async () => {
+    const other = join(dir, "other-repo");
+    mkdirSync(join(other, ".git"), { recursive: true });
+    writeMain("sess-15", repo);
+    mkdirSync(join(dir, "sess-15", "subagents"), { recursive: true });
+    const f = join(dir, "sess-15", "subagents", "agent-abc.jsonl");
+    writeFileSync(f, `${JSON.stringify({ ...JSON.parse(line(1, 10)), cwd: other })}\n`);
+    await ingestFile(ledger, f, opts);
+    expect(lookupRoots).toEqual([other]);
+    expect(rows()[0]).toMatchObject({ project: "agent-harness", pr: 42 });
+  });
+
+  test("reattributeProjects leaves correct rows, other sessions, non-transcript rows and sessions without a cwd alone", async () => {
+    await ingestFile(ledger, writeSub("sess-16"), opts);
+    writeMain("sess-16", repo);
+    mkdirSync(join(dir, "elsewhere"), { recursive: true });
+    await ingestFile(ledger, writeSub("sess-17", 5), opts);
+    writeFileSync(join(dir, "sess-17.jsonl"), `${JSON.stringify({ type: "summary" })}\n`);
+    ledger.db
+      .query(
+        "UPDATE usage SET project = 'agent-harness' WHERE session_id = 'sess-16' AND turn_index = 0",
+      )
+      .run();
+    ledger.db
+      .query(
+        "INSERT INTO usage (source, dedupe_key, ts, session_id, project, exact) VALUES ('claude-mem', 'k1', '2026-11-08T00:00:00Z', 'sess-16', 'claude-mem', 1)",
+      )
+      .run();
+    expect(await reattributeProjects(ledger, dir)).toBe(1);
+    const by = (sid: string) =>
+      rows(`session_id = '${sid}' AND source = 'transcript'`).map((r) => r.project);
+    expect(by("sess-16")).toEqual(["agent-harness", "agent-harness"]);
+    expect(by("sess-17")).toEqual(["skills", "skills"]);
+    expect(rows("source = 'claude-mem'")[0]).toMatchObject({ project: "claude-mem" });
   });
 });

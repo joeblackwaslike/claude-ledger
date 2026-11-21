@@ -77,6 +77,8 @@ async function firstPromptOf(file: string, size: number): Promise<string | null>
   return null;
 }
 
+const CWD_FIELD = /"cwd":"((?:\\.|[^"\\])*)"/;
+
 function mainTranscriptOf(file: string, ctx: LineCtx): string {
   return ctx.agentId ? join(dirname(dirname(dirname(file))), `${ctx.sessionId}.jsonl`) : file;
 }
@@ -95,7 +97,10 @@ export async function sessionCwdOf(mainFile: string): Promise<string | null> {
     try {
       const cwd = (JSON.parse(text) as { cwd?: unknown }).cwd;
       if (typeof cwd === "string" && cwd) return cwd;
-    } catch {}
+    } catch {
+      const cut = text.match(CWD_FIELD)?.[1];
+      if (cut) return JSON.parse(`"${cut}"`) as string;
+    }
   }
   return null;
 }
@@ -278,19 +283,24 @@ export function backfillBatches(root: string, size = 25): string[][] {
   return out;
 }
 
-/** Re-files stored transcript rows under each session's launch project. Returns the number of rows changed. */
+/**
+ * Re-files stored transcript rows under each session's launch project. Returns the number of rows changed.
+ * `pr` is left as stored: it belongs to the repo the row's branch lives in, not the session's project.
+ */
 export async function reattributeProjects(ledger: Ledger, root: string): Promise<number> {
-  let changed = 0;
+  const homes: Array<[string, string]> = [];
   for (const f of walk(root)) {
     if (basename(dirname(f)) === "subagents") continue;
     const home = await sessionCwdOf(f);
-    if (!home) continue;
-    changed += ledger.db
-      .query(
-        "UPDATE usage SET project = ? WHERE source = 'transcript' AND session_id = ? AND project IS NOT ?",
-      )
-      .run(projectOf(home), basename(f, ".jsonl"), projectOf(home)).changes;
+    if (home) homes.push([basename(f, ".jsonl"), projectOf(home)]);
   }
+  let changed = 0;
+  ledger.transaction(() => {
+    const update = ledger.db.query(
+      "UPDATE usage SET project = ?1 WHERE source = 'transcript' AND session_id = ?2 AND project IS NOT ?1",
+    );
+    for (const [sessionId, project] of homes) changed += update.run(project, sessionId).changes;
+  });
   return changed;
 }
 

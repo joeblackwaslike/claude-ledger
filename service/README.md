@@ -11,6 +11,9 @@ service (`src/main.ts`) ingests transcripts incrementally and polls the unified 
   unknown-shape counters, ingest lag, DB path and size)
 - Legacy import: `bun bin/import-legacy.ts [--db PATH] [--meter PATH]` (one-shot, idempotent;
   converts old `meter.jsonl` 200 lines into meter rows, never writes the file)
+- Re-file projects: `bun bin/reattribute-projects.ts` (one-shot, idempotent; sets each stored
+  transcript row's project to its session's launch directory, the first `cwd` in the main
+  transcript, and leaves `pr` as stored)
 
 ## Files
 
