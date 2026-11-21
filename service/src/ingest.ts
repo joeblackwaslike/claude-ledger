@@ -77,6 +77,29 @@ async function firstPromptOf(file: string, size: number): Promise<string | null>
   return null;
 }
 
+function mainTranscriptOf(file: string, ctx: LineCtx): string {
+  return ctx.agentId ? join(dirname(dirname(dirname(file))), `${ctx.sessionId}.jsonl`) : file;
+}
+
+/** First working directory recorded in a session's main transcript: where the session was launched. */
+export async function sessionCwdOf(mainFile: string): Promise<string | null> {
+  let size: number;
+  try {
+    size = statSync(mainFile).size;
+  } catch {
+    return null;
+  }
+  const head = (await readRange(mainFile, 0, Math.min(size, HEAD_BYTES))).toString("utf8");
+  for (const text of head.split("\n")) {
+    if (!text.includes('"cwd"')) continue;
+    try {
+      const cwd = (JSON.parse(text) as { cwd?: unknown }).cwd;
+      if (typeof cwd === "string" && cwd) return cwd;
+    } catch {}
+  }
+  return null;
+}
+
 type Counter = { n: number };
 
 function recomputeWorkKind(
@@ -105,6 +128,7 @@ function place(
   counter: Counter,
   firstPrompt: string | null,
   now: number,
+  sessionProject: string | null,
 ): boolean {
   const u = res.usage;
   const prev = ledger.db
@@ -120,7 +144,7 @@ function place(
   const repo = u.project ? projectOf(u.project) : null;
   ledger.upsertUsage({
     ...u,
-    project: repo,
+    project: sessionProject ?? repo,
     pr: u.branch && repo ? cachedPr(ledger, u.branch, repo, now).pr : null,
     workKind: workKind(
       res.tools.map((t) => t.tool),
@@ -160,6 +184,8 @@ export async function ingestFile(
         .get(ctx.sessionId, ctx.agentId) as { n: number }
     ).n,
   };
+  const home = await sessionCwdOf(mainTranscriptOf(file, ctx));
+  const sessionProject = home ? projectOf(home) : null;
   let firstPrompt: string | null | undefined;
   let rows = 0;
   let unknown = 0;
@@ -206,7 +232,7 @@ export async function ingestFile(
             ledger.countUnknown(r.shape);
             continue;
           }
-          if (!place(ledger, r, counter, firstPrompt ?? null, now())) continue;
+          if (!place(ledger, r, counter, firstPrompt ?? null, now(), sessionProject)) continue;
           rows++;
           unknown += r.unknownTools;
         }
@@ -250,6 +276,22 @@ export function backfillBatches(root: string, size = 25): string[][] {
   const out: string[][] = [];
   for (let i = 0; i < files.length; i += size) out.push(files.slice(i, i + size));
   return out;
+}
+
+/** Re-files stored transcript rows under each session's launch project. Returns the number of rows changed. */
+export async function reattributeProjects(ledger: Ledger, root: string): Promise<number> {
+  let changed = 0;
+  for (const f of walk(root)) {
+    if (basename(dirname(f)) === "subagents") continue;
+    const home = await sessionCwdOf(f);
+    if (!home) continue;
+    changed += ledger.db
+      .query(
+        "UPDATE usage SET project = ? WHERE source = 'transcript' AND session_id = ? AND project IS NOT ?",
+      )
+      .run(projectOf(home), basename(f, ".jsonl"), projectOf(home)).changes;
+  }
+  return changed;
 }
 
 export async function backfill(

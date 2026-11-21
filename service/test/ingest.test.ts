@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backfill, ingestFile } from "../src/ingest";
+import { backfill, ingestFile, reattributeProjects } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { cachedPr, ghPrLookup, refreshPr } from "../src/pr";
 import { projectOf } from "../src/project";
@@ -416,5 +416,44 @@ describe("projectOf", () => {
   test("maps claude-mem observer session cwds to claude-mem", async () => {
     expect(projectOf("/Users/joe/.claude-mem/observer-sessions")).toBe("claude-mem");
     expect(projectOf("/Users/joe/.claude-mem/observer-sessions-2/abc")).toBe("claude-mem");
+  });
+});
+
+describe("session project attribution", () => {
+  const elsewhere = (n: number) =>
+    JSON.stringify({
+      ...JSON.parse(line(n, 10)),
+      cwd: "/tmp/plugins/superpowers/7.0.1/skills",
+      gitBranch: undefined,
+    });
+  const writeMain = (sid: string, cwd: string) =>
+    writeFileSync(
+      join(dir, `${sid}.jsonl`),
+      `${JSON.stringify({ type: "user", cwd, message: { content: "go" } })}\n`,
+    );
+  const writeSub = (sid: string) => {
+    mkdirSync(join(dir, sid, "subagents"), { recursive: true });
+    const f = join(dir, sid, "subagents", "agent-abc.jsonl");
+    writeFileSync(f, `${elsewhere(1)}\n${elsewhere(2)}\n`);
+    return f;
+  };
+
+  test("files a subagent's rows under the session's project when it works from another directory", async () => {
+    writeMain("sess-9", `${repo}/.worktrees/quota-ledger`);
+    await ingestFile(ledger, writeSub("sess-9"), opts);
+    expect(rows().map((r) => r.project)).toEqual(["agent-harness", "agent-harness"]);
+  });
+
+  test("falls back to the row's directory when the session has no main transcript", async () => {
+    await ingestFile(ledger, writeSub("sess-10"), opts);
+    expect(rows().map((r) => r.project)).toEqual(["skills", "skills"]);
+  });
+
+  test("reattributeProjects re-files rows already stored under the wrong project", async () => {
+    await ingestFile(ledger, writeSub("sess-11"), opts);
+    writeMain("sess-11", repo);
+    expect(await reattributeProjects(ledger, dir)).toBe(2);
+    expect(rows().map((r) => r.project)).toEqual(["agent-harness", "agent-harness"]);
+    expect(await reattributeProjects(ledger, dir)).toBe(0);
   });
 });
