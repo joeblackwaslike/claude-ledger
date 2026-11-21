@@ -99,7 +99,9 @@ export async function sessionCwdOf(mainFile: string): Promise<string | null> {
       if (typeof cwd === "string" && cwd) return cwd;
     } catch {
       const cut = text.match(CWD_FIELD)?.[1];
-      if (cut) return JSON.parse(`"${cut}"`) as string;
+      try {
+        if (cut) return JSON.parse(`"${cut}"`) as string;
+      } catch {}
     }
   }
   return null;

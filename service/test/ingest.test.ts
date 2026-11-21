@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backfill, ingestFile, reattributeProjects } from "../src/ingest";
+import { backfill, ingestFile, reattributeProjects, sessionCwdOf } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { cachedPr, ghPrLookup, refreshPr } from "../src/pr";
 import { projectOf } from "../src/project";
@@ -516,5 +516,25 @@ describe("session project attribution", () => {
     expect(by("sess-16")).toEqual(["agent-harness", "agent-harness"]);
     expect(by("sess-17")).toEqual(["skills", "skills"]);
     expect(rows("source = 'claude-mem'")[0]).toMatchObject({ project: "claude-mem" });
+  });
+});
+
+describe("sessionCwdOf on corrupt input", () => {
+  test("skips a cut-off line whose cwd has a bad escape instead of throwing", async () => {
+    const f = join(dir, "bad.jsonl");
+    writeFileSync(
+      f,
+      `{"type":"user","cwd":"/a\\x","message":{"content":"${"y".repeat(100_000)}"}}\n`,
+    );
+    expect(await sessionCwdOf(f)).toBeNull();
+  });
+
+  test("decodes escapes in a cwd read from a cut-off line", async () => {
+    const f = join(dir, "esc.jsonl");
+    writeFileSync(
+      f,
+      `${JSON.stringify({ type: "user", cwd: "C:\\work\\repo", message: { content: "z".repeat(100_000) } })}\n`,
+    );
+    expect(await sessionCwdOf(f)).toBe("C:\\work\\repo");
   });
 });
