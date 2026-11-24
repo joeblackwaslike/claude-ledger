@@ -88,7 +88,7 @@ const unknown = ledger.db.query("SELECT shape, count FROM unknown_shapes").all()
 
 function runBurn(): Totals {
   const r = Bun.spawnSync(
-    ["bash", join(REPO, "ops/quota-burn-report.sh"), "--days", "7", "--json"],
+    ["bash", join(REPO, "scripts/quota-burn-report.sh"), "--days", "7", "--json"],
     { env: { ...process.env, QUOTA_TODAY: endDay, CLAUDE_PROJECTS_DIR: root } },
   );
   if (r.exitCode !== 0) {
