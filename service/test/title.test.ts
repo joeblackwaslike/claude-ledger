@@ -77,7 +77,7 @@ describe("menuTitle", () => {
   });
 
   test("state text", () => {
-    const none = { window: null, leftPct: null, level: "none", badge: 0 };
+    const none = { window: null, leftPct: null, level: "none" as const, badge: 0 };
     expect(menuTitle(snap({ state: "no-credentials", fetchedAt: null }), noRates, NOW)).toEqual({
       text: "Sign in",
       ...none,
