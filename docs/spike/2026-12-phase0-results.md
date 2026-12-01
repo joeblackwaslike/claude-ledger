@@ -23,10 +23,12 @@ The spike answers one question: can a signed Swift menu bar app, with a compiled
 | `fetch()` to the custom scheme, GET and JSON POST | Pass | Dashboard showed "GET ok" and "POST ok". The `WKScriptMessageHandler` fallback is not needed. |
 | Missing credentials are reported, not crashed on | Pass | After `claude auth logout`, `/quota` returned `{"state":"no-credentials"}`. |
 | Sign in button completes `claude auth login` | Pass | `claude auth status` exit 0 afterwards. `/quota` recovered with the same service process (no restart). No dialog. |
-| Keychain read after Claude Code refreshes the token | Pending | `refresh.sh` waits for the access token to expire, runs `claude -p`, then reads `/quota`. |
+| Keychain read after Claude Code refreshes the token | Pending | `refresh.sh` started 07:57. The token expires at 15:24, after which the script runs `claude -p` and reads `/quota`. The 429s below can mask the quota value, so the deciding evidence is the dialog answer plus whether `/quota` returns within its 10-second timeout, since a Keychain prompt would block the read. |
 
 ## Findings to carry into phase 1
 
 - The five entitlements in the releasing-software skill were not needed by this binary. Re-test under real load before changing the skill.
 - The service re-reads the Keychain on each request, so sign-in and sign-out take effect without a restart. Keep that behavior.
+- The usage endpoint rate-limits. The spike app polls `/quota` every 30 seconds and the service calls the endpoint on every request, so by 07:57, about 30 minutes after launch, it returned `HTTP 429`. The spec's 5-minute poll stands. Phase 1 adds what the spec leaves out: the service caches the last reading, honors `Retry-After`, backs off on 429, and shows the last good value marked stale instead of "unavailable".
+- In `test-user` the app ran from an App Translocation path (`/private/var/folders/.../AppTranslocation/...`) because the quarantined bundle was opened in place, not moved by Finder. The login agent still registered and ran. Phase 1 checks that the agent survives logout and reboot when registered from a translocated launch, and has the app ask the user to move itself to Applications when it detects translocation.
 - Developer-only prompts seen on Joe's account: the codesign key-access dialog (answered Always Allow) and two `sfltool` admin dialogs caused by an agent command, since banned. Neither appears for users.
