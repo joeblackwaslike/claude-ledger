@@ -1,0 +1,65 @@
+import SwiftUI
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
+    }
+}
+
+/// Popover design tokens, converted once from the oklch values in `cp3-popover.html`.
+enum Theme {
+    static let bg = Color(hex: 0x16181F)
+    static let ink = Color(hex: 0xEAEBEF)
+    static let ink2 = Color(hex: 0xA1A4AC)
+    static let ink3 = Color(hex: 0x72747C)
+    static let rule = Color(hex: 0x2B2E35)
+    static let track = Color(hex: 0x2B2E36)
+    static let fill = Color(hex: 0x6AA7F4)
+    static let week = Color(hex: 0x56D298)
+    static let ok = week
+    static let cool = fill
+    static let warn = Color(hex: 0xF1BF4E)
+    static let tick = Color(hex: 0xF5F5F5)
+    static let tooltip = Color(hex: 0x08090D)
+    static let hover = Color(hex: 0x2F333D)
+    static let avatar = Color(hex: 0x339C6D)
+    static let avatarInk = Color(hex: 0x0A140F)
+
+    static let width: CGFloat = 340
+    static let radius: CGFloat = 12
+    static let s1: CGFloat = 4
+    static let s2: CGFloat = 8
+    static let s3: CGFloat = 12
+    static let s4: CGFloat = 16
+
+    static let xs = Font.system(size: 11).monospacedDigit()
+    static let sm = Font.system(size: 12).monospacedDigit()
+    static let md = Font.system(size: 13).monospacedDigit()
+    static let lg = Font.system(size: 20, weight: .semibold).monospacedDigit()
+
+    /// Quiet verdict color: green when on target, blue when light, amber when over, gray without data.
+    static func verdict(_ text: String) -> Color {
+        switch text {
+        case "on target", "on pace": ok
+        case "under target", "light day": cool
+        case "over target", "over budget": warn
+        default: ink3
+        }
+    }
+}
+
+struct PopoverSection<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Theme.rule.frame(height: 1)
+            content.padding(.horizontal, Theme.s4).padding(.vertical, Theme.s3)
+        }
+    }
+}

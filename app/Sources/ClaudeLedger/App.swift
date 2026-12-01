@@ -6,11 +6,11 @@ struct ClaudeLedgerApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(model: model)
+            PopoverView(model: model)
         } label: {
             TitleLabel(title: model.title)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
     }
 }
 

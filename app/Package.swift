@@ -9,6 +9,7 @@ let package = Package(
         .testTarget(
             name: "ClaudeLedgerTests",
             dependencies: ["ClaudeLedger"],
+            exclude: ["popover.json"],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]

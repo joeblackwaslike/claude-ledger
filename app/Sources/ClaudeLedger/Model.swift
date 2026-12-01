@@ -161,12 +161,12 @@ enum Format {
         return formatter.string(from: date)
     }
 
+    /// Formats a token count in millions: `53.5M`, `0.8M` or `<0.1M`.
     static func tokens(_ value: Double) -> String {
-        switch abs(value) {
-        case 1_000_000...: return String(format: "%.1fM", value / 1_000_000)
-        case 1_000...: return String(format: "%.0fK", value / 1_000)
-        default: return String(format: "%.0f", value)
-        }
+        guard value > 0 else { return "0M" }
+        let millions = value / 1_000_000
+        if millions < 0.1 { return "<0.1M" }
+        return String(format: millions >= 100 ? "%.0fM" : "%.1fM", millions)
     }
 
     static func today(_ t: Status.Today) -> String {
@@ -196,6 +196,7 @@ final class Model: ObservableObject {
 
     let client: ServiceClient
     let signIn = SignIn()
+    let popover: PopoverModel
 
     private let codeProvider: () async -> String?
 
@@ -205,6 +206,7 @@ final class Model: ObservableObject {
         pollAtLaunch: Bool = false
     ) {
         self.client = client
+        self.popover = PopoverModel(client: client)
         self.codeProvider = codeProvider
         signIn.onNeedsCode = { [weak self] in
             Task { await self?.promptForCode() }
