@@ -24,7 +24,7 @@ struct ServiceClient {
         try await request("POST", path, body: json)
     }
 
-    private func request(_ method: String, _ path: String, body: Data?) async throws -> Data {
+    func request(_ method: String, _ path: String, body: Data?) async throws -> Data {
         let socketPath = socketPath
         return try await Task.detached {
             try Self.roundTrip(socketPath: socketPath, method: method, path: path, body: body)
@@ -35,6 +35,11 @@ struct ServiceClient {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw ServiceError(description: "socket() failed: \(errno)") }
         defer { close(fd) }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
@@ -50,6 +55,7 @@ struct ServiceClient {
         }
         guard connected == 0 else { throw ServiceError(description: "connect \(socketPath) failed: errno \(errno)") }
 
+        let body = body ?? (method == "GET" || method == "HEAD" ? nil : Data())
         var head = "\(method) \(path) HTTP/1.1\r\nHost: ledger\r\nConnection: close\r\n"
         if let body { head += "Content-Type: application/json\r\nContent-Length: \(body.count)\r\n" }
         var out = Data((head + "\r\n").utf8)

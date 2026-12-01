@@ -38,7 +38,7 @@ final class Model: ObservableObject {
 
 @main
 struct ClaudeLedgerApp: App {
-    @StateObject private var model = Model()
+    @StateObject private var model: Model
     var body: some Scene {
         MenuBarExtra {
             Button("Register service") { model.register() }
@@ -66,7 +66,7 @@ struct ClaudeLedgerApp: App {
             let args = CommandLine.arguments
             while true {
                 await m.refresh()
-                if args.contains("--selftest") { Self.selfTest(m, args); return }
+                if Debug.enabled, args.contains("--selftest") { Self.selfTest(m, args); return }
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }

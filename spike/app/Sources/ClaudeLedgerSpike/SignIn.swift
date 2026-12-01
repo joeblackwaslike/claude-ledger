@@ -5,14 +5,18 @@ import Darwin
 final class SignIn: ObservableObject {
     @Published var output = ""
     @Published var needsCode = false
+    private var running = false
+    private var plain: Process?
     private var masterFD: Int32 = -1
 
     nonisolated static func needsPastedCode(_ text: String) -> Bool {
         let t = text.lowercased()
-        return t.contains("paste") || t.contains("enter the code") || t.contains("authorization code") || t.contains("enter code")
+        return ["paste code", "paste the code", "enter code", "enter the code", "authorization code"].contains { t.contains($0) }
     }
 
     func start() {
+        guard !running else { return }
+        running = true
         output = "Running claude auth login...\n"
         needsCode = false
         let p = Process()
@@ -27,43 +31,68 @@ final class SignIn: ObservableObject {
             let s = String(decoding: h.availableData, as: UTF8.self)
             guard !s.isEmpty else { return }
             Task { @MainActor in
+                guard let self, self.plain === p else { return }
                 collected += s
-                self?.output += s
-                if Self.needsPastedCode(collected) { self?.rerunUnderPTY() }
+                self.output += s
+                if Self.needsPastedCode(collected) { self.rerunUnderPTY() }
             }
         }
-        do { try p.run() } catch { output += "spawn failed: \(error)\n" }
+        p.terminationHandler = { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.plain === p, self.masterFD < 0 else { return }
+                self.plain = nil
+                self.running = false
+            }
+        }
+        plain = p
+        do { try p.run() } catch {
+            output += "spawn failed: \(error)\n"
+            plain = nil
+            running = false
+        }
     }
 
     private func rerunUnderPTY() {
-        guard masterFD < 0 else { return }
-        var master: Int32 = -1
-        var slave: Int32 = -1
-        guard openpty(&master, &slave, nil, nil, nil) == 0 else { output += "openpty failed\n"; return }
-        masterFD = master
-        var actions: posix_spawn_file_actions_t? = nil
-        posix_spawn_file_actions_init(&actions)
-        for fd in 0...2 { posix_spawn_file_actions_adddup2(&actions, slave, Int32(fd)) }
-        posix_spawn_file_actions_addclose(&actions, master)
-        var attr: posix_spawnattr_t? = nil
-        posix_spawnattr_init(&attr)
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSID))
-        var pid: pid_t = 0
-        let argv: [String] = ["zsh", "-lc", "claude auth login"]
-        let args: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) } + [nil]
-        let rc = posix_spawn(&pid, "/bin/zsh", &actions, &attr, args, environ)
-        args.forEach { free($0) }
-        close(slave)
-        guard rc == 0 else { output += "posix_spawn failed: \(rc)\n"; return }
-        needsCode = true
-        output += "\n[rerun under PTY, pid \(pid)]\n"
-        let source = DispatchSource.makeReadSource(fileDescriptor: master, queue: .global())
+        guard masterFD < 0, let first = plain else { return }
+        plain = nil
+        (first.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler = nil
+        first.terminate()
+        first.waitUntilExit()
+        do {
+            let child = try PTY.spawn(["zsh", "-lc", "claude auth login"])
+            masterFD = child.master
+            needsCode = true
+            output += "\n[rerun under PTY, pid \(child.pid)]\n"
+            watch(child)
+        } catch {
+            output += "\(error)\n"
+            running = false
+        }
+    }
+
+    private func watch(_ child: PTY.Spawned) {
+        let source = DispatchSource.makeReadSource(fileDescriptor: child.master, queue: .global())
         source.setEventHandler { [weak self] in
             var buf = [UInt8](repeating: 0, count: 4096)
-            let n = read(master, &buf, buf.count)
-            guard n > 0 else { source.cancel(); return }
-            let s = String(decoding: buf[0..<n], as: UTF8.self)
-            Task { @MainActor in self?.output += s }
+            let n = read(child.master, &buf, buf.count)
+            if n > 0 {
+                let s = String(decoding: buf[0..<n], as: UTF8.self)
+                Task { @MainActor in self?.output += s }
+                return
+            }
+            source.cancel()
+        }
+        source.setCancelHandler { [weak self] in
+            var status: Int32 = 0
+            waitpid(child.pid, &status, 0)
+            close(child.master)
+            Task { @MainActor in
+                guard let self else { return }
+                self.masterFD = -1
+                self.needsCode = false
+                self.running = false
+                self.output += "\n[login process exited]\n"
+            }
         }
         source.resume()
     }
