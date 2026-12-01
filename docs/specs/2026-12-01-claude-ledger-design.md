@@ -50,7 +50,7 @@ Joe plans to open source the app and promote it. What sells it is the inspection
 3. The Timeline answers "where did my quota go" for any range, down to a single call, and the Startup page itemizes any session's or subagent's startup cost.
 4. A runaway (recursion, an unisolated spawn, a spending spike, or a growing gap) raises an incident within 10 minutes of starting.
 5. Each installed plugin, skill, hook and MCP server shows its per-session token cost next to how often it was used, and every change the user makes through the app is logged with the tokens it saved since.
-6. All of this works on a Mac with no network access other than the quota endpoint.
+6. All of this works on a Mac with no network access other than the two Anthropic endpoints in the privacy rules.
 
 ## Non-goals
 
@@ -72,13 +72,15 @@ Joe plans to open source the app and promote it. What sells it is the inspection
 
 These rules bind every part of the build.
 
-1. **Network.** One outbound call: `GET https://api.anthropic.com/api/oauth/usage` with header `anthropic-beta: oauth-2025-04-20`, every 5 minutes. Nothing else leaves the Mac, including crash reports and update checks. Updates come through Homebrew.
-2. **Credentials.** The app reads the OAuth access token by running `/usr/bin/security find-generic-password -s "Claude Code-credentials" -w`. On 2026-12-01 this returned the item on Joe's Mac with no prompt. The app never refreshes, writes or caches the token on disk, and never uses the refresh token. When the access token has expired, the app waits for Claude Code to refresh it and shows "quota unavailable until Claude Code next runs". ClaudeBar refreshes tokens itself, and its issue #593 shows one refresh narrowing the token's scopes and breaking claude.ai connectors. Why other monitors prompt for a password repeatedly is a hypothesis, not tested: they read the item in-process from an app that is not on its access list, and Claude Code rewrites the item when it refreshes, which clears any "Always Allow".
+1. **Network.** Two outbound calls, both to Anthropic and both with the user's own token. Nothing else leaves the Mac, including crash reports and update checks. Updates come through Homebrew.
+   - **Quota:** `GET https://api.anthropic.com/api/oauth/usage` with header `anthropic-beta: oauth-2025-04-20`, every 5 minutes.
+   - **Token counting:** `POST https://api.anthropic.com/v1/messages/count_tokens`, used to measure startup and config costs. It sends the text being measured (system prompt, instruction files, skill and tool listings), which Claude Code already sends to Anthropic in every session. Each distinct block is counted once and cached by content hash, so calls happen when a config item changes or a new kind of startup appears, not per session. The startup prototype already counts this way with the OAuth token. The privacy policy names this call and what it sends.
+2. **Credentials.** The app reads the OAuth access token by running `/usr/bin/security find-generic-password -s "Claude Code-credentials" -w`. On 2026-12-01 this returned the item on Joe's Mac with no prompt. The app never refreshes, writes or caches the token on disk, and never uses the refresh token. When the access token has expired, the menu bar shows "Sign-in expired" and the dropdown offers a **Sign in** button. The button runs `claude auth login` as a child process of the app, which opens the browser; the user signs in there, Claude Code writes the new token, and the app reads it on the next poll. The app only starts this on the user's click and never handles the credentials itself. ClaudeBar refreshes tokens itself, and its issue #593 shows one refresh narrowing the token's scopes and breaking claude.ai connectors. Why other monitors prompt for a password repeatedly is a hypothesis, not tested: they read the item in-process from an app that is not on its access list, and Claude Code rewrites the item when it refreshes, which clears any "Always Allow".
 3. **Permissions.** Notifications only. No admin password, Full Disk Access, Accessibility, Automation or Screen Recording. Everything the app reads lives in the user's home folder.
 4. **Changes to Claude Code files.** These are hooks, settings values, and disabling or uninstalling plugins. Each one shows the exact diff, applies only on the user's click, backs up the file first, and appears in a change log with Undo.
 5. **Local transport.** The app and the service talk over a Unix domain socket in the app's container folder, readable only by the user. No TCP port is opened.
 6. **Signing.** The app and the bundled service binary are signed with a Developer ID and notarized. The app is distributed as a Homebrew cask and started at login through `SMAppService`.
-7. **Privacy policy** in the repo and in the app's About screen. It lists every file the app reads, the one network call, and what is stored.
+7. **Privacy policy** in the repo and in the app's About screen. It lists every file the app reads, both network calls and what they send, and what is stored.
 
 ## Approaches considered
 
@@ -186,7 +188,7 @@ A newly installed item has little history, so its first finding says so and offe
 
 ## First-run setup
 
-1. **Welcome and privacy.** What the app reads, the one network call, nothing uploaded, and a link to the privacy policy.
+1. **Welcome and privacy.** What the app reads, the two Anthropic calls, nothing uploaded anywhere else, and a link to the privacy policy.
 2. **Quota.** The token is read and the quota fetched. The menu bar shows the number.
 3. **Transcript retention.** Shows the user's current `cleanupPeriodDays`, how many days of history that gives, and how much disk the transcripts use. It suggests 365 days, with the exact settings diff and Apply or Skip. Claude Code's default is 30 days, per its `claude-directory` docs, checked 2026-12-01.
 4. **History.** Backfill of existing transcripts with a progress bar. It continues in the background if the window is closed.
@@ -245,6 +247,8 @@ These are new: the process watcher, config measurement, findings, incidents with
 - Signing a `bun build --compile` binary for notarization. It likely needs the `com.apple.security.cs.allow-jit` entitlement. Check Bun's current docs.
 - That `/usr/bin/security` reads the item without a prompt on a fresh Mac and on a second user account besides Joe's.
 - How the usage endpoint behaves when the access token has expired, and how often Claude Code refreshes the token while idle.
+- That `claude auth login` completes the browser sign-in when started by the app with no terminal attached. If it needs a TTY, the app runs it in a pseudo-terminal it owns, still without the Automation permission.
+- That `count_tokens` called with the subscription token uses no quota.
 - What `proc_pidinfo` exposes for another process's arguments without extra permissions.
 
 ## Verification
@@ -254,7 +258,7 @@ These are new: the process watcher, config measurement, findings, incidents with
 - No prompts: a clean macOS VM, a fresh install, 24 hours running, zero Keychain dialogs.
 - Monitors: replay recorded runaways from the postmortems, and each opens an incident within 10 minutes of its start in the replay.
 - Changes: each tune, disable or hook action applied and undone leaves the target file byte-identical to the original.
-- Privacy: run with a network monitor for 24 hours and see only the usage endpoint.
+- Privacy: run with a network monitor for 24 hours and see only the two Anthropic endpoints.
 
 ## Open items
 
