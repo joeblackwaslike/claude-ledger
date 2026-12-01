@@ -1,0 +1,39 @@
+import Foundation
+
+/// A one-path HTTP server on a Unix socket that waits `delay` seconds before each reply.
+final class SlowServer {
+    let path = "/tmp/cl-slow-\(UUID().uuidString.prefix(8)).sock"
+    private let fd: Int32
+
+    init(delay: TimeInterval, body: String) throws {
+        unlink(path)
+        fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &addr.sun_path) { buf in
+            _ = path.withCString { strncpy(buf.baseAddress!.assumingMemoryBound(to: CChar.self), $0, buf.count - 1) }
+        }
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        guard bound == 0, listen(fd, 8) == 0 else { throw NSError(domain: "SlowServer", code: Int(errno)) }
+        let reply = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        let listener = fd
+        Thread.detachNewThread {
+            while true {
+                let client = accept(listener, nil, nil)
+                guard client >= 0 else { return }
+                var buf = [UInt8](repeating: 0, count: 4096)
+                _ = read(client, &buf, buf.count)
+                Thread.sleep(forTimeInterval: delay)
+                _ = reply.withCString { write(client, $0, strlen($0)) }
+                close(client)
+            }
+        }
+    }
+
+    deinit {
+        close(fd)
+        unlink(path)
+    }
+}

@@ -9,6 +9,12 @@ final class ServiceClientTests: XCTestCase {
         } catch {}
     }
 
+    func testWaitsForASlowReplyUnderHeavyLoad() async throws {
+        let server = try SlowServer(delay: 7, body: #"{"ok":true}"#)
+        let data = try await ServiceClient(socketPath: server.path).get("/health")
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"ok":true}"#)
+    }
+
     func testParseRejectsNon2xx() {
         let raw = Data("HTTP/1.1 429 Too Many Requests\r\ncontent-length: 2\r\n\r\n{}".utf8)
         XCTAssertThrowsError(try ServiceClient.parse(raw))

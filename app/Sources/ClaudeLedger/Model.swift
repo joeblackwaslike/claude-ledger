@@ -198,7 +198,11 @@ final class Model: ObservableObject {
 
     private let codeProvider: () async -> String?
 
-    init(client: ServiceClient = ServiceClient(), codeProvider: @escaping () async -> String? = CodeAlert.ask) {
+    init(
+        client: ServiceClient = ServiceClient(),
+        codeProvider: @escaping () async -> String? = CodeAlert.ask,
+        pollAtLaunch: Bool = false
+    ) {
         self.client = client
         self.codeProvider = codeProvider
         signIn.onNeedsCode = { [weak self] in
@@ -208,6 +212,7 @@ final class Model: ObservableObject {
             guard ok else { return }
             Task { await self?.refreshAfterSignIn() }
         }
+        if pollAtLaunch { startPolling() }
     }
 
     private var polling = false
@@ -242,6 +247,7 @@ final class Model: ObservableObject {
             quota = nil
             title = .offline
             serviceState = LoginItems.serviceState(reachable: false)
+            logger.error("status request failed: \(String(describing: error), privacy: .public)")
         }
     }
 

@@ -5,6 +5,9 @@ struct ServiceError: Error, CustomStringConvertible {
 }
 
 struct ServiceClient {
+    /// A loaded Mac (load average above 100) has delayed /status replies past 8 seconds.
+    static let replyTimeoutSeconds = 20
+
     let socketPath: String
 
     init(socketPath: String = ServiceClient.defaultSocketPath) {
@@ -37,7 +40,7 @@ struct ServiceClient {
         defer { close(fd) }
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        var timeout = timeval(tv_sec: ServiceClient.replyTimeoutSeconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 

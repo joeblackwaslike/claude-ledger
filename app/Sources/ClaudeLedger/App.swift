@@ -2,14 +2,13 @@ import SwiftUI
 
 @main
 struct ClaudeLedgerApp: App {
-    @StateObject private var model = Model()
+    @StateObject private var model = Model(pollAtLaunch: true)
 
     var body: some Scene {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
             TitleLabel(title: model.title)
-                .task { model.startPolling() }
         }
         .menuBarExtraStyle(.menu)
     }

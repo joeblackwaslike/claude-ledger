@@ -26,6 +26,27 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(s.title.window, .week)
     }
 
+    static let liveStatus = #"""
+    {"as_of":"2026-12-01T17:17:59.271Z","sample_age_s":124,"week":{"percent":30,"resets_at":1796151600,"used_tokens":332174208.01249903,"remaining_tokens":434000000,"tokens_per_percent":6200000,"tpp_label":"estimate","fit_error":0.23230000758944785,"weighting":"cost","explained_percent":53.576485163306295},"five_hour":{"percent":79,"resets_at":1796148000},"projection":{"percent_at_reset_6h":32.147697125483376,"percent_at_reset_24h":30.8859665411275},"today":{"allowance":502846866.14500004,"used":68846866.14500003,"left":434000000,"pace":"under"},"alerts":[],"unpriced_models":[],"quota":{"state":"starting","reason":null,"fetchedAt":"2026-12-01T17:15:55Z","stale":false,"fiveHour":{"usedPct":79,"resetsAt":1796148000},"weekly":{"usedPct":30,"resetsAt":1796151600},"nextPollAt":"2026-12-01T17:20:55.000Z"},"title":{"text":"5h 21%","window":"5h","leftPct":21,"level":"amber","badge":0}}
+    """#
+
+    func testDecodesTheRealServicePayload() throws {
+        let s = try JSONDecoder().decode(Status.self, from: Data(Self.liveStatus.utf8))
+        XCTAssertEqual(s.title.text, "5h 21%")
+        XCTAssertEqual(s.title.level, .amber)
+    }
+
+    @MainActor
+    func testPollsFromLaunchWithoutTheMenuBeingShown() async throws {
+        let server = try SlowServer(delay: 0, body: Self.liveStatus)
+        let model = Model(client: ServiceClient(socketPath: server.path), codeProvider: { nil }, pollAtLaunch: true)
+        for _ in 0..<50 where model.title.text != "5h 21%" {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(model.title.text, "5h 21%")
+        XCTAssertEqual(model.serviceState, .running)
+    }
+
     func testDecodesStatusWithoutFiveHour() throws {
         let s = try JSONDecoder().decode(Status.self, from: fixture(fiveHour: false))
         XCTAssertNil(s.fiveHour)
