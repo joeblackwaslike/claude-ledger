@@ -1,0 +1,85 @@
+<style>
+.fo{
+  --c-bg: oklch(21% 0.015 270);
+  --c-ink: oklch(94% 0.005 270);
+  --c-ink-2: oklch(72% 0.012 270);
+  --c-ink-3: oklch(56% 0.012 270);
+  --c-rule: oklch(30% 0.014 270);
+  --c-track: oklch(30% 0.016 270);
+  --c-fill: oklch(72% 0.13 255);
+  --c-chip: oklch(27% 0.016 270);
+  --c-plan-bg: oklch(32% 0.05 255);
+  --c-plan-ink: oklch(82% 0.08 255);
+  --c-avatar: oklch(62% 0.12 160);
+  --font-ui: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  width: 340px; max-width: 100%;
+  background: var(--c-bg); color: var(--c-ink);
+  border-radius: 12px;
+  font: 13px/1.3 var(--font-ui);
+  box-shadow: 0 10px 30px oklch(0% 0 0 / .4), 0 0 0 1px oklch(100% 0 0 / .06);
+}
+.fo *{box-sizing:border-box}
+.fo-ctx{padding:12px 16px;color:var(--c-ink-3);font-size:11px}
+.fo-ctx .bar{height:6px;border-radius:3px;background:var(--c-track);margin:8px 0 6px;position:relative}
+.fo-ctx .bar i{position:absolute;left:0;top:0;bottom:0;width:40%;border-radius:3px;background:var(--c-fill)}
+.fo-foot{display:flex;align-items:center;gap:8px;padding:10px 16px 12px;border-top:1px solid var(--c-rule)}
+.fo-btn{padding:5px 11px;border-radius:6px;background:var(--c-track);font-size:12px;color:var(--c-ink)}
+.fo-left{flex:1;min-width:0;display:flex}
+.chev{color:var(--c-ink-3);flex:none}
+.plan{font-size:9.5px;font-weight:700;letter-spacing:.06em;padding:2px 6px;border-radius:99px;background:var(--c-plan-bg);color:var(--c-plan-ink);line-height:1.3}
+.av{width:16px;height:16px;border-radius:50%;background:var(--c-avatar);color:oklch(18% 0.02 160);font-size:10px;font-weight:700;display:grid;place-items:center;flex:none}
+
+.a-acct{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 2px;border-radius:6px;font-size:12px;font-weight:500;color:var(--c-ink-2)}
+.a-acct:hover{background:var(--c-track)}
+
+.b-acct{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border-radius:99px;background:var(--c-chip);box-shadow:0 0 0 1px oklch(100% 0 0 / .06) inset;font-size:11.5px;font-weight:500;color:var(--c-ink-2)}
+
+.c-acct{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--c-ink-3);padding:4px 6px 4px 0;border-radius:6px}
+.c-acct b{color:var(--c-ink-2);font-weight:500}
+
+.fo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:28px 24px;margin-top:8px}
+.fo-card{cursor:pointer}
+.fo-card.selected .fo{outline:3px solid #7aa2ff;outline-offset:3px}
+.fo-cap{margin-top:10px;font-size:13px;line-height:1.4}
+.fo-cap b{display:block;font-size:14px}
+</style>
+
+<h2>Account chip: three treatments</h2>
+<p class="subtitle">Footer only, with the 6h block above it for scale. All three use the native macOS up-down chevron instead of the small ▾, and a smaller pill for the plan. Click the one you like.</p>
+
+<div class="fo-grid">
+
+<div class="fo-card" data-choice="a" onclick="toggleSelect(this)">
+<div class="fo">
+  <div class="fo-ctx">6h<div class="bar"><i></i></div>58M / 34M</div>
+  <div class="fo-foot">
+    <div class="fo-left"><span class="a-acct"><span class="av">m</span>main<span class="plan">ULTRA</span><svg class="chev" width="8" height="12" viewBox="0 0 8 12"><path d="M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <span class="fo-btn">Snooze</span><span class="fo-btn">Dashboard</span>
+  </div>
+</div>
+<div class="fo-cap"><b>A. Avatar + name + plan pill</b>Looks like a native popup button. The avatar's color stays fixed per account, so a glance tells you which one you're on.</div>
+</div>
+
+<div class="fo-card" data-choice="b" onclick="toggleSelect(this)">
+<div class="fo">
+  <div class="fo-ctx">6h<div class="bar"><i></i></div>58M / 34M</div>
+  <div class="fo-foot">
+    <div class="fo-left"><span class="b-acct"><span class="av">m</span>main<span class="plan">ULTRA</span><svg class="chev" width="8" height="12" viewBox="0 0 8 12"><path d="M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <span class="fo-btn">Snooze</span><span class="fo-btn">Dashboard</span>
+  </div>
+</div>
+<div class="fo-cap"><b>B. All in one capsule</b>Same pieces inside one rounded chip. It reads as a single control and balances the two buttons on the right.</div>
+</div>
+
+<div class="fo-card" data-choice="c" onclick="toggleSelect(this)">
+<div class="fo">
+  <div class="fo-ctx">6h<div class="bar"><i></i></div>58M / 34M</div>
+  <div class="fo-foot">
+    <div class="fo-left"><span class="c-acct"><span class="plan">ULTRA</span><b>main</b><svg class="chev" width="8" height="12" viewBox="0 0 8 12"><path d="M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <span class="fo-btn">Snooze</span><span class="fo-btn">Dashboard</span>
+  </div>
+</div>
+<div class="fo-cap"><b>C. Quietest</b>Plan pill first, then the name in gray, with no avatar. It takes the least attention but is harder to tell apart when you switch accounts.</div>
+</div>
+
+</div>

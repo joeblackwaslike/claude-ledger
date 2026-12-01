@@ -1,0 +1,72 @@
+<style>
+:root{--bg:oklch(19% 0.012 270);--panel:oklch(23% 0.015 270);--panel-2:oklch(26% 0.015 270);--rule:oklch(32% 0.015 270);--ink:oklch(94% 0.005 270);--ink-2:oklch(78% 0.01 270);--ink-3:oklch(62% 0.012 270);--sel:oklch(72% 0.13 255);--ok:oklch(74% 0.13 160);--add:oklch(30% 0.05 160);--del:oklch(30% 0.06 25);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--font);padding:20px 16px;margin:0}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:17px;margin:0 0 4px}.sub{color:var(--ink-3);margin:0 0 18px;font-size:12px}
+.stage{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;margin-bottom:18px}
+@media(max-width:560px){.stage{grid-template-columns:1fr}}
+.lab{color:var(--ink-3);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:12px}.lab b{display:block;color:var(--ink);font-size:13px;text-transform:none;letter-spacing:0;margin-top:2px}
+.rec{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.k{font-size:10.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+h3{font-size:13px;margin:3px 0 4px;font-weight:600}
+p{margin:0 0 8px;color:var(--ink-2);font-size:12px}
+.sv b,.num{font-variant-numeric:tabular-nums}
+.prompt{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font:11.5px/1.5 var(--mono);color:var(--ink-2);white-space:pre-wrap;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.btn{border:1px solid var(--rule);background:var(--panel-2);color:var(--ink);border-radius:6px;padding:4px 10px;font-size:12px}
+.btn.pri{background:var(--sel);border-color:var(--sel);color:oklch(18% 0.02 255);font-weight:600}
+.meta{color:var(--ink-3);font-size:11.5px}
+.log{font:11.5px/1.6 var(--mono);color:var(--ink-3);background:var(--bg);border-radius:8px;padding:8px 10px;margin:8px 0}.log span{color:var(--ink-2)}
+.bar{height:4px;background:var(--rule);border-radius:2px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;width:62%;background:var(--sel)}
+.facts{display:flex;flex-wrap:wrap;gap:18px;margin:8px 0}.facts div{font-size:11.5px;color:var(--ink-3)}.facts b{display:block;color:var(--ink);font-size:15px;font-weight:600}
+.ok{color:var(--ok)}
+.diff{font:11.5px/1.55 var(--mono);border:1px solid var(--rule);border-radius:8px;overflow-x:auto;margin:8px 0}
+.diff div{padding:0 10px;white-space:pre}.diff .h{color:var(--ink-3);background:var(--panel-2);padding:4px 10px}.diff .a{background:var(--add)}.diff .d{background:var(--del)}
+.note{font-size:11.5px;color:var(--ink-3);border-top:1px solid var(--rule);padding-top:10px;margin-top:6px}
+</style>
+<div class="wrap">
+<h1>Run fix: one recommendation card, four stages</h1>
+<p class="sub">Example: the AGENTS.md card. Diff, run cost and saving are illustrative, not measured.</p>
+
+<div class="stage"><div class="lab">Stage 1<b>Ready</b></div><div class="rec">
+<div class="k">Biggest shared item</div><h3>AGENTS.md loads in all 314 startups</h3>
+<p>10.3K tokens each, including every subagent. Halving it saves about <b class="num">8.6M</b> weighted per 3 days.</p>
+<div class="prompt">In agent-harness, trim dist/AGENTS.md from about 10.3K tokens to about 5K.
+Keep every rule. Move sections only some tasks need (ECC, Memory Systems,
+Infrastructure) into skills that load on demand, and leave a one-line
+pointer in their place. Work in a worktree. Run gates/verify.sh.
+Don't merge.</div>
+<div class="row"><span class="btn pri">Run fix</span><span class="btn">Copy prompt</span><span class="btn">Edit prompt</span><span class="meta">Runs in agent-harness · estimated cost of the run ~0.3% of a week</span></div>
+</div></div>
+
+<div class="stage"><div class="lab">Stage 2<b>Running</b></div><div class="rec">
+<div class="k">Fixing · 2m 41s</div><h3>Trimming AGENTS.md</h3>
+<div class="bar"><i></i></div>
+<div class="log"><span>worktree</span> .worktrees/fix-agents-md-trim<br><span>edit</span> dist/AGENTS.md (−212 lines)<br><span>create</span> skills/ecc-overview/SKILL.md<br><span>run</span> gates/verify.sh …</div>
+<div class="row"><span class="btn">Watch live</span><span class="btn">Stop</span><span class="meta">Nothing is live yet. Your main checkout is untouched.</span></div>
+</div></div>
+
+<div class="stage"><div class="lab">Stage 3<b>Review</b></div><div class="rec">
+<div class="k">Ready to review</div><h3>AGENTS.md: 10.3K → 5.1K tokens</h3>
+<div class="facts"><div><b class="num">−5.2K</b>per startup</div><div><b class="num">~8.4M</b>est. saving / 3 days</div><div><b class="ok">✓ passed</b>gates/verify.sh</div><div><b class="num">3 files</b>changed</div></div>
+<div class="diff">
+<div class="h">dist/AGENTS.md</div>
+<div class="d">-## ECC (Everything Claude Code)</div>
+<div class="d">-ECC is vendored under `skills/ecc`, `agents/ecc`, `commands/ecc` and …</div>
+<div class="d">-- **Instinct learning** (`continuous-learning-v2`). Hooks record tool use …</div>
+<div class="a">+## ECC</div>
+<div class="a">+Vendored skills, agents and instinct learning. Load `ecc-overview` before using them.</div>
+<div class="h">skills/ecc-overview/SKILL.md (new)</div>
+<div class="a">+---</div>
+<div class="a">+name: ecc-overview</div>
+</div>
+<div class="row"><span class="btn pri">Apply</span><span class="btn">Open diff in VS Code</span><span class="btn">Discard</span><span class="btn">Ask for changes</span></div>
+<p class="note">Apply fast-forwards main, pushes, and removes the worktree, the same path as any agent-harness change.</p>
+</div></div>
+
+<div class="stage"><div class="lab">Stage 4<b>Watching</b></div><div class="rec">
+<div class="k">Applied Nov 23 · watching</div><h3>AGENTS.md trim: before and after</h3>
+<div class="facts"><div><b class="num">10.3K</b>before, per startup</div><div><b class="num">5.1K</b>after, 41 startups so far</div><div><b class="num">2.1M</b>saved so far, measured</div></div>
+<div class="row"><span class="btn">Show item</span><span class="btn">Revert</span><span class="meta">This card moves to Insights as a finished fix after 3 days.</span></div>
+</div></div>
+</div>

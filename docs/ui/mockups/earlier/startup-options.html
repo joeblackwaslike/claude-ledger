@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Startup cost: two headline options</title>
+<style>
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 */
+:root{--bg:oklch(19% 0.012 270);--panel:oklch(23% 0.015 270);--rule:oklch(32% 0.015 270);--ink:oklch(94% 0.005 270);--ink-2:oklch(78% 0.01 270);--ink-3:oklch(62% 0.012 270);--once:oklch(80% 0.07 300);--carry:oklch(52% 0.06 300);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 var(--font);padding:24px 20px 40px}
+h1{font-size:18px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink-3);margin:0 0 20px;max-width:900px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:20px}
+.opt{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:16px 18px}
+.opt h2{font-size:14px;margin:0 0 2px;font-weight:650}.opt .why{color:var(--ink-3);margin:0 0 14px;font-size:12px}
+.tag{display:inline-block;font-size:10.5px;color:var(--ink-3);border:1px solid var(--rule);border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.hero{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.tile{flex:1 1 140px;border:1px solid var(--rule);border-radius:10px;padding:9px 11px}
+.tile span{display:block;font-size:11px;color:var(--ink-3)}.tile b{display:block;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;margin:1px 0}
+.tile em{font-style:normal;font-size:11px;color:var(--ink-3)}
+.tile.sep{border-style:dashed}
+.leg{display:flex;gap:14px;font-size:11px;color:var(--ink-3);margin:0 0 8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rows{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:5px 10px;align-items:center}
+.rows.b{grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 4.2em 4.6em 5.2em}
+.hd{font-size:10.5px;color:var(--ink-3);text-align:right}.hd.l{text-align:left}
+.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+.nm.kid{padding-left:14px;color:var(--ink-3);font-size:12px}.nm.kid::before{content:"↳ "}
+.bar{height:12px;display:flex;gap:2px;min-width:0}.bar i{display:block;height:100%;border-radius:2px}
+.bar .o{background:var(--once)}.bar .c{background:var(--carry)}
+.v{font-variant-numeric:tabular-nums;text-align:right;color:var(--ink-2);white-space:nowrap}.v small{color:var(--ink-3);font-size:11px;margin-left:4px}
+.open{cursor:pointer}.open .nm{color:var(--ink)}.open .nm::before{content:"▾ ";color:var(--ink-3)}
+.note{margin-top:14px;padding-top:10px;border-top:1px solid var(--rule);color:var(--ink-3);font-size:12px}
+.note b{color:var(--ink-2);font-weight:600}
+.foot{margin-top:22px;color:var(--ink-3);font-size:11.5px;max-width:900px}
+</style></head><body>
+<h1>Startup cost: two ways to show the headline</h1>
+<p class="sub">Same real session in both: ai-review-bot, session 4ca962c7, 829 model calls. Its first reply used 117.9K tokens of startup content (79.7K written to cache, 38.2K read from cache). The split into categories is estimated from each piece's text length, scaled to that measured total.</p>
+<div class="cols">
+
+<section class="opt">
+<h2>A · Carried cost counted in <span class="tag">one total</span></h2>
+<p class="why">The headline is everything this startup content cost the quota, including re-reading it on every later call.</p>
+<div class="hero">
+<div class="tile"><span>Startup cost, this session</span><b>9.9M</b><em>weighted · about 1.6% of the weekly quota (estimate)</em></div>
+<div class="tile"><span>Startup size</span><b>117.9K</b><em>tokens, carried by 828 later calls</em></div>
+</div>
+<div class="leg"><span><i style="background:var(--once)"></i>First call</span><span><i style="background:var(--carry)"></i>Carried on later calls</span></div>
+<div class="rows">
+<span class="nm">Tool definitions</span><span class="bar"><i class="c" style="width:100%"></i></span><span class="v">3.38M<small>34%</small></span>
+<span class="nm open">Instructions</span><span class="bar"><i class="o" style="width:1%"></i><i class="c" style="width:67.6%"></i></span><span class="v">2.32M<small>24%</small></span>
+<span class="nm kid">ai-review-bot/CLAUDE.md</span><span class="bar"><i class="o" style="width:.6%"></i><i class="c" style="width:36.3%"></i></span><span class="v">1.24M<small>13%</small></span>
+<span class="nm kid">agent-harness/AGENTS.md</span><span class="bar"><i class="o" style="width:.4%"></i><i class="c" style="width:25.2%"></i></span><span class="v">0.87M<small>9%</small></span>
+<span class="nm kid">9 rules files</span><span class="bar"><i class="c" style="width:2.7%"></i></span><span class="v">93K<small>1%</small></span>
+<span class="nm kid">MEMORY.md</span><span class="bar"><i class="c" style="width:1.7%"></i></span><span class="v">59K<small>0.6%</small></span>
+<span class="nm">Hook output (10)</span><span class="bar"><i class="o" style="width:.8%"></i><i class="c" style="width:50.9%"></i></span><span class="v">1.75M<small>18%</small></span>
+<span class="nm">Skill listing (528)</span><span class="bar"><i class="o" style="width:.5%"></i><i class="c" style="width:33.3%"></i></span><span class="v">1.14M<small>12%</small></span>
+<span class="nm">Agent listing</span><span class="bar"><i class="c" style="width:16.1%"></i></span><span class="v">546K<small>6%</small></span>
+<span class="nm">Deferred tool list</span><span class="bar"><i class="c" style="width:9%"></i></span><span class="v">303K<small>3%</small></span>
+<span class="nm">System prompt</span><span class="bar"><i class="c" style="width:6.4%"></i></span><span class="v">215K<small>2%</small></span>
+<span class="nm">MCP instructions</span><span class="bar"><i class="c" style="width:5%"></i></span><span class="v">169K<small>2%</small></span>
+<span class="nm">Environment, date, model</span><span class="bar"><i class="c" style="width:1.2%"></i></span><span class="v">42K<small>0.4%</small></span>
+</div>
+<p class="note"><b>Reads as:</b> "what to cut first." One ranking, one number per row. <b>Hides:</b> the first-call cost is about 1% of the total, too thin to see, and you can't tell that tool definitions were already cached on the first call.</p>
+</section>
+
+<section class="opt">
+<h2>B · Carried cost as its own number <span class="tag">two totals</span></h2>
+<p class="why">The headline is the startup itself. Carried cost is beside it, never added in.</p>
+<div class="hero">
+<div class="tile"><span>Startup size</span><b>117.9K</b><em>tokens in one startup</em></div>
+<div class="tile"><span>First call</span><b>103K</b><em>weighted · 79.7K written, 38.2K cached</em></div>
+<div class="tile sep"><span>Carried, separately</span><b>9.8M</b><em>weighted over 828 later calls</em></div>
+</div>
+<div class="leg"><span><i style="background:var(--once)"></i>Share of one startup</span></div>
+<div class="rows b">
+<span class="hd l">Category</span><span class="hd l">Size</span><span class="hd">Tokens</span><span class="hd">First call</span><span class="hd">Carried</span>
+<span class="nm">Tool definitions</span><span class="bar"><i class="o" style="width:100%"></i></span><span class="v">40.7K</span><span class="v">10.0K</span><span class="v">3.37M</span>
+<span class="nm open">Instructions</span><span class="bar"><i class="o" style="width:67.8%"></i></span><span class="v">27.6K</span><span class="v">34.5K</span><span class="v">2.29M</span>
+<span class="nm kid">ai-review-bot/CLAUDE.md</span><span class="bar"><i class="o" style="width:36.4%"></i></span><span class="v">14.8K</span><span class="v">18.5K</span><span class="v">1.23M</span>
+<span class="nm kid">agent-harness/AGENTS.md</span><span class="bar"><i class="o" style="width:25.3%"></i></span><span class="v">10.3K</span><span class="v">12.9K</span><span class="v">853K</span>
+<span class="nm kid">9 rules files</span><span class="bar"><i class="o" style="width:2.7%"></i></span><span class="v">1.1K</span><span class="v">1.4K</span><span class="v">91K</span>
+<span class="nm kid">MEMORY.md</span><span class="bar"><i class="o" style="width:1.7%"></i></span><span class="v">0.7K</span><span class="v">0.9K</span><span class="v">58K</span>
+<span class="nm">Hook output (10)</span><span class="bar"><i class="o" style="width:51.1%"></i></span><span class="v">20.8K</span><span class="v">26.0K</span><span class="v">1.72M</span>
+<span class="nm">Skill listing (528)</span><span class="bar"><i class="o" style="width:33.4%"></i></span><span class="v">13.6K</span><span class="v">17.0K</span><span class="v">1.13M</span>
+<span class="nm">Agent listing</span><span class="bar"><i class="o" style="width:16%"></i></span><span class="v">6.5K</span><span class="v">8.1K</span><span class="v">538K</span>
+<span class="nm">Deferred tool list</span><span class="bar"><i class="o" style="width:8.8%"></i></span><span class="v">3.6K</span><span class="v">4.5K</span><span class="v">298K</span>
+<span class="nm">System prompt</span><span class="bar"><i class="o" style="width:6.4%"></i></span><span class="v">2.6K</span><span class="v">0.3K</span><span class="v">215K</span>
+<span class="nm">MCP instructions</span><span class="bar"><i class="o" style="width:4.9%"></i></span><span class="v">2.0K</span><span class="v">2.5K</span><span class="v">166K</span>
+<span class="nm">Environment, date, model</span><span class="bar"><i class="o" style="width:1.2%"></i></span><span class="v">0.5K</span><span class="v">0.6K</span><span class="v">41K</span>
+</div>
+<p class="note"><b>Reads as:</b> "what's in a startup, and what each part costs two ways." It shows that tool definitions were mostly cached on the first call, while instructions cost the most on the first call. <b>Costs:</b> three numbers per row, and you have to pick which column to sort by.</p>
+</section>
+</div>
+<p class="foot">Estimates. Weighting uses API price ratios: cache write 1.25×, cache read 0.1×. Whether the subscription quota uses the same ratios is unverified until the meter fit runs. "Carried" assumes every later call reads the startup content from cache; the 7 compactions in this session re-wrote it, which this mockup leaves out. Which content was cached on the first call is inferred from order: system prompt and tools come first, so they account for most of the 38.2K that was read from cache. The weekly-quota percent uses the interim 6.2M tokens per 1%.</p>
+</body></html>

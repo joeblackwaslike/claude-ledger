@@ -29,3 +29,5 @@ Throwaway Bun scripts that produced the mockups. The spec ports them into the se
 - `prototype/timeline/timeline.ts DB FROM TO PROJECT` reads the ledger and writes `timeline.json`. `gen-timeline.ts SRC DATA OUT DETAIL` inlines it with `timeline-client.js` into one HTML page. The generated page was 15 MB, so it is not saved; rerun the two scripts against `~/.claude/quota-ledger/ledger.db` to rebuild it.
 - `prototype/startup/count-startup.ts TRANSCRIPT` rebuilds a session's first request and counts each piece with the `count_tokens` endpoint. `gen-profile.ts` renders the breakdown page from that output. `data/` holds the counts behind the mockups.
 - The listing-split rules from the lost `split-kinds.ts` are written into the spec.
+
+Earlier designs (popover, incidents, fix flow, dashboard) are in `mockups/earlier/`. Every decision so far is listed in [DECISIONS.md](DECISIONS.md).

@@ -1,0 +1,186 @@
+<style>
+.dw{
+  --c-bg: oklch(21% 0.015 270);
+  --c-side: oklch(18.5% 0.014 270);
+  --c-bg-2: oklch(24% 0.016 270);
+  --c-ink: oklch(94% 0.005 270);
+  --c-ink-2: oklch(72% 0.012 270);
+  --c-ink-3: oklch(56% 0.012 270);
+  --c-rule: oklch(30% 0.014 270);
+  --c-track: oklch(30% 0.016 270);
+  --c-sel: oklch(32% 0.03 270);
+  --c-fill: oklch(72% 0.13 255);
+  --p1:#d4599b; --p2:#7da127; --p3:#a072e6; --p4:#c3773e; --p5:#13a5b2;
+  font: 13px/1.35 -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: var(--c-bg); color: var(--c-ink);
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 16px 40px oklch(0% 0 0 / .35), 0 0 0 1px oklch(100% 0 0 / .07);
+  max-width: 920px;
+}
+.dw *{box-sizing:border-box}
+.dw .bar{height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--c-ink-2);border-bottom:1px solid var(--c-rule);background:var(--c-side)}
+.dw .body{display:flex;min-height:430px}
+.side{width:168px;flex:none;background:var(--c-side);border-right:1px solid var(--c-rule);padding:10px 8px}
+.side .h{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--c-ink-3);padding:8px 8px 4px}
+.side .it{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:var(--c-ink-2);font-size:12.5px}
+.side .it.on{background:var(--c-sel);color:var(--c-ink)}
+.side .it .n{margin-left:auto;font-size:11px;color:var(--c-ink-3)}
+.side .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.side .badge{margin-left:auto;font-size:10px;font-weight:700;background:oklch(70% 0.17 25);color:#fff;border-radius:99px;padding:0 5px}
+.col{width:250px;flex:none;border-right:1px solid var(--c-rule);padding:10px 0}
+.col .h{display:flex;justify-content:space-between;align-items:baseline;padding:4px 14px 8px;font-size:12px;font-weight:600}
+.col .h span{font-weight:400;color:var(--c-ink-3);font-size:11px}
+.ses{padding:8px 14px;border-top:1px solid var(--c-rule)}
+.ses.on{background:var(--c-sel)}
+.ses .t{display:flex;justify-content:space-between;font-size:12.5px}
+.ses .s{font-size:11px;color:var(--c-ink-3);margin-top:2px}
+.main{flex:1;min-width:0;padding:14px 20px 18px}
+.crumb{font-size:11.5px;color:var(--c-ink-3);margin-bottom:8px}
+.crumb b{color:var(--c-ink-2);font-weight:500}
+.ttl{font-size:18px;font-weight:600;margin-bottom:2px}
+.sub{font-size:12px;color:var(--c-ink-3)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--c-bg-2);border-radius:8px;padding:9px 11px}
+.kpi span{display:block;font-size:11px;color:var(--c-ink-3)}
+.kpi b{font-size:17px;font-weight:600}
+.ins{border-left:2px solid var(--c-ink-3);padding:1px 0 1px 10px;font-size:12px;color:var(--c-ink-2);margin:4px 0 14px}
+.ins b{color:var(--c-ink);font-weight:600}
+.h3{font-size:12px;font-weight:600;color:var(--c-ink-2);margin:12px 0 8px}
+.brk{display:grid;grid-template-columns:130px minmax(0,1fr) 54px 40px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.brk .tr{height:6px;border-radius:3px;background:var(--c-track);position:relative;overflow:hidden}
+.brk .tr i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--c-fill)}
+.brk .v{text-align:right;color:var(--c-ink-2)} .brk .p{text-align:right;color:var(--c-ink-3)}
+.split{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:6px 0 4px}
+.split i{display:block}
+.leg{display:flex;gap:14px;font-size:11px;color:var(--c-ink-3)}
+.leg b{color:var(--c-ink-2);font-weight:500}
+.tabs{display:flex;gap:4px;padding:8px 14px;border-bottom:1px solid var(--c-rule);background:var(--c-side)}
+.tabs span{padding:4px 12px;border-radius:6px;font-size:12px;color:var(--c-ink-2)}
+.tabs span.on{background:var(--c-sel);color:var(--c-ink)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;font-weight:500;color:var(--c-ink-3);font-size:11px;padding:6px 8px;border-bottom:1px solid var(--c-rule)}
+.tbl td{padding:6px 8px;border-bottom:1px solid var(--c-rule)}
+.tbl td.r, .tbl th.r{text-align:right}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.opt{margin:0 0 34px;cursor:pointer}
+.opt.selected .dw{outline:3px solid #7aa2ff;outline-offset:3px}
+.opt h3{margin:0 0 4px}
+.opt p{margin:0 0 12px;font-size:13px;line-height:1.45;max-width:880px}
+</style>
+
+<h2>Dashboard window: three layouts</h2>
+<p class="subtitle">Real data from the week of Nov 10, through Fri Nov 13, 3 PM. Each layout shows the same path: Projects, then agent-skills, then its biggest session.</p>
+
+<div class="opt" data-choice="a" onclick="toggleSelect(this)">
+<h3>A. Sidebar and detail, with breadcrumbs</h3>
+<p>One content area drills down in place, like System Settings. The breadcrumb shows where you are and takes you back up. It's the simplest to build and gives the most room to each level.</p>
+<div class="dw">
+  <div class="bar">Quota Ledger</div>
+  <div class="body">
+    <div class="side">
+      <div class="it">Overview</div>
+      <div class="it on">Projects<span class="n">12</span></div>
+      <div class="it">Incidents<span class="badge">2</span></div>
+      <div class="it">Insights</div>
+      <div class="it">History</div>
+    </div>
+    <div class="main">
+      <div class="crumb">Projects › <b>agent-skills</b> › Session Wed 6:21 PM</div>
+      <div class="ttl">Session 51db3949</div>
+      <div class="sub">Wed Nov 11, 6:21 PM to Fri 2:55 PM · 1d 20h · Sonnet 5.5</div>
+      <div class="kpis">
+        <div class="kpi"><span>Tokens</span><b>113.3M</b></div>
+        <div class="kpi"><span>Subagents</span><b>237</b></div>
+        <div class="kpi"><span>Startup cost</span><b>11%</b></div>
+        <div class="kpi"><span>Replies</span><b>3,665</b></div>
+      </div>
+      <div class="ins"><b>Subagents did about 70% of this session's spend.</b> 237 of them, each starting at roughly 52K tokens. The peak was 29 in 10 minutes, at 10:22 AM Fri.</div>
+      <div class="h3">Startup vs per-turn</div>
+      <div class="split"><i style="width:11%;background:var(--c-ink-3)"></i><i style="flex:1;background:var(--c-fill)"></i></div>
+      <div class="leg"><span><b>12.5M</b> startup (first reply of main + each subagent)</span><span><b>100.8M</b> per-turn</span></div>
+      <div class="h3">By agent</div>
+      <div class="brk"><span>general-purpose</span><span class="tr"><i style="width:100%"></i></span><span class="v">74.9M</span><span class="p">66%</span></div>
+      <div class="brk"><span>main</span><span class="tr"><i style="width:45%"></i></span><span class="v">33.7M</span><span class="p">30%</span></div>
+      <div class="brk"><span>code-reviewer</span><span class="tr"><i style="width:2.3%"></i></span><span class="v">1.7M</span><span class="p">1.5%</span></div>
+      <div class="brk"><span>typescript-reviewer</span><span class="tr"><i style="width:1.5%"></i></span><span class="v">1.1M</span><span class="p">1%</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="opt" data-choice="b" onclick="toggleSelect(this)">
+<h3>B. Three columns, like Mail</h3>
+<p>The sidebar holds the sections, the middle column lists the sessions in the selected project, and the right side shows the selected session. You can flick between sessions without losing your place. The detail pane is narrower.</p>
+<div class="dw">
+  <div class="bar">Quota Ledger</div>
+  <div class="body">
+    <div class="side">
+      <div class="h">PROJECTS · THIS WEEK</div>
+      <div class="it on"><span class="dot" style="background:var(--p1)"></span>agent-skills<span class="n">72%</span></div>
+      <div class="it"><span class="dot" style="background:var(--p2)"></span>agent-harness<span class="n">16%</span></div>
+      <div class="it"><span class="dot" style="background:var(--p3)"></span>personal-agent…<span class="n">5%</span></div>
+      <div class="it"><span class="dot" style="background:var(--p4)"></span>ai-review-bot<span class="n">3%</span></div>
+      <div class="it"><span class="dot" style="background:var(--p5)"></span>skills<span class="n">1%</span></div>
+      <div class="h">MORE</div>
+      <div class="it">Incidents<span class="badge">2</span></div>
+      <div class="it">Insights</div>
+      <div class="it">History</div>
+    </div>
+    <div class="col">
+      <div class="h">Sessions <span>5 · 178.9M</span></div>
+      <div class="ses on"><div class="t"><span>Wed 6:21 PM</span><b>113.3M</b></div><div class="s">1d 20h · 237 subagents · startup 11%</div></div>
+      <div class="ses"><div class="t"><span>Wed 11:01 PM</span><b>42.7M</b></div><div class="s">1d 16h · 94 subagents · startup 11%</div></div>
+      <div class="ses"><div class="t"><span>Wed 7:56 PM</span><b>9.1M</b></div><div class="s">2h 13m · 13 subagents · startup 7%</div></div>
+      <div class="ses"><div class="t"><span>Wed 1:01 AM</span><b>6.9M</b></div><div class="s">17h · 11 subagents · startup 11%</div></div>
+      <div class="ses"><div class="t"><span>Tue 5:47 PM</span><b>6.9M</b></div><div class="s">6h 23m · 4 subagents · startup 7%</div></div>
+    </div>
+    <div class="main">
+      <div class="ttl">Wed 6:21 PM session</div>
+      <div class="sub">1d 20h · Sonnet 5.5 · 3,665 replies</div>
+      <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="kpi"><span>Tokens</span><b>113.3M</b></div>
+        <div class="kpi"><span>Subagents</span><b>237</b></div>
+      </div>
+      <div class="ins"><b>Subagents did ~70% of the spend.</b> Peak: 29 in 10 min.</div>
+      <div class="h3">By agent</div>
+      <div class="brk" style="grid-template-columns:100px minmax(0,1fr) 46px"><span>general-purpose</span><span class="tr"><i style="width:100%"></i></span><span class="v">74.9M</span></div>
+      <div class="brk" style="grid-template-columns:100px minmax(0,1fr) 46px"><span>main</span><span class="tr"><i style="width:45%"></i></span><span class="v">33.7M</span></div>
+      <div class="brk" style="grid-template-columns:100px minmax(0,1fr) 46px"><span>code-reviewer</span><span class="tr"><i style="width:2.3%"></i></span><span class="v">1.7M</span></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="opt" data-choice="c" onclick="toggleSelect(this)">
+<h3>C. Tabs and tables, like a web dashboard</h3>
+<p>Tabs across the top, with each tab a scrolling page of tables and charts. It's the densest, and familiar from Datadog, but it feels less like a Mac app, and drilling down means jumping between tabs.</p>
+<div class="dw">
+  <div class="bar">Quota Ledger</div>
+  <div class="tabs"><span>Overview</span><span class="on">Projects</span><span>Sessions</span><span>Incidents</span><span>Insights</span><span>History</span></div>
+  <div class="main">
+    <div class="two">
+      <div>
+        <div class="h3" style="margin-top:0">Projects this week</div>
+        <table class="tbl"><tr><th>Project</th><th class="r">Tokens</th><th class="r">Share</th><th class="r">Sessions</th></tr>
+          <tr><td>agent-skills</td><td class="r">178.9M</td><td class="r">72%</td><td class="r">5</td></tr>
+          <tr><td>agent-harness</td><td class="r">40.2M</td><td class="r">16%</td><td class="r">3</td></tr>
+          <tr><td>personal-agent-skills</td><td class="r">13.1M</td><td class="r">5%</td><td class="r">1</td></tr>
+          <tr><td>ai-review-bot</td><td class="r">8.3M</td><td class="r">3%</td><td class="r">2</td></tr>
+          <tr><td>skills</td><td class="r">3.5M</td><td class="r">1%</td><td class="r">3</td></tr>
+        </table>
+      </div>
+      <div>
+        <div class="h3" style="margin-top:0">agent-skills sessions</div>
+        <table class="tbl"><tr><th>Started</th><th class="r">Tokens</th><th class="r">Subagents</th><th class="r">Startup</th></tr>
+          <tr><td>Wed 6:21 PM</td><td class="r">113.3M</td><td class="r">237</td><td class="r">11%</td></tr>
+          <tr><td>Wed 11:01 PM</td><td class="r">42.7M</td><td class="r">94</td><td class="r">11%</td></tr>
+          <tr><td>Wed 7:56 PM</td><td class="r">9.1M</td><td class="r">13</td><td class="r">7%</td></tr>
+          <tr><td>Wed 1:01 AM</td><td class="r">6.9M</td><td class="r">11</td><td class="r">11%</td></tr>
+          <tr><td>Tue 5:47 PM</td><td class="r">6.9M</td><td class="r">4</td><td class="r">7%</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+</div>

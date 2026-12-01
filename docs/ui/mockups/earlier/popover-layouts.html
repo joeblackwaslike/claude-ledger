@@ -1,0 +1,114 @@
+<style>
+.qm-row{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.qm-col{flex:1 1 280px;max-width:340px;cursor:pointer}
+.qm-col.selected .qm-pop{outline:3px solid #7aa2ff}
+.qm-cap{margin:8px 2px 0;font-size:13px;line-height:1.35}
+.qm-cap b{display:block;font-size:15px}
+.qm-pop{background:#1c1f2b;color:#e8eaf2;border-radius:14px;padding:14px;font:13px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.qm-pop *{box-sizing:border-box}
+.qm-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.qm-h b{font-size:15px}
+.qm-pill{font-size:11px;padding:3px 9px;border-radius:99px;background:#3a2f12;color:#ffc857;border:1px solid #6b5416}
+.qm-pill.ok{background:#12301f;color:#5be3a0;border-color:#1f6b45}
+.qm-big{font-size:30px;font-weight:700;letter-spacing:-.5px}
+.qm-dim{color:#8e93a8;font-size:12px}
+.qm-bar{height:10px;border-radius:5px;background:#2b3042;position:relative;overflow:hidden;margin:6px 0}
+.qm-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.qm-week{height:14px;border-radius:7px;background:#2b3042;position:relative;margin:10px 0 4px}
+.qm-week .act{position:absolute;left:0;top:0;bottom:0;width:26%;background:#5be3a0;border-radius:7px}
+.qm-week .proj{position:absolute;left:26%;top:3px;bottom:3px;right:0;border-top:2px dashed #ff6b6b;border-bottom:2px dashed #ff6b6b;opacity:.8}
+.qm-week .ideal{position:absolute;left:46%;top:-4px;bottom:-4px;width:2px;background:#fff}
+.qm-card{background:#262a3a;border-radius:10px;padding:9px 10px;margin-top:9px}
+.qm-card.warn{border-left:3px solid #ffc857}
+.qm-rowi{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #2f3446}
+.qm-rowi:first-child{border-top:0}
+.qm-rowi .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-rowi .v{width:44px;text-align:right;color:#8e93a8}
+.qm-rowi .chev{color:#8e93a8}
+.qm-mini{width:60px;height:6px;border-radius:3px;background:#2b3042;position:relative;overflow:hidden}
+.qm-mini i{position:absolute;left:0;top:0;bottom:0;background:#7aa2ff}
+.qm-stack{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:8px 0}
+.qm-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.qm-chip{font-size:11px;padding:3px 9px;border-radius:99px;background:#2b3042;color:#b8bdd1}
+.qm-chip.on{background:#7aa2ff;color:#101326;font-weight:600}
+.qm-btns{display:flex;gap:8px;margin-top:12px}
+.qm-btn{flex:1;text-align:center;padding:7px;border-radius:99px;background:#2b3042;font-size:12px}
+.qm-note{margin-top:14px;font-size:12px;color:#8e93a8}
+svg.qm-spark{width:70px;height:20px}
+</style>
+
+<h2>What should the menu bar popover show first?</h2>
+<p class="subtitle">Three directions. ClaudeBar answers "how much is left". Ours should answer "will I make it, and where is it going". Click the one closest, then tell me what to steal from the others. Sample data except the 26%, 152% and 68% (live from your ledger).</p>
+
+<div class="qm-row">
+
+<div class="qm-col" data-choice="a" onclick="toggleSelect(this)">
+<div class="qm-pop">
+  <div class="qm-h"><b>Quota Ledger</b><span class="qm-pill">PACE ALERT</span></div>
+  <div class="qm-big">26% <span class="qm-dim" style="font-weight:400">used</span></div>
+  <div class="qm-dim">resets Tue 2:00 PM · 4d 21h</div>
+  <div class="qm-week"><div class="act"></div><div class="proj"></div><div class="ideal"></div></div>
+  <div class="qm-dim" style="display:flex;justify-content:space-between"><span>actual</span><span>white line = even pace</span><span style="color:#ff6b6b">6h burn: 152% at reset</span></div>
+  <div class="qm-card">
+    <div style="display:flex;justify-content:space-between"><span>Today</span><span class="qm-dim">61M of 150M</span></div>
+    <div class="qm-bar"><i style="width:41%;background:#7aa2ff"></i></div>
+  </div>
+  <div class="qm-card warn">Burning ~3x pace. One session took 38% of today's allowance in 6h.</div>
+  <div class="qm-card">
+    <div class="qm-rowi"><span class="n">agent-harness</span><div class="qm-mini"><i style="width:80%"></i></div><span class="v">38%</span><span class="chev">›</span></div>
+    <div class="qm-rowi"><span class="n">ai-listings</span><div class="qm-mini"><i style="width:35%"></i></div><span class="v">17%</span><span class="chev">›</span></div>
+    <div class="qm-rowi"><span class="n">agent-skills</span><div class="qm-mini"><i style="width:22%"></i></div><span class="v">11%</span><span class="chev">›</span></div>
+  </div>
+  <div class="qm-btns"><div class="qm-btn">Dashboard</div><div class="qm-btn">Refresh</div></div>
+</div>
+<div class="qm-cap"><b>A. Forecast first</b>The week as a bar with the even-pace line and where you're heading. Alert says why. Top burners below.</div>
+</div>
+
+<div class="qm-col" data-choice="b" onclick="toggleSelect(this)">
+<div class="qm-pop">
+  <div class="qm-h"><b>Quota Ledger</b><span class="qm-pill ok">68% by reset (24h)</span></div>
+  <div class="qm-big">26% <span class="qm-dim" style="font-weight:400">used · 4d 21h left</span></div>
+  <div class="qm-dim" style="margin-top:8px">Where this week went</div>
+  <div class="qm-stack">
+    <div style="width:41%;background:#7aa2ff"></div><div style="width:18%;background:#5be3a0"></div><div style="width:12%;background:#ffc857"></div><div style="width:29%;background:#4a5068"></div>
+  </div>
+  <div class="qm-chips"><span class="qm-chip on">Project</span><span class="qm-chip">Model</span><span class="qm-chip">Agent</span><span class="qm-chip">Work kind</span><span class="qm-chip">Source</span></div>
+  <div class="qm-card">
+    <div class="qm-rowi"><span class="n">agent-harness</span><span class="qm-dim">startup 22%</span><span class="v">41%</span><span class="chev">›</span></div>
+    <div class="qm-rowi"><span class="n">ai-listings</span><span class="qm-dim">startup 9%</span><span class="v">18%</span><span class="chev">›</span></div>
+    <div class="qm-rowi"><span class="n">agent-skills</span><span class="qm-dim">startup 31%</span><span class="v">12%</span><span class="chev">›</span></div>
+    <div class="qm-rowi"><span class="n">other (7)</span><span class="qm-dim"></span><span class="v">29%</span><span class="chev">›</span></div>
+  </div>
+  <div class="qm-card" style="display:flex;justify-content:space-between"><span>Today</span><span class="qm-dim">61M of 150M · on pace</span></div>
+  <div class="qm-btns"><div class="qm-btn">Dashboard</div><div class="qm-btn">Refresh</div></div>
+</div>
+<div class="qm-cap"><b>B. Where it went first</b>The drill-down is the home screen. Tap any row to go project, then session, then subagent, then tool. Forecast shrinks to a chip.</div>
+</div>
+
+<div class="qm-col" data-choice="c" onclick="toggleSelect(this)">
+<div class="qm-pop">
+  <div class="qm-h"><b>Quota Ledger</b><span class="qm-pill">PACE ALERT</span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <span class="qm-chip">26% used</span><span class="qm-chip">4d 21h left</span><span class="qm-chip" style="color:#ff6b6b">152% at 6h pace</span><span class="qm-chip">68% at 24h</span>
+  </div>
+  <div class="qm-dim" style="margin-top:12px">Burning now (last hour, share of quota)</div>
+  <div class="qm-card">
+    <div class="qm-rowi"><span class="n">agent-harness · ql-p2 review</span>
+      <svg class="qm-spark" viewBox="0 0 70 20"><polyline fill="none" stroke="#ff6b6b" stroke-width="2" points="0,18 10,16 20,15 30,12 40,9 50,6 60,3 70,2"/></svg><span class="v">52%</span></div>
+    <div class="qm-rowi"><span class="n">agent-skills · design patterns</span>
+      <svg class="qm-spark" viewBox="0 0 70 20"><polyline fill="none" stroke="#7aa2ff" stroke-width="2" points="0,14 10,12 20,13 30,10 40,12 50,9 60,10 70,9"/></svg><span class="v">24%</span></div>
+    <div class="qm-rowi"><span class="n">claude-mem (background)</span>
+      <svg class="qm-spark" viewBox="0 0 70 20"><polyline fill="none" stroke="#5be3a0" stroke-width="2" points="0,10 10,10 20,11 30,10 40,10 50,11 60,10 70,10"/></svg><span class="v">9%</span></div>
+    <div class="qm-rowi"><span class="n">mistake-mining (spawn)</span>
+      <svg class="qm-spark" viewBox="0 0 70 20"><polyline fill="none" stroke="#ffc857" stroke-width="2" points="0,19 20,19 40,18 55,17 62,6 70,5"/></svg><span class="v">6%</span></div>
+  </div>
+  <div class="qm-card warn">fan-out: 14 subagents in 10 min from one session. Startup cost is 63% of that session.</div>
+  <div class="qm-card" style="display:flex;justify-content:space-between"><span>Today</span><span class="qm-dim">61M of 150M</span></div>
+  <div class="qm-btns"><div class="qm-btn">Dashboard</div><div class="qm-btn">Refresh</div></div>
+</div>
+<div class="qm-cap"><b>C. Live burn first</b>Ranks what is spending quota right now, including background spawns you don't see. Alerts name the cause.</div>
+</div>
+
+</div>
+
+<div class="qm-note">ClaudeBar shows: provider rings, reset countdown, a list of finished sessions. None of A, B or C is that: no forecast, no attribution, no cause.</div>

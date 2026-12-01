@@ -1,0 +1,517 @@
+<style>
+.dw{
+  --c-bg: oklch(21% 0.015 270);
+  --c-side: oklch(18.5% 0.014 270);
+  --c-bg-2: oklch(24% 0.016 270);
+  --c-ink: oklch(94% 0.005 270);
+  --c-ink-2: oklch(72% 0.012 270);
+  --c-ink-3: oklch(56% 0.012 270);
+  --c-rule: oklch(30% 0.014 270);
+  --c-track: oklch(30% 0.016 270);
+  --c-sel: oklch(32% 0.03 270);
+  --c-fill: oklch(72% 0.13 255);
+  --p1:#d4599b; --p2:#7da127; --p3:#a072e6; --p4:#c3773e; --p5:#13a5b2;
+  font: 13px/1.35 -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: var(--c-bg); color: var(--c-ink);
+  border-radius: 12px; overflow: hidden;
+  box-shadow: 0 16px 40px oklch(0% 0 0 / .35), 0 0 0 1px oklch(100% 0 0 / .07);
+  max-width: 920px;
+}
+.dw *{box-sizing:border-box}
+.dw .bar{height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--c-ink-2);border-bottom:1px solid var(--c-rule);background:var(--c-side)}
+.dw .body{display:flex;min-height:430px}
+.side{width:168px;flex:none;background:var(--c-side);border-right:1px solid var(--c-rule);padding:10px 8px}
+.side .h{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--c-ink-3);padding:8px 8px 4px}
+.side .it{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:var(--c-ink-2);font-size:12.5px}
+.side .it.on{background:var(--c-sel);color:var(--c-ink)}
+.side .it .n{margin-left:auto;font-size:11px;color:var(--c-ink-3)}
+.side .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.side .badge{margin-left:auto;font-size:10px;font-weight:700;background:oklch(70% 0.17 25);color:#fff;border-radius:99px;padding:0 5px}
+.col{width:250px;flex:none;border-right:1px solid var(--c-rule);padding:10px 0}
+.col .h{display:flex;justify-content:space-between;align-items:baseline;padding:4px 14px 8px;font-size:12px;font-weight:600}
+.col .h span{font-weight:400;color:var(--c-ink-3);font-size:11px}
+.ses{padding:8px 14px;border-top:1px solid var(--c-rule)}
+.ses.on{background:var(--c-sel)}
+.ses .t{display:flex;justify-content:space-between;font-size:12.5px}
+.ses .s{font-size:11px;color:var(--c-ink-3);margin-top:2px}
+.main{flex:1;min-width:0;padding:14px 20px 18px}
+.crumb{font-size:11.5px;color:var(--c-ink-3);margin-bottom:8px}
+.crumb b{color:var(--c-ink-2);font-weight:500}
+.ttl{font-size:18px;font-weight:600;margin-bottom:2px}
+.sub{font-size:12px;color:var(--c-ink-3)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--c-bg-2);border-radius:8px;padding:9px 11px}
+.kpi span{display:block;font-size:11px;color:var(--c-ink-3)}
+.kpi b{font-size:17px;font-weight:600}
+.ins{border-left:2px solid var(--c-ink-3);padding:1px 0 1px 10px;font-size:12px;color:var(--c-ink-2);margin:4px 0 14px}
+.ins b{color:var(--c-ink);font-weight:600}
+.h3{font-size:12px;font-weight:600;color:var(--c-ink-2);margin:12px 0 8px}
+.brk{display:grid;grid-template-columns:130px minmax(0,1fr) 54px 40px;gap:8px;align-items:center;font-size:12px;padding:3px 0}
+.brk .tr{height:6px;border-radius:3px;background:var(--c-track);position:relative;overflow:hidden}
+.brk .tr i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--c-fill)}
+.brk .v{text-align:right;color:var(--c-ink-2)} .brk .p{text-align:right;color:var(--c-ink-3)}
+.split{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:6px 0 4px}
+.split i{display:block}
+.leg{display:flex;gap:14px;font-size:11px;color:var(--c-ink-3)}
+.leg b{color:var(--c-ink-2);font-weight:500}
+.tabs{display:flex;gap:4px;padding:8px 14px;border-bottom:1px solid var(--c-rule);background:var(--c-side)}
+.tabs span{padding:4px 12px;border-radius:6px;font-size:12px;color:var(--c-ink-2)}
+.tabs span.on{background:var(--c-sel);color:var(--c-ink)}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;font-weight:500;color:var(--c-ink-3);font-size:11px;padding:6px 8px;border-bottom:1px solid var(--c-rule)}
+.tbl td{padding:6px 8px;border-bottom:1px solid var(--c-rule)}
+.tbl td.r, .tbl th.r{text-align:right}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+
+
+
+
+
+.dw{max-width:none}
+.tl-body{position:relative;min-height:720px}
+.tl-left{flex:1;min-width:0}
+.tl-drawer{position:absolute;top:0;right:-20px;bottom:-18px;width:440px;max-width:90%;overflow:hidden auto;background:var(--c-bg);border-left:1px solid var(--c-rule);box-shadow:-18px 0 40px oklch(0% 0 0 / .45);padding:4px 16px 14px;transform:translateX(105%);opacity:0;transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .2s;z-index:6;pointer-events:none}
+.tl-drawer.open{transform:translateX(0);opacity:1;pointer-events:auto}
+.dr-hd{display:flex;gap:9px;align-items:flex-start;position:sticky;top:0;background:var(--c-bg);padding:4px 0 8px;z-index:2}
+.dr-hd .chip{width:10px;height:10px;border-radius:3px;margin-top:4px;flex:none}
+.dr-tt{flex:1;min-width:0}.dr-sec.bare{height:0;margin:0;padding:0;position:relative;z-index:1;border:0}.dr-sec.bare>*{position:absolute;right:6px;top:6px}.dr-sec.bare+.md.doc{padding-right:32px}
+.dr-kind{display:block;font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--c-ink-3);margin-bottom:2px}.dr-tt b{display:block;font-size:13.5px;font-weight:600;line-height:1.3}
+.dr-tt span{display:block;font-size:11px;color:var(--c-ink-3);margin-top:2px}
+.dr-x{font:inherit;font-size:18px;line-height:1;width:24px;height:24px;border-radius:6px;border:0;background:var(--c-bg-2);color:var(--c-ink-2);cursor:pointer}
+.dr-x:hover{color:var(--c-ink)}
+.dr-lin{font-size:11.5px;color:var(--c-ink-3);margin-bottom:10px}
+.dr-lin a,.tl-drawer a{color:var(--c-fill);cursor:pointer;text-decoration:none}
+.dr-lin a:hover{text-decoration:underline}
+.tl-drawer .warn{color:oklch(83% 0.14 85)}
+.tl-drawer .mute{color:var(--c-ink-3)} .tl-drawer .sm{font-size:11px;margin-top:4px}
+.tk-hero{display:flex;align-items:center;gap:14px;padding:8px 10px;margin-bottom:6px;border-radius:8px;background:linear-gradient(90deg,oklch(72% 0.13 255 / .14),oklch(72% 0.13 255 / .03))}
+.tk-hero span{display:block;font-size:10px;color:oklch(80% 0.1 255)}.tk-hero b{font-size:24px;font-weight:650;letter-spacing:-.02em}
+.tk-hero .tk-side{flex:1;min-width:0}.tk-hero em{display:block;font-style:normal;font-size:10.5px;color:var(--c-ink-2);margin-top:5px}
+.tk-hero abbr{text-decoration:underline dotted oklch(56% 0.012 270);text-underline-offset:2px;cursor:help}
+.tk-hero .sh{height:3px;border-radius:2px;background:oklch(30% 0.016 270);overflow:hidden}.tk-hero .sh i{display:block;height:100%;background:var(--c-fill);border-radius:2px}
+.dr-kpi.k4{grid-template-columns:repeat(4,1fr)}
+.dr-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
+.dr-kpi div{background:var(--c-bg-2);border-radius:7px;padding:6px 8px}
+.dr-kpi span{display:block;font-size:10px;color:var(--c-ink-3)}.dr-kpi b{font-size:14px;font-weight:600}
+.dr-tools{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:11px;color:var(--c-ink-2);margin-bottom:10px}
+.dr-tools i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px}
+.dr-tools em{font-style:normal;color:var(--c-ink-3)}
+.dr-tabs{display:flex;gap:2px;border-bottom:1px solid var(--c-rule);margin-bottom:10px;position:sticky;top:44px;background:var(--c-bg);z-index:1}
+.dr-tabs span{padding:5px 9px;font-size:12px;color:var(--c-ink-3);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.dr-tabs span.on{color:var(--c-ink);border-color:var(--c-ink-2)}
+.dr-sec{display:flex;align-items:baseline;gap:8px;font-size:11px;font-weight:600;color:var(--c-ink-2);margin:10px 0 5px}
+.dr-sec em{font-style:normal;font-weight:400;color:var(--c-ink-3)}
+.dr-sec .cp{margin-left:auto}
+.cp{font:inherit;font-size:10.5px;padding:2px 8px;border-radius:5px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-2);cursor:pointer}
+.cp:hover{color:var(--c-ink)}
+.dr-spark{display:block;width:100%;height:36px}
+.wf{border-top:1px solid var(--c-rule)}
+.st{border-bottom:1px solid var(--c-rule)}
+.st summary{display:grid;grid-template-columns:40px 70px 46px minmax(0,1fr);gap:7px;align-items:center;padding:4px 2px;cursor:pointer;list-style:none;font-size:11px}
+.st summary::-webkit-details-marker{display:none}
+.st summary:hover{background:var(--c-bg-2)}
+.st-t{color:var(--c-ink-3);font-family:ui-monospace,Menlo,monospace;font-size:10.5px}
+.st-bar{position:relative;height:6px;background:var(--c-track);border-radius:3px;overflow:hidden}
+.st-bar i{position:absolute;top:0;bottom:0;border-radius:3px;min-width:2px}
+.st-tok{color:var(--c-ink-3);text-align:left;font-variant-numeric:tabular-nums}.st-tok.tk-mid{color:var(--c-ink-2)}.st-tok.tk-big{color:oklch(84% 0.1 255);font-weight:600}
+.st-sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--c-ink-2)}
+.st-sum b{font-weight:600}
+.st-body{padding:4px 6px 8px 10px;font-size:11.5px;color:var(--c-ink-2)}
+.st-body p{margin:0 0 6px;white-space:pre-wrap}
+.st-tool{margin:3px 0}.st-tool>code{display:block;margin-top:2px;white-space:pre-wrap;word-break:break-all;font:10.5px ui-monospace,Menlo,monospace;background:var(--c-bg-2);padding:4px 6px;border-radius:5px;user-select:text}
+.st-u{font-size:10.5px;color:var(--c-ink-3);margin-top:4px}
+.dr-pre{white-space:pre-wrap;word-break:break-word;font:11px/1.5 ui-monospace,Menlo,monospace;background:var(--c-bg-2);padding:8px 10px;border-radius:7px;margin:0;user-select:text;color:var(--c-ink-2)}
+.dr-raw{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px 8px;align-items:center;font-size:11px}
+.dr-raw span{color:var(--c-ink-3)}.dr-raw code{font:10.5px ui-monospace,Menlo,monospace;color:var(--c-ink-2);word-break:break-all;user-select:text}
+.kid{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:7px;align-items:center;font-size:11.5px;padding:4px 4px;border-radius:5px;color:var(--c-ink-2)!important}
+.kid:hover{background:var(--c-bg-2)}.kid i{width:8px;height:8px;border-radius:2px}.kid em{font-style:normal;color:var(--c-ink-3)}
+.tag{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:1px 5px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.tg-msg{background:oklch(72% 0.13 255 / .18);color:oklch(80% 0.1 255)}
+.tg-fin{background:oklch(78% 0.14 160 / .18);color:oklch(82% 0.13 160)}
+.tg-in{background:oklch(83% 0.14 85 / .16);color:oklch(85% 0.13 85)}
+.tg-skill{background:oklch(70% 0.12 340 / .16);color:oklch(80% 0.1 340)}
+.wf-key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:10.5px;color:var(--c-ink-3);margin:2px 0 8px}
+.wf-key .k-tool{display:inline-block;width:14px;height:5px;border-radius:2px;background:#c3773e;margin-right:5px;vertical-align:1px}
+.round{font-size:10.5px;font-weight:600;color:var(--c-ink-3);padding:10px 0 4px;letter-spacing:.02em}
+.round.first{padding-top:2px}
+.st-msg{background:oklch(72% 0.13 255 / .05);border-left:2px solid oklch(72% 0.13 255 / .6)}
+.st-msg.fin{background:oklch(78% 0.14 160 / .05);border-left-color:oklch(78% 0.14 160 / .7)}
+.st-in{background:oklch(83% 0.14 85 / .05);border-left:2px solid oklch(83% 0.14 85 / .7)}
+.st-skill{display:grid;grid-template-columns:40px 70px 46px minmax(0,1fr);gap:7px;align-items:center;padding:3px 2px;font-size:11px;color:var(--c-ink-3)}
+.st-skill b{color:var(--c-ink-2);font-weight:500}
+.md{font-size:12px;line-height:1.5;color:var(--c-ink-2)}
+.md>*:first-child{margin-top:0}.md>*:last-child{margin-bottom:0}
+.md p{margin:0 0 7px}.md ul,.md ol{margin:0 0 7px;padding-left:18px}.md li{margin:2px 0}
+.md h1,.md h2,.md h3,.md h4{font-size:12.5px;font-weight:650;color:var(--c-ink);margin:10px 0 4px}
+.md strong{color:var(--c-ink);font-weight:600}
+.md code{font:10.5px ui-monospace,Menlo,monospace;background:var(--c-bg-2);padding:1px 4px;border-radius:4px;color:oklch(85% 0.05 255)}
+.md pre,.st-tool pre.code{margin:4px 0 8px;padding:8px 10px;border-radius:7px;background:oklch(17% 0.012 270)!important;border:1px solid var(--c-rule);overflow-x:auto;white-space:pre}
+.md pre code,.st-tool pre.code code{background:none;padding:0;font:10.5px/1.55 ui-monospace,Menlo,monospace;color:var(--c-ink-2)}
+.hljs{background:none!important}
+.md table{border-collapse:collapse;font-size:11px;margin:4px 0 8px;display:block;overflow-x:auto}
+.md th,.md td{border:1px solid var(--c-rule);padding:3px 6px;text-align:left}
+.md blockquote{margin:0 0 7px;padding-left:9px;border-left:2px solid var(--c-rule);color:var(--c-ink-3)}
+.md a{color:var(--c-fill)}
+.md.doc{background:var(--c-bg-2);border-radius:8px;padding:10px 12px;user-select:text}
+.md.think{border-left:2px solid var(--c-rule);padding-left:8px;margin-bottom:6px}
+.st-body.md{padding-left:10px}
+.tb-h{font-size:11px;margin-bottom:1px}
+.st-tool code.path,.st-tool code.arg{display:block;font:10.5px ui-monospace,Menlo,monospace;color:var(--c-ink-2);background:var(--c-bg-2);padding:4px 7px;border-radius:5px;word-break:break-all;white-space:pre-wrap;user-select:text}
+.st-tool code.path{color:oklch(82% 0.08 200)}
+.st-why{grid-column:4;font-size:10.5px;color:oklch(78% 0.12 25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.st-blocked .st-why{color:oklch(80% 0.11 55)}
+.st-lc{grid-column:4;font-size:10px;color:var(--c-ink-3);margin-top:-3px}
+.st-failed{background:oklch(70% 0.17 25 / .07);border-left:2px solid oklch(70% 0.17 25 / .8)}
+.st-blocked{background:oklch(75% 0.13 55 / .06);border-left:2px solid oklch(75% 0.13 55 / .75)}
+.tg-failed{background:oklch(70% 0.17 25 / .2);color:oklch(80% 0.12 25)}
+.tg-blocked{background:oklch(75% 0.13 55 / .18);color:oklch(83% 0.11 55)}
+.fb{border-radius:7px;padding:7px 10px;margin:2px 0 8px;font-size:11.5px}
+.fb-failed{background:oklch(70% 0.17 25 / .1);border:1px solid oklch(70% 0.17 25 / .45)}
+.fb-blocked{background:oklch(75% 0.13 55 / .09);border:1px solid oklch(75% 0.13 55 / .4)}
+.fb-t{font-weight:650;color:var(--c-ink)}.fb-t span{font-weight:400;color:var(--c-ink-3)}
+.fb-r{color:var(--c-ink-2);margin-top:2px}
+.fb-next{margin-top:5px;padding-top:5px;border-top:1px solid var(--c-rule);color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-drawer .good{color:oklch(80% 0.13 160)}.tl-drawer .bad{color:oklch(78% 0.13 25)}
+.ff{display:flex;gap:4px;margin:0 0 6px}
+.ff button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-3);cursor:pointer}
+.ff button.on{color:var(--c-ink);background:var(--c-sel)}
+.wf.fails-only>*:not(.st-bad){display:none}
+
+.dr-kpi em{display:block;font-style:normal;font-size:9.5px;color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob{border:1px solid var(--c-rule);border-radius:7px;margin:6px 0 8px;overflow:hidden;background:oklch(17% 0.012 270)}
+
+.ob-h{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:10.5px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);color:var(--c-ink-2);position:sticky;top:0}
+.ob-h .r{margin-left:auto}
+.ob-off .ob-h{border-bottom:0}
+.ob.folded .ob-b{display:none}.ob.folded .ob-h{border-bottom:0}
+.chev{font:inherit;border:0;background:none;color:var(--c-ink-3);cursor:pointer;padding:0 2px}
+.ob-b{max-height:360px;overflow:auto}
+.ob-b.scrolls{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
+.ol{display:grid;grid-template-columns:36px minmax(0,1fr);font:10.5px/1.6 ui-monospace,Menlo,monospace}
+.ol:hover{background:oklch(100% 0 0 / .03)}
+.ln{color:oklch(45% 0.012 270);text-align:right;padding-right:8px;user-select:none;border-right:1px solid var(--c-rule)}
+.lt{white-space:pre-wrap;word-break:break-all;padding-left:8px;color:var(--c-ink-2)}
+.exp{display:flex;align-items:center;background:oklch(72% 0.13 255 / .1);border-block:1px solid oklch(72% 0.13 255 / .25)}
+.exp button{font:inherit;font-size:11px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px}
+.exp button:hover{background:oklch(72% 0.13 255 / .15)}
+.exp .all{flex:1;text-align:left;font-size:10.5px}
+.big{padding:10px 12px;font-size:11.5px;color:var(--c-ink-2)}
+.big .lnk{display:block;margin-top:5px;font:inherit;font-size:11.5px;border:0;background:none;color:var(--c-fill);cursor:pointer;padding:0}
+.hookmd{padding:8px 10px;font-size:11.5px}
+.st-why{grid-column:4;font-size:10.5px;color:oklch(78% 0.12 25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.st-blocked .st-why{color:oklch(80% 0.11 55)}
+.st-lc{grid-column:4;font-size:10px;color:var(--c-ink-3);margin-top:-3px}
+.st-failed{background:oklch(70% 0.17 25 / .07);border-left:2px solid oklch(70% 0.17 25 / .8)}
+.st-blocked{background:oklch(75% 0.13 55 / .06);border-left:2px solid oklch(75% 0.13 55 / .75)}
+.tg-failed{background:oklch(70% 0.17 25 / .2);color:oklch(80% 0.12 25)}
+.tg-blocked{background:oklch(75% 0.13 55 / .18);color:oklch(83% 0.11 55)}
+.fb{border-radius:7px;padding:7px 10px;margin:2px 0 8px;font-size:11.5px}
+.fb-failed{background:oklch(70% 0.17 25 / .1);border:1px solid oklch(70% 0.17 25 / .45)}
+.fb-blocked{background:oklch(75% 0.13 55 / .09);border:1px solid oklch(75% 0.13 55 / .4)}
+.fb-t{font-weight:650;color:var(--c-ink)}.fb-t span{font-weight:400;color:var(--c-ink-3)}
+.fb-r{color:var(--c-ink-2);margin-top:2px}
+.fb-next{margin-top:5px;padding-top:5px;border-top:1px solid var(--c-rule);color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-drawer .good{color:oklch(80% 0.13 160)}.tl-drawer .bad{color:oklch(78% 0.13 25)}
+.ff{display:flex;gap:4px;margin:0 0 6px}
+.ff button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-3);cursor:pointer}
+.ff button.on{color:var(--c-ink);background:var(--c-sel)}
+.wf.fails-only>*:not(.st-bad){display:none}
+.dr-kpi .k-bad{background:oklch(75% 0.13 55 / .1)}
+.dr-kpi em{display:block;font-style:normal;font-size:9.5px;color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob{border:1px solid var(--c-rule);border-radius:7px;margin:6px 0 8px;overflow:hidden;background:oklch(17% 0.012 270)}
+.ob-failed{border-color:oklch(70% 0.17 25 / .45)}.ob-blocked{border-color:oklch(75% 0.13 55 / .4)}
+.ob-h{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:10.5px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);color:var(--c-ink-2);position:sticky;top:0}
+.ob-h .r{margin-left:auto}
+.ob-off .ob-h{border-bottom:0}
+.ob.folded .ob-b{display:none}.ob.folded .ob-h{border-bottom:0}
+.chev{font:inherit;border:0;background:none;color:var(--c-ink-3);cursor:pointer;padding:0 2px}
+.ob-b{max-height:360px;overflow:auto}
+.ob-b.scrolls{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
+.ol{display:grid;grid-template-columns:36px minmax(0,1fr);font:10.5px/1.6 ui-monospace,Menlo,monospace}
+.ol:hover{background:oklch(100% 0 0 / .03)}
+.ln{color:oklch(45% 0.012 270);text-align:right;padding-right:8px;user-select:none;border-right:1px solid var(--c-rule)}
+.lt{white-space:pre-wrap;word-break:break-all;padding-left:8px;color:var(--c-ink-2)}
+.exp{display:flex;align-items:center;background:oklch(72% 0.13 255 / .1);border-block:1px solid oklch(72% 0.13 255 / .25)}
+.exp button{font:inherit;font-size:11px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px}
+.exp button:hover{background:oklch(72% 0.13 255 / .15)}
+.exp .all{flex:1;text-align:left;font-size:10.5px}
+.big{padding:10px 12px;font-size:11.5px;color:var(--c-ink-2)}
+.big .lnk{display:block;margin-top:5px;font:inherit;font-size:11.5px;border:0;background:none;color:var(--c-fill);cursor:pointer;padding:0}
+.st-why{grid-column:4;font-size:10.5px;color:oklch(78% 0.12 25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.st-blocked .st-why{color:oklch(80% 0.11 55)}
+.st-lc{grid-column:4;font-size:10px;color:var(--c-ink-3);margin-top:-3px}
+.st-failed{background:oklch(70% 0.17 25 / .07);border-left:2px solid oklch(70% 0.17 25 / .8)}
+.st-blocked{background:oklch(75% 0.13 55 / .06);border-left:2px solid oklch(75% 0.13 55 / .75)}
+.tg-failed{background:oklch(70% 0.17 25 / .2);color:oklch(80% 0.12 25)}
+.tg-blocked{background:oklch(75% 0.13 55 / .18);color:oklch(83% 0.11 55)}
+.fb{border-radius:7px;padding:7px 10px;margin:2px 0 8px;font-size:11.5px}
+.fb-failed{background:oklch(70% 0.17 25 / .1);border:1px solid oklch(70% 0.17 25 / .45)}
+.fb-blocked{background:oklch(75% 0.13 55 / .09);border:1px solid oklch(75% 0.13 55 / .4)}
+.fb-t{font-weight:650;color:var(--c-ink)}.fb-t span{font-weight:400;color:var(--c-ink-3)}
+.fb-r{color:var(--c-ink-2);margin-top:2px}
+.fb-next{margin-top:5px;padding-top:5px;border-top:1px solid var(--c-rule);color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-drawer .good{color:oklch(80% 0.13 160)}.tl-drawer .bad{color:oklch(78% 0.13 25)}
+.ff{display:flex;gap:4px;margin:0 0 6px}
+.ff button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-3);cursor:pointer}
+.ff button.on{color:var(--c-ink);background:var(--c-sel)}
+.wf.fails-only>*:not(.st-bad){display:none}
+.dr-kpi .k-bad{background:oklch(75% 0.13 55 / .1)}
+.dr-kpi em{display:block;font-style:normal;font-size:9.5px;color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob{border:1px solid var(--c-rule);border-radius:7px;margin:6px 0 8px;overflow:hidden;background:oklch(17% 0.012 270)}
+.ob-failed{border-color:oklch(70% 0.17 25 / .45)}.ob-blocked{border-color:oklch(75% 0.13 55 / .4)}
+.ob-h{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:10.5px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);color:var(--c-ink-2);position:sticky;top:0}
+.ob-h .r{margin-left:auto}
+.ob-off .ob-h{border-bottom:0}
+.ob.folded .ob-b{display:none}.ob.folded .ob-h{border-bottom:0}
+.chev{font:inherit;border:0;background:none;color:var(--c-ink-3);cursor:pointer;padding:0 2px}
+.ob-b{max-height:420px;overflow:auto}
+.ol{display:grid;grid-template-columns:36px minmax(0,1fr);font:10.5px/1.6 ui-monospace,Menlo,monospace}
+.ol:hover{background:oklch(100% 0 0 / .03)}
+.ln{color:oklch(45% 0.012 270);text-align:right;padding-right:8px;user-select:none;border-right:1px solid var(--c-rule)}
+.lt{white-space:pre-wrap;word-break:break-all;padding-left:8px;color:var(--c-ink-2)}
+.exp{display:flex;align-items:center;background:oklch(72% 0.13 255 / .1);border-block:1px solid oklch(72% 0.13 255 / .25)}
+.exp button{font:inherit;font-size:11px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px}
+.exp button:hover{background:oklch(72% 0.13 255 / .15)}
+.exp .all{flex:1;text-align:left;font-size:10.5px}
+.big{padding:10px 12px;font-size:11.5px;color:var(--c-ink-2)}
+.big .lnk{display:block;margin-top:5px;font:inherit;font-size:11.5px;border:0;background:none;color:var(--c-fill);cursor:pointer;padding:0}
+.xi{color:oklch(70% 0.17 25);font-size:10px;font-weight:700;margin-left:4px;cursor:help}
+.par{display:inline-block;font-size:10px;font-weight:600;color:var(--c-ink-2);background:var(--c-bg-2);border:1px solid var(--c-rule);border-radius:4px;padding:0 5px;margin-right:6px}
+.sub{border-left:1px solid var(--c-rule);margin:0 0 2px 2px}
+.sub>summary{display:flex;align-items:baseline;gap:6px;padding:3px 6px;font-size:11px;cursor:pointer;list-style:none;white-space:nowrap;overflow:hidden}
+.sub>summary::-webkit-details-marker{display:none}
+.sub>summary::before{content:"▸";color:var(--c-ink-3);font-size:9px}
+.sub[open]>summary::before{content:"▾"}
+.sub>summary:hover{background:var(--c-bg-2)}
+.sub-s{overflow:hidden;text-overflow:ellipsis;color:var(--c-ink-2);min-width:0}
+.sub-lc{margin-left:auto;color:var(--c-ink-3);font-size:10px;flex:none}
+.sub>.st-tool{padding:2px 0 6px 14px}
+.st-why{grid-column:4;font-size:10.5px;color:oklch(78% 0.12 25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.st-blocked .st-why{color:oklch(80% 0.11 55)}
+.st-lc{grid-column:4;font-size:10px;color:var(--c-ink-3);margin-top:-3px}
+.st-failed{background:oklch(70% 0.17 25 / .07);border-left:2px solid oklch(70% 0.17 25 / .8)}
+.st-blocked{background:oklch(75% 0.13 55 / .06);border-left:2px solid oklch(75% 0.13 55 / .75)}
+.tg-failed{background:oklch(70% 0.17 25 / .2);color:oklch(80% 0.12 25)}
+.tg-blocked{background:oklch(75% 0.13 55 / .18);color:oklch(83% 0.11 55)}
+.fb{border-radius:7px;padding:7px 10px;margin:2px 0 8px;font-size:11.5px}
+.fb-failed{background:oklch(70% 0.17 25 / .1);border:1px solid oklch(70% 0.17 25 / .45)}
+.fb-blocked{background:oklch(75% 0.13 55 / .09);border:1px solid oklch(75% 0.13 55 / .4)}
+.fb-t{font-weight:650;color:var(--c-ink)}.fb-t span{font-weight:400;color:var(--c-ink-3)}
+.fb-r{color:var(--c-ink-2);margin-top:2px}
+.fb-next{margin-top:5px;padding-top:5px;border-top:1px solid var(--c-rule);color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-drawer .good{color:oklch(80% 0.13 160)}.tl-drawer .bad{color:oklch(78% 0.13 25)}
+.ff{display:flex;gap:4px;margin:0 0 6px}
+.ff button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-3);cursor:pointer}
+.ff button.on{color:var(--c-ink);background:var(--c-sel)}
+.wf.fails-only>*:not(.st-bad){display:none}
+.dr-kpi .k-bad{background:oklch(75% 0.13 55 / .1)}
+.dr-kpi em{display:block;font-style:normal;font-size:9.5px;color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob{border:1px solid var(--c-rule);border-radius:7px;margin:6px 0 8px;overflow:hidden;background:oklch(17% 0.012 270)}
+.ob-failed{border-color:oklch(70% 0.17 25 / .45)}.ob-blocked{border-color:oklch(75% 0.13 55 / .4)}
+.ob-h{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:10.5px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);color:var(--c-ink-2);position:sticky;top:0}
+.ob-h .r{margin-left:auto}
+.ob-off .ob-h{border-bottom:0}
+.ob.folded .ob-b{display:none}.ob.folded .ob-h{border-bottom:0}
+.chev{font:inherit;border:0;background:none;color:var(--c-ink-3);cursor:pointer;padding:0 2px}
+.ob-b{max-height:420px;overflow:auto}
+.ol{display:grid;grid-template-columns:36px minmax(0,1fr);font:10.5px/1.6 ui-monospace,Menlo,monospace}
+.ol:hover{background:oklch(100% 0 0 / .03)}
+.ln{color:oklch(45% 0.012 270);text-align:right;padding-right:8px;user-select:none;border-right:1px solid var(--c-rule)}
+.lt{white-space:pre-wrap;word-break:break-all;padding-left:8px;color:var(--c-ink-2)}
+.exp{display:flex;align-items:center;background:oklch(72% 0.13 255 / .1);border-block:1px solid oklch(72% 0.13 255 / .25)}
+.exp button{font:inherit;font-size:11px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px}
+.exp button:hover{background:oklch(72% 0.13 255 / .15)}
+.exp .all{flex:1;text-align:left;font-size:10.5px}
+.big{padding:10px 12px;font-size:11.5px;color:var(--c-ink-2)}
+.big .lnk{display:block;margin-top:5px;font:inherit;font-size:11.5px;border:0;background:none;color:var(--c-fill);cursor:pointer;padding:0}
+.st-why{grid-column:4;font-size:10.5px;color:oklch(78% 0.12 25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-3px}
+.st-blocked .st-why{color:oklch(80% 0.11 55)}
+.st-lc{grid-column:4;font-size:10px;color:var(--c-ink-3);margin-top:-3px}
+.st-failed{background:oklch(70% 0.17 25 / .07);border-left:2px solid oklch(70% 0.17 25 / .8)}
+.st-blocked{background:oklch(75% 0.13 55 / .06);border-left:2px solid oklch(75% 0.13 55 / .75)}
+.tg-failed{background:oklch(70% 0.17 25 / .2);color:oklch(80% 0.12 25)}
+.tg-blocked{background:oklch(75% 0.13 55 / .18);color:oklch(83% 0.11 55)}
+.fb{border-radius:7px;padding:7px 10px;margin:2px 0 8px;font-size:11.5px}
+.fb-failed{background:oklch(70% 0.17 25 / .1);border:1px solid oklch(70% 0.17 25 / .45)}
+.fb-blocked{background:oklch(75% 0.13 55 / .09);border:1px solid oklch(75% 0.13 55 / .4)}
+.fb-t{font-weight:650;color:var(--c-ink)}.fb-t span{font-weight:400;color:var(--c-ink-3)}
+.fb-r{color:var(--c-ink-2);margin-top:2px}
+.fb-next{margin-top:5px;padding-top:5px;border-top:1px solid var(--c-rule);color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-drawer .good{color:oklch(80% 0.13 160)}.tl-drawer .bad{color:oklch(78% 0.13 25)}
+.ff{display:flex;gap:4px;margin:0 0 6px}
+.ff button{font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--c-rule);background:var(--c-bg-2);color:var(--c-ink-3);cursor:pointer}
+.ff button.on{color:var(--c-ink);background:var(--c-sel)}
+.wf.fails-only>*:not(.st-bad){display:none}
+.dr-kpi .k-bad{background:oklch(75% 0.13 55 / .1)}
+.dr-kpi em{display:block;font-style:normal;font-size:9.5px;color:var(--c-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ob{border:1px solid var(--c-rule);border-radius:7px;margin:6px 0 8px;overflow:hidden;background:oklch(17% 0.012 270)}
+.ob-failed{border-color:oklch(70% 0.17 25 / .45)}.ob-blocked{border-color:oklch(75% 0.13 55 / .4)}
+.ob-h{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:10.5px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);color:var(--c-ink-2);position:sticky;top:0}
+.ob-h .r{margin-left:auto}
+.ob-off .ob-h{border-bottom:0}
+.ob.folded .ob-b{display:none}.ob.folded .ob-h{border-bottom:0}
+.chev{font:inherit;border:0;background:none;color:var(--c-ink-3);cursor:pointer;padding:0 2px}
+.ob-b{max-height:420px;overflow:auto}
+.ol{display:grid;grid-template-columns:36px minmax(0,1fr);font:10.5px/1.6 ui-monospace,Menlo,monospace}
+.ol:hover{background:oklch(100% 0 0 / .03)}
+.ln{color:oklch(45% 0.012 270);text-align:right;padding-right:8px;user-select:none;border-right:1px solid var(--c-rule)}
+.lt{white-space:pre-wrap;word-break:break-all;padding-left:8px;color:var(--c-ink-2)}
+.exp{display:flex;align-items:center;background:oklch(72% 0.13 255 / .1);border-block:1px solid oklch(72% 0.13 255 / .25)}
+.exp button{font:inherit;font-size:11px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px}
+.exp button:hover{background:oklch(72% 0.13 255 / .15)}
+.exp .all{flex:1;text-align:left;font-size:10.5px}
+.big{padding:10px 12px;font-size:11.5px;color:var(--c-ink-2)}
+.big .lnk{display:block;margin-top:5px;font:inherit;font-size:11.5px;border:0;background:none;color:var(--c-fill);cursor:pointer;padding:0}
+.seg{display:inline-flex;align-items:center;border:1px solid var(--c-rule);border-radius:6px;overflow:hidden;background:var(--c-bg-2)}
+.seg-l{font-size:11px;color:var(--c-ink-3);padding:0 6px 0 8px}
+.tl-ctl .seg button{border:0;border-radius:0;border-left:1px solid var(--c-rule);background:none}
+.tl-ctl .seg button.on{background:var(--c-sel);color:var(--c-ink)}
+.cpi{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:none;color:var(--c-ink-3);cursor:pointer;flex:none;transition:color .12s,background .12s}
+.cpi:hover{color:var(--c-ink);background:oklch(100% 0 0 / .07)}
+.cpi.ok{color:oklch(80% 0.13 160)}
+.dr-sec .cpi{margin-left:auto}
+.cbw{position:relative}
+.cb-cp{position:absolute;top:6px;right:6px;background:oklch(22% 0.014 270 / .9);opacity:0;transition:opacity .12s}
+.cbw:hover .cb-cp,.cb-cp.ok,.cb-cp:focus-visible{opacity:1}
+.tc{border:1px solid var(--c-rule);border-radius:8px;overflow:hidden;background:oklch(19% 0.013 270);margin:4px 0 8px}
+.tc-h{display:flex;align-items:center;gap:7px;padding:5px 8px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);font-size:11.5px;min-width:0}
+.tc-h i{width:8px;height:8px;border-radius:2px;flex:none}
+.tc-h b{font-weight:600}
+.tc-h .mute{font:10.5px ui-monospace,Menlo,monospace;color:oklch(82% 0.08 200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tc-h .xi{margin-left:0}
+.okc{color:oklch(80% 0.13 160);font-size:10px}
+.sec-l{display:flex;align-items:center;gap:6px;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--c-ink-3);padding:5px 8px 3px;min-height:26px}
+.sec-l .mute{font-weight:400;letter-spacing:0;text-transform:none;font-size:10.5px}
+.sec-l .r{margin-left:auto}
+.tc pre.code.flat{margin:0 8px 6px;border-radius:6px;white-space:pre-wrap;word-break:break-all}
+.tc code.flat{display:block;margin:0 8px 6px;font:10.5px ui-monospace,Menlo,monospace;background:var(--c-bg-2);padding:4px 7px;border-radius:5px;word-break:break-all;white-space:pre-wrap;user-select:text;color:var(--c-ink-2)}
+.tc code.path.flat{color:oklch(82% 0.08 200)}
+.tc .ob-b{border-top:1px solid var(--c-rule);background:oklch(17% 0.012 270);max-height:360px;overflow:auto}
+.tc .ob-b.scrolls{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 28px),transparent)}
+.tc .cbw .cb-cp{display:none}
+.exp{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;background:oklch(72% 0.13 255 / .09);border-block:1px solid oklch(72% 0.13 255 / .22);min-height:24px}
+.exp-g{display:flex;flex-direction:column;align-items:stretch;border-right:1px solid oklch(72% 0.13 255 / .22);align-self:stretch}
+.exp-g button{flex:1;display:flex;align-items:center;justify-content:center;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:2px 0;min-height:14px}
+.exp-g button+button{border-top:1px solid oklch(72% 0.13 255 / .22)}
+.exp-g button:hover,.exp-all:hover{background:oklch(72% 0.13 255 / .2);color:var(--c-ink)}
+.exp-t{padding:0 9px;font:10.5px ui-monospace,Menlo,monospace;color:oklch(78% 0.06 255)}
+.exp-all{font:inherit;font-size:10.5px;border:0;background:none;color:oklch(80% 0.1 255);cursor:pointer;padding:4px 10px;align-self:stretch}
+.ib-box .ib{padding:6px 8px}.ib-box .ib pre.code{margin:0;white-space:pre-wrap;word-break:break-all}.ib-box .ib code{display:block;font:10.5px ui-monospace,Menlo,monospace;word-break:break-all;white-space:pre-wrap;color:var(--c-ink-2)}.ib-box .ib code.path{color:oklch(82% 0.08 200)}
+.st-tool pre.code.now-in{white-space:pre-wrap;word-break:break-all}
+.term{border:1px solid var(--c-rule);border-radius:8px;overflow:hidden;background:oklch(16% 0.012 270);margin:4px 0 8px}
+.term-h{display:flex;align-items:center;gap:7px;padding:5px 8px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);font-size:11.5px;min-width:0}
+.term-h i{width:8px;height:8px;border-radius:2px;flex:none}.term-h b{font-weight:600}
+.term-h .fname{font:10.5px ui-monospace,Menlo,monospace;color:oklch(82% 0.08 200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.term-h .mute{font-size:10.5px;white-space:nowrap}.term-h .r{margin-left:auto}
+.term-cmd{display:flex;gap:7px;align-items:flex-start;padding:7px 9px;border-bottom:1px solid var(--c-rule);font:10.5px/1.55 ui-monospace,Menlo,monospace;background:oklch(18% 0.013 270)}
+.term-cmd .ps{color:oklch(78% 0.14 160);font-weight:700;user-select:none}
+.term-cmd code{flex:1;white-space:pre-wrap;word-break:break-all;color:var(--c-ink);background:none;padding:0;font:inherit}
+.term-cmd .r{margin-left:auto;margin-top:-3px}
+.term-path{padding:5px 9px;border-bottom:1px solid var(--c-rule);font:10.5px ui-monospace,Menlo,monospace;color:var(--c-ink-3);word-break:break-all}
+.term-path b{color:oklch(82% 0.08 200);font-weight:500}
+.term-none,.tab-in{padding:6px 9px;font-size:10.5px;color:var(--c-ink-3)}
+.tab-in pre.code.flat,.tab-in code.flat{margin:0}
+.seg2{margin-left:auto;display:inline-flex;border:1px solid var(--c-rule);border-radius:5px;overflow:hidden;flex:none}
+.seg2 span{font-size:10.5px;padding:1px 7px;color:var(--c-ink-3);cursor:pointer}.seg2 span+span{border-left:1px solid var(--c-rule)}
+.seg2 .on{background:var(--c-sel);color:var(--c-ink)}
+.tc-h .seg2+.r{margin-left:4px}
+.seg-lay button{min-width:26px}
+.tc>.sec-l{padding:4px 8px 3px;min-height:0}
+.tc>.sec-l .cpi{width:18px;height:18px}
+.tc>.sec-l ~ .sec-l{border-top:1px solid var(--c-rule);margin-top:6px;padding-top:5px}
+.tc pre.code.flat{margin:0 8px;padding:5px 8px}
+.tc .cbw:has(pre.code.flat){margin:0}
+.tc code.flat{margin:0 8px;padding:4px 7px}
+.tc>.sec-l + .ob-b,.tc>.sec-l ~ .sec-l + .ob-b{margin-top:3px}
+.ib-box .ib{padding:6px 8px}.ib-box .ib pre.code{margin:0;white-space:pre-wrap;word-break:break-all}.ib-box .ib code{display:block;font:10.5px ui-monospace,Menlo,monospace;word-break:break-all;white-space:pre-wrap;color:var(--c-ink-2)}.ib-box .ib code.path{color:oklch(82% 0.08 200)}
+.st-tool pre.code.now-in{white-space:pre-wrap;word-break:break-all}
+.term{border:1px solid var(--c-rule);border-radius:8px;overflow:hidden;background:oklch(16% 0.012 270);margin:4px 0 8px}
+.term-h{display:flex;align-items:center;gap:7px;padding:5px 8px;background:var(--c-bg-2);border-bottom:1px solid var(--c-rule);font-size:11.5px;min-width:0}
+.term-h i{width:8px;height:8px;border-radius:2px;flex:none}.term-h b{font-weight:600}
+.term-h .fname{font:10.5px ui-monospace,Menlo,monospace;color:oklch(82% 0.08 200);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.term-h .mute{font-size:10.5px;white-space:nowrap}.term-h .r{margin-left:auto}
+.term-cmd{display:flex;gap:7px;align-items:flex-start;padding:7px 9px;border-bottom:1px solid var(--c-rule);font:10.5px/1.55 ui-monospace,Menlo,monospace;background:oklch(18% 0.013 270)}
+.term-cmd .ps{color:oklch(78% 0.14 160);font-weight:700;user-select:none}
+.term-cmd code{flex:1;white-space:pre-wrap;word-break:break-all;color:var(--c-ink);background:none;padding:0;font:inherit}
+.term-cmd .r{margin-left:auto;margin-top:-3px}
+.term-path{padding:5px 9px;border-bottom:1px solid var(--c-rule);font:10.5px ui-monospace,Menlo,monospace;color:var(--c-ink-3);word-break:break-all}
+.term-path b{color:oklch(82% 0.08 200);font-weight:500}
+.term-none,.tab-in{padding:6px 9px;font-size:10.5px;color:var(--c-ink-3)}
+.tab-in pre.code.flat,.tab-in code.flat{margin:0}
+.seg2{margin-left:auto;display:inline-flex;border:1px solid var(--c-rule);border-radius:5px;overflow:hidden;flex:none}
+.seg2 span{font-size:10.5px;padding:1px 7px;color:var(--c-ink-3);cursor:pointer}.seg2 span+span{border-left:1px solid var(--c-rule)}
+.seg2 .on{background:var(--c-sel);color:var(--c-ink)}
+.tc-h .seg2+.r{margin-left:4px}
+.seg-lay button{min-width:26px}
+.tl-drawer pre code.hljs{padding:0;overflow-x:visible}
+.tl-mini{display:block;width:100%;margin:0 0 6px;user-select:none;touch-action:none}
+.tl-svg{cursor:grab;touch-action:none}
+.tl-svg.grabbing{cursor:grabbing}
+.tl-wrap:focus{outline:none}
+.tl-ctl button.ic{width:26px;padding:3px 0;font-size:14px;line-height:1}
+.tl-ctl .sep{width:1px;height:16px;background:var(--c-rule);margin:0 4px}
+.tl-main{padding:14px 20px 18px;flex:1;min-width:0}
+.tl-tabs{display:flex;gap:2px;margin:10px 0 12px;border-bottom:1px solid var(--c-rule)}
+.tl-tabs span{padding:5px 10px;font-size:12px;color:var(--c-ink-3);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tl-tabs span.on{color:var(--c-ink);border-color:var(--c-ink-2)}
+.tl-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tl-stats div{background:var(--c-bg-2);border-radius:8px;padding:7px 10px}
+.tl-stats span{display:block;font-size:10.5px;color:var(--c-ink-3)}
+.tl-stats b{font-size:15px;font-weight:600}
+.tl-stats em{display:block;font-style:normal;font-size:10.5px;color:var(--c-ink-3)}
+.tl-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.tl-ctl button{font:inherit;font-size:11.5px;color:var(--c-ink-2);background:var(--c-bg-2);border:1px solid var(--c-rule);border-radius:6px;padding:3px 9px;cursor:pointer}
+.tl-ctl button:hover{color:var(--c-ink)}
+.tl-ctl button.on{background:var(--c-sel);color:var(--c-ink);border-color:oklch(40% 0.03 270)}
+.tl-ctl .hint{margin-left:auto;font-size:11px;color:var(--c-ink-3)}
+.tl-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--c-ink-2);margin:2px 0 10px}
+.tl-leg span{display:inline-flex;align-items:center;gap:5px;cursor:pointer;padding:1px 4px;border-radius:4px;user-select:none}
+.tl-leg span:hover{background:var(--c-bg-2)}
+.tl-leg span.off{opacity:.35}
+.tl-leg i{width:10px;height:6px;border-radius:2px;display:inline-block}
+.tl-leg em{font-style:normal;color:var(--c-ink-3)}
+.tl-wrap{position:relative}
+.tl-svg{display:block;width:100%;overflow:visible;user-select:none}
+.tl-mini text,.tl-svg text{font:10.5px -apple-system,system-ui,sans-serif;fill:var(--c-ink-3)}
+.tl-mini .lbl,.tl-svg .lbl{fill:var(--c-ink-2);font-size:11.5px}
+.tl-svg .lbl-b{fill:var(--c-ink);font-size:12px;font-weight:600}
+.tl-svg .ag{transition:opacity .15s}
+.tl-svg .ag:hover,.tl-svg .ag.hl{stroke:var(--c-ink);stroke-width:1.2}
+.tl-svg .dim{opacity:.12}
+.card{position:absolute;z-index:5;width:300px;background:oklch(25% 0.018 270 / .97);backdrop-filter:blur(8px);border:1px solid oklch(38% 0.02 270);border-radius:10px;padding:10px 12px;font-size:11.5px;color:var(--c-ink-2);box-shadow:0 10px 30px oklch(0% 0 0 / .45);pointer-events:none}
+.card .hd{display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.card .hd b{color:var(--c-ink);font-size:13px;font-weight:600}
+.card .hd .chip{width:10px;height:10px;border-radius:3px}
+.card .id{margin-left:auto;font-size:10.5px;color:var(--c-ink-3);font-family:ui-monospace,Menlo,monospace}
+.card .sub{font-size:11px;color:var(--c-ink-3);margin-bottom:8px}
+.card .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 8px;margin-bottom:8px}
+.card .g span{display:block;font-size:10px;color:var(--c-ink-3)}
+.card .g b{color:var(--c-ink);font-weight:600;font-size:12.5px}
+.card .rw{display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:6px;align-items:center;margin:3px 0}
+.card .rw .tr{height:5px;border-radius:3px;background:var(--c-track);overflow:hidden}
+.card .rw .tr i{display:block;height:100%;border-radius:3px}
+.card .rw .v{text-align:right;color:var(--c-ink-3)}
+.card .sec{font-size:10px;font-weight:700;letter-spacing:.05em;color:var(--c-ink-3);margin:8px 0 3px}
+.card .split{display:flex;height:6px;border-radius:3px;overflow:hidden;gap:1px;margin:4px 0 2px}
+.card .ft{margin-top:8px;padding-top:6px;border-top:1px solid var(--c-rule);font-size:10.5px;color:var(--c-ink-3)}
+.scr{margin:0 0 34px}.scr h3{margin:0 0 4px}.scr p{margin:0 0 12px;font-size:13px;line-height:1.45;max-width:880px}
+
+.wrapopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:22px;align-items:start}
+.opt h3{margin:0 0 2px;font-size:15px}.opt p{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:#a9adb7;max-width:460px}
+.frame{background:oklch(21% 0.015 270);border-radius:10px;padding:10px 12px;font:13px/1.35 -apple-system,system-ui,sans-serif;color:oklch(94% 0.005 270);box-shadow:0 0 0 1px oklch(100% 0 0 / .07);max-width:460px;
+ --c-bg: oklch(21% 0.015 270);--c-bg-2: oklch(24% 0.016 270);--c-ink: oklch(94% 0.005 270);--c-ink-2: oklch(72% 0.012 270);--c-ink-3: oklch(56% 0.012 270);--c-rule: oklch(30% 0.014 270);--c-track: oklch(30% 0.016 270);--c-sel: oklch(32% 0.03 270);--c-fill: oklch(72% 0.13 255)}
+.frame .mute{color:var(--c-ink-3)}
+.gap{font-size:11px;color:var(--c-ink-3);padding:6px 0 6px 46px;border-top:1px solid var(--c-rule)}
+.capped{max-height:150px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+.showall{display:block;margin:2px 0 8px 46px;background:none;border:1px solid var(--c-rule);border-radius:5px;color:var(--c-ink-2);font-size:11px;padding:2px 8px}
+.st-body.md p{margin:0 0 6px;font-size:12px;line-height:1.45;word-break:break-word}
+</style>
+<h2>Task prompt as the first trace row</h2>
+<p class="subtitle">Real rows from "Implement Task 13: python page and index" (a4e518c7): the start of Round 1, a gap, its first report to the parent, then Round 2. The duplicate "Loaded skill" rows are already gone from the live page.</p>
+<div class="wrapopts">
+<div class="opt"><h3>Today</h3><p>Round 1 starts straight on tool calls. The prompt only lives in the Prompt tab, so Round 2 has a Parent → agent row and Round 1 doesn't.</p><div class="frame"><div class="wf"><div class="round first">Round 1</div><details class="st"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:#c3773e"></i></span><span class="st-tok tk-big">+12K</span><span class="st-sum"><span class="par">⫴ 2 parallel</span><b style="color:#c3773e">Bash</b> · <b style="color:#8a8f9c">ToolSearch</b> <span class="mute">languages …, select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many</span></span></summary></details><details class="st"><summary><span class="st-t">+0:15</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok">+2.9K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">task-13-brief.md, progress.md, SKILL.md</span></span></summary></details><details class="st"><summary><span class="st-t">+0:22</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok tk-mid">+5.0K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">test-body-template.md, code-smells.md, 2026-11…</span></span></summary></details><div class="gap">⋯ 39 more rows</div><details class="st st-msg"><summary><span class="st-t">+7:00</span><span class="st-bar"><i style="left:2%;width:6%;background:oklch(80% 0.01 270)"></i></span><span class="st-tok">+1.5K</span><span class="st-sum"><span class="tag tg-msg">Agent → parent</span>Status: DONE_WITH_CONCERNS</span></summary></details><div class="round">Round 2</div><details class="st st-in"><summary><span class="st-t">+20:55</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" ></span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</span></summary><div class="st-body md"><p>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</p><p>Important: languages/python.md ~194-205, &quot;never nest separately created mocks&quot;. The page says nesting &quot;breaks the parent's ability to record and assert on its children&quot;, but the reviewer ran the page's own &quot;avoid&quot; snippet on Python 3.14.4 with pytest-mock 3.17: after `logic.users = mocker.Mock(get=mocker.Mock(return_value=1))` and `logic.users.get()`, `logic.mock_calls` is `[call.users.get()]`, so the parent DOES record it. Keep the rule as Joe's house style, but make the claim true. Options: find a case that really does break and show it (try a child created with `name=` or already attached to another parent, which is not adopted; or a child created with its own spec; verify by running it in a scratch venv under /private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-skills/347bf366-263d-4330-8f29-ce11b8c1d00f/scratchpad/ and paste the real output), or restate the reason as: the nested object has no spec, so a wrong signature or attribute is not caught, and its calls are only recorded in the parent when attached under particular conditions. Remove the unsourced &quot;has varied between Python versions&quot; hedge unless you verify it. Keep it consistent with skills/testing-principles/references/doubles.md (which says &quot;in some libraries a parent does not record a child's calls&quot;); if you find the real mechanism, say so on this page precisely.<br>Minors, do now: ~65 &quot;conftest.py is discovered, not imported&quot; -&gt; &quot;tests never import it&quot; (line ~113 is already right); ~37 delete the aside about the pytest API reference example still reading 9.0.2; ~444 freezegun &quot;classifiers list Python up to 3.13&quot;: re-check on PyPI (curl https://pypi.org/pypi/freezegun/json | jq) or drop the claim; ~375 indirect example: add a one-line comment saying `customer_factory` is the project's factory fixture; index.md ~31: &quot;do not trust a version from this table&quot; refers to a table with no versions, reword.<br>Run no-ai-slop then humanizer via the Skill tool on any multi-line passage you rewrite. Re-run: 13-heading count and order, vocabulary and dash rg, relative-link loop, lint (uv run --with pyyaml python -I scripts/lint-descriptions.py). If a hook blocks a command because it contains &quot;pytest&quot;, write it in a script file in the scratchpad.</p><p>Address this before completing your current task.</p></div></details></div></div></div>
+<div class="opt"><h3>A. Collapsed row, same as Round 2</h3><p>Every round opens with a Parent → agent row. Click it to read the prompt. Nothing new to learn; the Prompt tab stays as the full-page view.</p><div class="frame"><div class="wf"><div class="round first">Round 1</div><details class="st st-in"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" ></span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</span></summary><div class="st-body md"><p>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</p><p>Read first: (1) task brief: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/task-13-brief.md; (2) ledger standing rulings (binding): /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/progress.md; (3) spec sections &quot;Language page sections&quot;, &quot;Content per language&quot;, Source locations, Vocabulary, Placement rule: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/docs/superpowers/specs/2026-11-13-testing-skills-design.md; (4) the &quot;Mechanics deferred to testing-code&quot; notes in docs/superpowers/plans/2026-11-13-testing-skills-scenarios.md of this worktree (what fresh agents needed from this page: monkeypatch, create_autospec, skip/xfail syntax, reaching an unexposed thread, injecting a clock).<br>Work from /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code (branch feat/testing-code). You are the only writer. Study (do not edit) skills/testing-code/SKILL.md, references/test-body-template.md (it uses create_autospec / assert_calls_on / stub by name and points to this page), the runbooks (they name languages/python.md in plain text), and skills/testing-principles/.</p><p>python.md defines the template every other language page copies, so its `##` headings are exactly these 13, in this order, spelled exactly:<br>1. Toolchain and verified versions<br>2. Layout and naming<br>3. Fixtures, setup, teardown<br>4. Doubles: stub, mock, autospec equivalent, fake<br>5. Parametrization<br>6. Determinism: time, randomness, network, ordering<br>7. Isolation and cleanup<br>8. Async<br>9. Performance<br>10. Coverage, mutation and property-based tools<br>11. Integration and data: factories, databases, rollbacks<br>12. Anti-patterns<br>13. Further reading<br>Python-specific content to include (per spec): pytest (verify the current 9.x version number and any deprecations/behaviors you state against docs.pytest.org via fetch; record the exact version verified; strict mode config, `--import-mode=importlib`, `tmp_path`, `monkeypatch` auto-undo, marks, xfail/skip and `xfail(strict=True)`); a `conftest.py` section as a `###` subsection under Fixtures, setup, teardown (where it lives, what belongs in it versus a test module, fixture scoping across directories, shared fixtures and hooks, keeping it small, a minimal example); pytest-mock `mocker`; `pretend.stub` for data stubs; `mocker.create_autospec(..., instance=True)` with `.logic = NonCallableMock()` as in Joe's guide; the `assert_calls_on` helper from Joe's guide appendix shipped as a DOCUMENTED SNIPPET (not importable code), with neutral names; never nest separately created mocks (house style); mocks housed in fixtures with expected values as named class constants; argument ordering (parametrized, stubs, subject, asserted mocks, unasserted mocks); stacked parametrization and INDIRECT parametrization documented as supported and marked advanced; injecting a clock and freezing time (state tool options: freezegun / time-machine / injecting a clock, recommending injection first, verify each tool's current state by fetching), seeding randomness, blocking the network by default (pytest-socket or a fixture; verify), test order randomization (pytest-randomly/pytest-random-order; verify), asyncio (pytest-asyncio modes; anyio; verify current names), pytest-xdist for parallelism and its isolation preconditions, hypothesis and mutmut (verify current status: mutmut version and Python support), coverage.py branch coverage, factories (factory_boy / polyfactory; verify) plus a cleaned database for integration tests with rollbacks, the decorator-testing pattern from Joe's guide, anti-patterns list linking ../code-smells.md anchors, and Further reading with the ECC python-testing skill linked first: https://github.com/affaan-m/ECC/blob/main/skills/python-testing/SKILL.md (confirm it exists at /Users/joe/github/affaan-m/ECC/skills/python-testing/ and read it; ECC is MIT, Copyright Affaan Mustafa: add a one-line attribution if you adapt anything), then pytest docs links. Also show how to reach an unexposed thread/async work deterministically and how xfail(strict=True)/skip are written for quarantine (link ../flakes/quarantine.md, which exists). Source for house style: Joe's guide &quot;/Users/joe/github/joeblackwaslike/joes-tech-docs/Backend Testing Style Guidelines 1c5d530f29e480e5b0dcf9cdcc242ef4_with_inline_examples.md&quot; (2463 lines: read in parts with offset/limit; the appendix defines assert_calls_on) with neutral domain names, no private-repo names.<br>languages/index.md = a quick-map table across the five languages (Python, TypeScript, Rust, shell, SQL): toolchain, runner, double library, property tool, mutation tool, page link; mark pages that do not exist yet as plain filenames (typescript.md, rust.md, shell.md, sql.md) with no links (T15 adds links); link python.md.</p><p>Process rules (binding from the ledger): fetch every version/tool claim via ToolSearch select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many (docs.pytest.org, pypi.org/pypi/&lt;pkg&gt;/json for current versions); record versions verified in the page's &quot;Toolchain and verified versions&quot; section with the verification date; paraphrase, never copy; unverified -&gt; say so or drop. INVOKE the Skill tool for `no-ai-slop` (edit mode) then `humanizer` (embedded mode) on the prose of each doc before committing (leave code blocks untouched); manual passes do not count. Edit tool only, never sed -i. Stage explicit paths. Vocabulary &quot;kind&quot;; no &quot;level&quot;/&quot;layer&quot; for tests; no test sizing; no em dashes. Verify: `rg -c '^## ' skills/testing-code/references/languages/python.md` prints 13 and the order matches exactly (`rg -n '^## ' &lt;file&gt;`); `rg -i &quot;test level|levels? of test|test size|small/medium/large&quot; skills/testing-code` prints nothing; `rg -n &quot;—|–&quot; skills/testing-cod…</p></div></details><details class="st"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:#c3773e"></i></span><span class="st-tok tk-big">+12K</span><span class="st-sum"><span class="par">⫴ 2 parallel</span><b style="color:#c3773e">Bash</b> · <b style="color:#8a8f9c">ToolSearch</b> <span class="mute">languages …, select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many</span></span></summary></details><details class="st"><summary><span class="st-t">+0:15</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok">+2.9K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">task-13-brief.md, progress.md, SKILL.md</span></span></summary></details><details class="st"><summary><span class="st-t">+0:22</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok tk-mid">+5.0K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">test-body-template.md, code-smells.md, 2026-11…</span></span></summary></details><div class="gap">⋯ 39 more rows</div><details class="st st-msg"><summary><span class="st-t">+7:00</span><span class="st-bar"><i style="left:2%;width:6%;background:oklch(80% 0.01 270)"></i></span><span class="st-tok">+1.5K</span><span class="st-sum"><span class="tag tg-msg">Agent → parent</span>Status: DONE_WITH_CONCERNS</span></summary></details><div class="round">Round 2</div><details class="st st-in"><summary><span class="st-t">+20:55</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" ></span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</span></summary><div class="st-body md"><p>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</p><p>Important: languages/python.md ~194-205, &quot;never nest separately created mocks&quot;. The page says nesting &quot;breaks the parent's ability to record and assert on its children&quot;, but the reviewer ran the page's own &quot;avoid&quot; snippet on Python 3.14.4 with pytest-mock 3.17: after `logic.users = mocker.Mock(get=mocker.Mock(return_value=1))` and `logic.users.get()`, `logic.mock_calls` is `[call.users.get()]`, so the parent DOES record it. Keep the rule as Joe's house style, but make the claim true. Options: find a case that really does break and show it (try a child created with `name=` or already attached to another parent, which is not adopted; or a child created with its own spec; verify by running it in a scratch venv under /private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-skills/347bf366-263d-4330-8f29-ce11b8c1d00f/scratchpad/ and paste the real output), or restate the reason as: the nested object has no spec, so a wrong signature or attribute is not caught, and its calls are only recorded in the parent when attached under particular conditions. Remove the unsourced &quot;has varied between Python versions&quot; hedge unless you verify it. Keep it consistent with skills/testing-principles/references/doubles.md (which says &quot;in some libraries a parent does not record a child's calls&quot;); if you find the real mechanism, say so on this page precisely.<br>Minors, do now: ~65 &quot;conftest.py is discovered, not imported&quot; -&gt; &quot;tests never import it&quot; (line ~113 is already right); ~37 delete the aside about the pytest API reference example still reading 9.0.2; ~444 freezegun &quot;classifiers list Python up to 3.13&quot;: re-check on PyPI (curl https://pypi.org/pypi/freezegun/json | jq) or drop the claim; ~375 indirect example: add a one-line comment saying `customer_factory` is the project's factory fixture; index.md ~31: &quot;do not trust a version from this table&quot; refers to a table with no versions, reword.<br>Run no-ai-slop then humanizer via the Skill tool on any multi-line passage you rewrite. Re-run: 13-heading count and order, vocabulary and dash rg, relative-link loop, lint (uv run --with pyyaml python -I scripts/lint-descriptions.py). If a hook blocks a command because it contains &quot;pytest&quot;, write it in a script file in the scratchpad.</p><p>Address this before completing your current task.</p></div></details></div></div></div>
+<div class="opt"><h3>B. Open at the start</h3><p>Bookends the trace: the prompt starts open at the top, like the result starts open at the bottom. Capped at a few lines with a button for the rest. Costs about 150px before the first tool call.</p><div class="frame"><div class="wf"><div class="round first">Round 1</div><details class="st st-in" open><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" ></span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</span></summary><div class="st-body md capped"><p>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</p><p>Read first: (1) task brief: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/task-13-brief.md; (2) ledger standing rulings (binding): /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/progress.md; (3) spec sections &quot;Language page sections&quot;, &quot;Content per language&quot;, Source locations, Vocabulary, Placement rule: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/docs/superpowers/specs/2026-11-13-testing-skills-design.md; (4) the &quot;Mechanics deferred to testing-code&quot; notes in docs/superpowers/plans/2026-11-13-testing-skills-scenarios.md of this worktree (what fresh agents needed from this page: monkeypatch, create_autospec, skip/xfail syntax, reaching an unexposed thread, injecting a clock).<br>Work from /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code (branch feat/testing-code). You are the only writer. Study (do not edit) skills/testing-code/SKILL.md, references/test-body-template.md (it uses create_autospec / assert_calls_on / stub by name and points to this page), the runbooks (they name languages/python.md in plain text), and skills/testing-principles/.</p><p>python.md defines the template every other language page copies, so its `##` headings are exactly these 13, in this order, spelled exactly:<br>1. Toolchain and verified versions<br>2. Layout and naming<br>3. Fixtures, setup, teardown<br>4. Doubles: stub, mock, autospec equivalent, fake<br>5. Parametrization<br>6. Determinism: time, randomness, network, ordering<br>7. Isolation and cleanup<br>8. Async<br>9. Performance<br>10. Coverage, mutation and property-based tools<br>11. Integration and data: factories, databases, rollbacks<br>12. Anti-patterns<br>13. Further reading<br>Python-specific content to include (per spec): pytest (verify the current 9.x version number and any deprecations/behaviors you state against docs.pytest.org via fetch; record the exact version verified; strict mode config, `--import-mode=importlib`, `tmp_path`, `monkeypatch` auto-undo, marks, xfail/skip and `xfail(strict=True)`); a `conftest.py` section as a `###` subsection under Fixtures, setup, teardown (where it lives, what belongs in it versus a test module, fixture scoping across directories, shared fixtures and hooks, keeping it small, a minimal example); pytest-mock `mocker`; `pretend.stub` for data stubs; `mocker.create_autospec(..., instance=True)` with `.logic = NonCallableMock()` as in Joe's guide; the `assert_calls_on` helper from Joe's guide appendix shipped as a DOCUMENTED SNIPPET (not importable code), with neutral names; never nest separately created mocks (house style); mocks housed in fixtures with expected values as named class constants; argument ordering (parametrized, stubs, subject, asserted mocks, unasserted mocks); stacked parametrization and INDIRECT parametrization documented as supported and marked advanced; injecting a clock and freezing time (state tool options: freezegun / time-machine / injecting a clock, recommending injection first, verify each tool's current state by fetching), seeding randomness, blocking the network by default (pytest-socket or a fixture; verify), test order randomization (pytest-randomly/pytest-random-order; verify), asyncio (pytest-asyncio modes; anyio; verify current names), pytest-xdist for parallelism and its isolation preconditions, hypothesis and mutmut (verify current status: mutmut version and Python support), coverage.py branch coverage, factories (factory_boy / polyfactory; verify) plus a cleaned database for integration tests with rollbacks, the decorator-testing pattern from Joe's guide, anti-patterns list linking ../code-smells.md anchors, and Further reading with the ECC python-testing skill linked first: https://github.com/affaan-m/ECC/blob/main/skills/python-testing/SKILL.md (confirm it exists at /Users/joe/github/affaan-m/ECC/skills/python-testing/ and read it; ECC is MIT, Copyright Affaan Mustafa: add a one-line attribution if you adapt anything), then pytest docs links. Also show how to reach an unexposed thread/async work deterministically and how xfail(strict=True)/skip are written for quarantine (link ../flakes/quarantine.md, which exists). Source for house style: Joe's guide &quot;/Users/joe/github/joeblackwaslike/joes-tech-docs/Backend Testing Style Guidelines 1c5d530f29e480e5b0dcf9cdcc242ef4_with_inline_examples.md&quot; (2463 lines: read in parts with offset/limit; the appendix defines assert_calls_on) with neutral domain names, no private-repo names.<br>languages/index.md = a quick-map table across the five languages (Python, TypeScript, Rust, shell, SQL): toolchain, runner, double library, property tool, mutation tool, page link; mark pages that do not exist yet as plain filenames (typescript.md, rust.md, shell.md, sql.md) with no links (T15 adds links); link python.md.</p><p>Process rules (binding from the ledger): fetch every version/tool claim via ToolSearch select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many (docs.pytest.org, pypi.org/pypi/&lt;pkg&gt;/json for current versions); record versions verified in the page's &quot;Toolchain and verified versions&quot; section with the verification date; paraphrase, never copy; unverified -&gt; say so or drop. INVOKE the Skill tool for `no-ai-slop` (edit mode) then `humanizer` (embedded mode) on the prose of each doc before committing (leave code blocks untouched); manual passes do not count. Edit tool only, never sed -i. Stage explicit paths. Vocabulary &quot;kind&quot;; no &quot;level&quot;/&quot;layer&quot; for tests; no test sizing; no em dashes. Verify: `rg -c '^## ' skills/testing-code/references/languages/python.md` prints 13 and the order matches exactly (`rg -n '^## ' &lt;file&gt;`); `rg -i &quot;test level|levels? of test|test size|small/medium/large&quot; skills/testing-code` prints nothing; `rg -n &quot;—|–&quot; skills/testing-cod…</p></div><button class="showall">Show the whole prompt · 6,001 characters</button></details><details class="st"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:#c3773e"></i></span><span class="st-tok tk-big">+12K</span><span class="st-sum"><span class="par">⫴ 2 parallel</span><b style="color:#c3773e">Bash</b> · <b style="color:#8a8f9c">ToolSearch</b> <span class="mute">languages …, select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many</span></span></summary></details><details class="st"><summary><span class="st-t">+0:15</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok">+2.9K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">task-13-brief.md, progress.md, SKILL.md</span></span></summary></details><details class="st"><summary><span class="st-t">+0:22</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok tk-mid">+5.0K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">test-body-template.md, code-smells.md, 2026-11…</span></span></summary></details><div class="gap">⋯ 39 more rows</div><details class="st st-msg"><summary><span class="st-t">+7:00</span><span class="st-bar"><i style="left:2%;width:6%;background:oklch(80% 0.01 270)"></i></span><span class="st-tok">+1.5K</span><span class="st-sum"><span class="tag tg-msg">Agent → parent</span>Status: DONE_WITH_CONCERNS</span></summary></details><div class="round">Round 2</div><details class="st st-in"><summary><span class="st-t">+20:55</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" ></span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</span></summary><div class="st-body md"><p>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</p><p>Important: languages/python.md ~194-205, &quot;never nest separately created mocks&quot;. The page says nesting &quot;breaks the parent's ability to record and assert on its children&quot;, but the reviewer ran the page's own &quot;avoid&quot; snippet on Python 3.14.4 with pytest-mock 3.17: after `logic.users = mocker.Mock(get=mocker.Mock(return_value=1))` and `logic.users.get()`, `logic.mock_calls` is `[call.users.get()]`, so the parent DOES record it. Keep the rule as Joe's house style, but make the claim true. Options: find a case that really does break and show it (try a child created with `name=` or already attached to another parent, which is not adopted; or a child created with its own spec; verify by running it in a scratch venv under /private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-skills/347bf366-263d-4330-8f29-ce11b8c1d00f/scratchpad/ and paste the real output), or restate the reason as: the nested object has no spec, so a wrong signature or attribute is not caught, and its calls are only recorded in the parent when attached under particular conditions. Remove the unsourced &quot;has varied between Python versions&quot; hedge unless you verify it. Keep it consistent with skills/testing-principles/references/doubles.md (which says &quot;in some libraries a parent does not record a child's calls&quot;); if you find the real mechanism, say so on this page precisely.<br>Minors, do now: ~65 &quot;conftest.py is discovered, not imported&quot; -&gt; &quot;tests never import it&quot; (line ~113 is already right); ~37 delete the aside about the pytest API reference example still reading 9.0.2; ~444 freezegun &quot;classifiers list Python up to 3.13&quot;: re-check on PyPI (curl https://pypi.org/pypi/freezegun/json | jq) or drop the claim; ~375 indirect example: add a one-line comment saying `customer_factory` is the project's factory fixture; index.md ~31: &quot;do not trust a version from this table&quot; refers to a table with no versions, reword.<br>Run no-ai-slop then humanizer via the Skill tool on any multi-line passage you rewrite. Re-run: 13-heading count and order, vocabulary and dash rg, relative-link loop, lint (uv run --with pyyaml python -I scripts/lint-descriptions.py). If a hook blocks a command because it contains &quot;pytest&quot;, write it in a script file in the scratchpad.</p><p>Address this before completing your current task.</p></div></details></div></div></div>
+<div class="opt"><h3>C. Collapsed, with its size</h3><p>Same as A, plus an estimated token count in the size column for each message from the parent, so you can see a 6,000-character prompt next to the tool output it led to. Marked ≈ because the transcript doesn't record the prompt's own token count.</p><div class="frame"><div class="wf"><div class="round first">Round 1</div><details class="st st-in"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" title="Estimated from the text length (4 characters ≈ 1 token)">≈1.5K</span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</span></summary><div class="st-body md"><p>You are implementing Task 13 of the testing-skills plan: skills/testing-code/references/languages/python.md and languages/index.md.</p><p>Read first: (1) task brief: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/task-13-brief.md; (2) ledger standing rulings (binding): /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/.superpowers/sdd/2026-11-13-testing-skills/progress.md; (3) spec sections &quot;Language page sections&quot;, &quot;Content per language&quot;, Source locations, Vocabulary, Placement rule: /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code/docs/superpowers/specs/2026-11-13-testing-skills-design.md; (4) the &quot;Mechanics deferred to testing-code&quot; notes in docs/superpowers/plans/2026-11-13-testing-skills-scenarios.md of this worktree (what fresh agents needed from this page: monkeypatch, create_autospec, skip/xfail syntax, reaching an unexposed thread, injecting a clock).<br>Work from /Users/joe/github/joeblackwaslike/agent-skills/.worktrees/testing-code (branch feat/testing-code). You are the only writer. Study (do not edit) skills/testing-code/SKILL.md, references/test-body-template.md (it uses create_autospec / assert_calls_on / stub by name and points to this page), the runbooks (they name languages/python.md in plain text), and skills/testing-principles/.</p><p>python.md defines the template every other language page copies, so its `##` headings are exactly these 13, in this order, spelled exactly:<br>1. Toolchain and verified versions<br>2. Layout and naming<br>3. Fixtures, setup, teardown<br>4. Doubles: stub, mock, autospec equivalent, fake<br>5. Parametrization<br>6. Determinism: time, randomness, network, ordering<br>7. Isolation and cleanup<br>8. Async<br>9. Performance<br>10. Coverage, mutation and property-based tools<br>11. Integration and data: factories, databases, rollbacks<br>12. Anti-patterns<br>13. Further reading<br>Python-specific content to include (per spec): pytest (verify the current 9.x version number and any deprecations/behaviors you state against docs.pytest.org via fetch; record the exact version verified; strict mode config, `--import-mode=importlib`, `tmp_path`, `monkeypatch` auto-undo, marks, xfail/skip and `xfail(strict=True)`); a `conftest.py` section as a `###` subsection under Fixtures, setup, teardown (where it lives, what belongs in it versus a test module, fixture scoping across directories, shared fixtures and hooks, keeping it small, a minimal example); pytest-mock `mocker`; `pretend.stub` for data stubs; `mocker.create_autospec(..., instance=True)` with `.logic = NonCallableMock()` as in Joe's guide; the `assert_calls_on` helper from Joe's guide appendix shipped as a DOCUMENTED SNIPPET (not importable code), with neutral names; never nest separately created mocks (house style); mocks housed in fixtures with expected values as named class constants; argument ordering (parametrized, stubs, subject, asserted mocks, unasserted mocks); stacked parametrization and INDIRECT parametrization documented as supported and marked advanced; injecting a clock and freezing time (state tool options: freezegun / time-machine / injecting a clock, recommending injection first, verify each tool's current state by fetching), seeding randomness, blocking the network by default (pytest-socket or a fixture; verify), test order randomization (pytest-randomly/pytest-random-order; verify), asyncio (pytest-asyncio modes; anyio; verify current names), pytest-xdist for parallelism and its isolation preconditions, hypothesis and mutmut (verify current status: mutmut version and Python support), coverage.py branch coverage, factories (factory_boy / polyfactory; verify) plus a cleaned database for integration tests with rollbacks, the decorator-testing pattern from Joe's guide, anti-patterns list linking ../code-smells.md anchors, and Further reading with the ECC python-testing skill linked first: https://github.com/affaan-m/ECC/blob/main/skills/python-testing/SKILL.md (confirm it exists at /Users/joe/github/affaan-m/ECC/skills/python-testing/ and read it; ECC is MIT, Copyright Affaan Mustafa: add a one-line attribution if you adapt anything), then pytest docs links. Also show how to reach an unexposed thread/async work deterministically and how xfail(strict=True)/skip are written for quarantine (link ../flakes/quarantine.md, which exists). Source for house style: Joe's guide &quot;/Users/joe/github/joeblackwaslike/joes-tech-docs/Backend Testing Style Guidelines 1c5d530f29e480e5b0dcf9cdcc242ef4_with_inline_examples.md&quot; (2463 lines: read in parts with offset/limit; the appendix defines assert_calls_on) with neutral domain names, no private-repo names.<br>languages/index.md = a quick-map table across the five languages (Python, TypeScript, Rust, shell, SQL): toolchain, runner, double library, property tool, mutation tool, page link; mark pages that do not exist yet as plain filenames (typescript.md, rust.md, shell.md, sql.md) with no links (T15 adds links); link python.md.</p><p>Process rules (binding from the ledger): fetch every version/tool claim via ToolSearch select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many (docs.pytest.org, pypi.org/pypi/&lt;pkg&gt;/json for current versions); record versions verified in the page's &quot;Toolchain and verified versions&quot; section with the verification date; paraphrase, never copy; unverified -&gt; say so or drop. INVOKE the Skill tool for `no-ai-slop` (edit mode) then `humanizer` (embedded mode) on the prose of each doc before committing (leave code blocks untouched); manual passes do not count. Edit tool only, never sed -i. Stage explicit paths. Vocabulary &quot;kind&quot;; no &quot;level&quot;/&quot;layer&quot; for tests; no test sizing; no em dashes. Verify: `rg -c '^## ' skills/testing-code/references/languages/python.md` prints 13 and the order matches exactly (`rg -n '^## ' &lt;file&gt;`); `rg -i &quot;test level|levels? of test|test size|small/medium/large&quot; skills/testing-code` prints nothing; `rg -n &quot;—|–&quot; skills/testing-cod…</p></div></details><details class="st"><summary><span class="st-t">+0:00</span><span class="st-bar"><i style="left:2%;width:6%;background:#c3773e"></i></span><span class="st-tok tk-big">+12K</span><span class="st-sum"><span class="par">⫴ 2 parallel</span><b style="color:#c3773e">Bash</b> · <b style="color:#8a8f9c">ToolSearch</b> <span class="mute">languages …, select:mcp__plugin_searxng_searxng__fetch_url,mcp__plugin_searxng_searxng__fetch_many</span></span></summary></details><details class="st"><summary><span class="st-t">+0:15</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok">+2.9K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">task-13-brief.md, progress.md, SKILL.md</span></span></summary></details><details class="st"><summary><span class="st-t">+0:22</span><span class="st-bar"><i style="left:2%;width:6%;background:#13a5b2"></i></span><span class="st-tok tk-mid">+5.0K</span><span class="st-sum"><span class="par">⫴ 3 parallel</span><b style="color:#13a5b2">Read</b> ×2 · <b style="color:#c3773e">Bash</b> <span class="mute">test-body-template.md, code-smells.md, 2026-11…</span></span></summary></details><div class="gap">⋯ 39 more rows</div><details class="st st-msg"><summary><span class="st-t">+7:00</span><span class="st-bar"><i style="left:2%;width:6%;background:oklch(80% 0.01 270)"></i></span><span class="st-tok">+1.5K</span><span class="st-sum"><span class="tag tg-msg">Agent → parent</span>Status: DONE_WITH_CONCERNS</span></summary></details><div class="round">Round 2</div><details class="st st-in"><summary><span class="st-t">+20:55</span><span class="st-bar"><i style="left:2%;width:6%;background:transparent"></i></span><span class="st-tok mute" title="Estimated from the text length (4 characters ≈ 1 token)">≈655</span><span class="st-sum"><span class="tag tg-in">Parent → agent</span>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</span></summary><div class="st-body md"><p>Task 13 review (needs fixes, one Important). You are the only writer now (Task 14 committed as 2ca236db; do not touch its files). Fix, commit (fix(testing-code): make nested-mock rationale true, tidy python page), append a fix report with check commands and output, same short status contract. Edit tool only, never sed -i.</p><p>Important: languages/python.md ~194-205, &quot;never nest separately created mocks&quot;. The page says nesting &quot;breaks the parent's ability to record and assert on its children&quot;, but the reviewer ran the page's own &quot;avoid&quot; snippet on Python 3.14.4 with pytest-mock 3.17: after `logic.users = mocker.Mock(get=mocker.Mock(return_value=1))` and `logic.users.get()`, `logic.mock_calls` is `[call.users.get()]`, so the parent DOES record it. Keep the rule as Joe's house style, but make the claim true. Options: find a case that really does break and show it (try a child created with `name=` or already attached to another parent, which is not adopted; or a child created with its own spec; verify by running it in a scratch venv under /private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-skills/347bf366-263d-4330-8f29-ce11b8c1d00f/scratchpad/ and paste the real output), or restate the reason as: the nested object has no spec, so a wrong signature or attribute is not caught, and its calls are only recorded in the parent when attached under particular conditions. Remove the unsourced &quot;has varied between Python versions&quot; hedge unless you verify it. Keep it consistent with skills/testing-principles/references/doubles.md (which says &quot;in some libraries a parent does not record a child's calls&quot;); if you find the real mechanism, say so on this page precisely.<br>Minors, do now: ~65 &quot;conftest.py is discovered, not imported&quot; -&gt; &quot;tests never import it&quot; (line ~113 is already right); ~37 delete the aside about the pytest API reference example still reading 9.0.2; ~444 freezegun &quot;classifiers list Python up to 3.13&quot;: re-check on PyPI (curl https://pypi.org/pypi/freezegun/json | jq) or drop the claim; ~375 indirect example: add a one-line comment saying `customer_factory` is the project's factory fixture; index.md ~31: &quot;do not trust a version from this table&quot; refers to a table with no versions, reword.<br>Run no-ai-slop then humanizer via the Skill tool on any multi-line passage you rewrite. Re-run: 13-heading count and order, vocabulary and dash rg, relative-link loop, lint (uv run --with pyyaml python -I scripts/lint-descriptions.py). If a hook blocks a command because it contains &quot;pytest&quot;, write it in a script file in the scratchpad.</p><p>Address this before completing your current task.</p></div></details></div></div></div>
+</div>

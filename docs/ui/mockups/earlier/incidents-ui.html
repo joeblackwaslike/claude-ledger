@@ -1,0 +1,183 @@
+<style>
+.iu{
+  --c-bg: oklch(21% 0.015 270);
+  --c-bg-2: oklch(24% 0.016 270);
+  --c-ink: oklch(94% 0.005 270);
+  --c-ink-2: oklch(72% 0.012 270);
+  --c-ink-3: oklch(56% 0.012 270);
+  --c-rule: oklch(30% 0.014 270);
+  --c-track: oklch(30% 0.016 270);
+  --c-hover: oklch(32% 0.02 270);
+  --c-fill: oklch(72% 0.13 255);
+  --c-ok: oklch(78% 0.14 160);
+  --c-warn: oklch(83% 0.14 85);
+  --c-bad: oklch(70% 0.17 25);
+  --c-bad-bg: oklch(30% 0.07 25);
+  --c-warn-bg: oklch(31% 0.05 85);
+  --c-avatar: oklch(62% 0.12 160);
+  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+}
+.iu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:30px 24px;align-items:start;margin:8px 0 34px}
+.iu-cap{margin:0 0 10px;font-size:13px;line-height:1.4}
+.iu-cap b{display:block;font-size:14px}
+.card{cursor:pointer}
+.card.selected .qp{outline:3px solid #7aa2ff;outline-offset:3px}
+.qp{width:100%;max-width:340px;background:var(--c-bg);color:var(--c-ink);border-radius:12px;font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums;box-shadow:0 10px 30px oklch(0% 0 0 / .4),0 0 0 1px oklch(100% 0 0 / .06)}
+.qp *{box-sizing:border-box}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px}
+.hd b{font-weight:600}
+.live{font-size:11px;color:var(--c-ink-3);display:flex;align-items:center;gap:6px}
+.live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c-ok)}
+.sec{padding:12px 16px;border-top:1px solid var(--c-rule)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lbl{font-size:12px;font-weight:600;color:var(--c-ink-2)}
+.vd{font-size:11px;font-weight:500;margin-left:8px}
+.v-bad{color:var(--c-bad)} .v-warn{color:var(--c-warn)} .v-mute{color:var(--c-ink-3)} .v-ok{color:var(--c-ok)}
+.val{font-size:20px;font-weight:600;line-height:1}
+.bar{position:relative;height:6px;border-radius:3px;background:var(--c-track);margin-top:8px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.meta{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--c-ink-3)}
+.fade{opacity:.35;padding-bottom:4px}
+
+.stripA{display:flex;align-items:center;gap:8px;margin:0 10px 8px;padding:7px 10px;border-radius:8px;background:var(--c-bad-bg);font-size:12px}
+.stripA .t{flex:1;color:var(--c-ink)} .stripA .t b{font-weight:600}
+.stripA .chev{color:var(--c-ink-2)}
+.hdpill{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px 2px 6px;border-radius:99px;background:var(--c-bad-bg);color:var(--c-bad)}
+.stripC{display:flex;align-items:center;gap:8px;padding:9px 16px;border-top:1px solid var(--c-rule);font-size:12px}
+.stripC .dot{width:7px;height:7px;border-radius:50%;background:var(--c-bad);flex:none;box-shadow:0 0 0 3px oklch(70% 0.17 25 / .18)}
+.stripC .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stripC .more{color:var(--c-ink-3);white-space:nowrap}
+.tri{flex:none}
+
+.foot{display:flex;align-items:center;gap:4px;padding:8px 12px 10px 16px;border-top:1px solid var(--c-rule)}
+.fl{flex:1;min-width:0;display:flex}
+.acct{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--c-ink-2)}
+.av{width:16px;height:16px;border-radius:50%;background:var(--c-avatar);color:oklch(18% 0.02 160);font-size:10px;font-weight:700;display:grid;place-items:center}
+.plan{font-size:10px;font-weight:500;padding:0 6px;border-radius:99px;background:var(--c-track);color:var(--c-ink-3);line-height:15px}
+.cv{color:var(--c-ink-3)}
+.ib{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--c-ink-2);position:relative}
+.ib svg{width:15px;height:15px}
+.ib .badge{position:absolute;top:1px;right:0;min-width:13px;height:13px;padding:0 3px;border-radius:99px;background:var(--c-bad);color:#fff;font-size:9px;font-weight:700;display:grid;place-items:center;line-height:1}
+
+.nav{display:flex;align-items:center;gap:6px;padding:12px 16px 8px}
+.nav .back{color:var(--c-fill);font-size:13px;display:flex;align-items:center;gap:2px}
+.nav b{flex:1;text-align:center;margin-right:52px}
+.grp{padding:8px 16px 4px;font-size:11px;font-weight:600;color:var(--c-ink-3);border-top:1px solid var(--c-rule)}
+.inc{display:flex;gap:10px;align-items:flex-start;padding:8px 16px}
+.inc:hover{background:var(--c-hover)}
+.inc .dot{width:8px;height:8px;border-radius:50%;margin-top:4px;flex:none}
+.inc .body{flex:1;min-width:0}
+.inc .t{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inc .s{font-size:11px;color:var(--c-ink-3);margin-top:2px}
+.inc .st{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;background:var(--c-track);color:var(--c-ink-2);white-space:nowrap;margin-top:1px}
+.inc.res .t{color:var(--c-ink-2);font-weight:400}
+
+.dt-title{padding:2px 16px 10px}
+.dt-title .t{font-size:15px;font-weight:600}
+.dt-title .s{font-size:11px;color:var(--c-ink-3);margin-top:3px;display:flex;gap:6px;align-items:center}
+.chip{font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px}
+.chip.bad{background:var(--c-bad-bg);color:var(--c-bad)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:12px 16px;border-top:1px solid var(--c-rule)}
+.kv span{display:block;font-size:11px;color:var(--c-ink-3)}
+.kv b{font-size:15px;font-weight:600}
+.spark{padding:0 16px 12px}
+.tl{padding:10px 16px 6px;border-top:1px solid var(--c-rule)}
+.tl-h{font-size:11px;font-weight:600;color:var(--c-ink-3);margin-bottom:6px}
+.ev{display:grid;grid-template-columns:62px 12px 1fr;gap:0 6px;font-size:12px;padding-bottom:9px;position:relative}
+.ev .tm{color:var(--c-ink-3);text-align:right}
+.ev .pt{width:7px;height:7px;border-radius:50%;margin-top:4px;background:var(--c-ink-3);position:relative;z-index:1}
+.ev:not(:last-child)::after{content:"";position:absolute;left:71px;top:13px;bottom:0;width:1px;background:var(--c-rule)}
+.ev .tx{color:var(--c-ink-2)} .ev .tx b{color:var(--c-ink);font-weight:500}
+.acts{display:flex;gap:6px;padding:10px 16px 12px;border-top:1px solid var(--c-rule)}
+.btn{flex:1;text-align:center;padding:6px 0;border-radius:6px;background:var(--c-track);font-size:12px}
+.btn.pri{background:oklch(55% 0.15 255);color:#fff}
+</style>
+
+<div class="iu">
+<h2>Incidents: entry points, list and detail</h2>
+<p class="subtitle">Example data built on the "almost out" moment (Sun Nov 8). The times in the timelines are illustrative.</p>
+
+<h3>1 · The strip when something is active (pick one)</h3>
+<div class="iu-grid">
+
+<div class="card" data-choice="strip-a" onclick="toggleSelect(this)">
+<p class="iu-cap"><b>A. Tinted banner</b>A full-width rounded banner under the header. It can't be missed, and its color follows the worst open incident.</p>
+<div class="qp">
+  <div class="hd"><b>Quota Ledger</b><span class="live">Live · 4s ago</span></div>
+  <div class="stripA"><svg class="tri" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="oklch(70% 0.17 25)" stroke-width="1.4" stroke-linejoin="round"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.5v3.2M8 11.6v.1" stroke-linecap="round"/></svg><span class="t"><b>2 active incidents</b> · quota runs out ~5 PM</span><span class="chev">›</span></div>
+  <div class="sec fade"><div class="row"><span><span class="lbl">Week</span><span class="vd v-bad">runs out today 5:07 PM</span></span><span class="val">93%</span></div><div class="bar"><i style="width:93%;background:var(--c-bad)"></i></div></div>
+</div>
+</div>
+
+<div class="card" data-choice="strip-b" onclick="toggleSelect(this)">
+<p class="iu-cap"><b>B. Header pill</b>The count sits in the header in place of the live dot. It's the quietest option and takes no extra height, but it's easy to overlook.</p>
+<div class="qp">
+  <div class="hd"><b>Quota Ledger</b><span class="hdpill"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 2 14.5 13.5h-13Z"/></svg>2 active</span></div>
+  <div class="sec fade"><div class="row"><span><span class="lbl">Week</span><span class="vd v-bad">runs out today 5:07 PM</span></span><span class="val">93%</span></div><div class="bar"><i style="width:93%;background:var(--c-bad)"></i></div></div>
+</div>
+</div>
+
+<div class="card" data-choice="strip-c" onclick="toggleSelect(this)">
+<p class="iu-cap"><b>C. Top incident row</b>The row names the worst incident itself, with a "+1 more" link. It matches the hairline-section style and shows you what's wrong without a click.</p>
+<div class="qp">
+  <div class="hd"><b>Quota Ledger</b><span class="live">Live · 4s ago</span></div>
+  <div class="stripC"><span class="dot"></span><span class="t">Quota runs out today ~5 PM</span><span class="more">+1 more ›</span></div>
+  <div class="sec fade"><div class="row"><span><span class="lbl">Week</span><span class="vd v-bad">runs out today 5:07 PM</span></span><span class="val">93%</span></div><div class="bar"><i style="width:93%;background:var(--c-bad)"></i></div></div>
+</div>
+</div>
+</div>
+
+<h3>2 · Footer icon, list and detail</h3>
+<div class="iu-grid">
+
+<div>
+<p class="iu-cap"><b>Footer with the incidents icon</b>The triangle carries a count badge while incidents are open. Without one, it's a plain gray icon that opens history.</p>
+<div class="qp">
+  <div class="sec fade" style="border-top:0"><div class="row"><span class="lbl">6h</span><span class="val">16×</span></div><div class="bar"><i style="width:100%;background:var(--c-bad)"></i></div></div>
+  <div class="foot">
+    <div class="fl"><span class="acct"><span class="av">m</span>main<span class="plan">Ultra</span><svg class="cv" width="8" height="12" viewBox="0 0 8 12"><path d="M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.5v3M8 11.4v.1" stroke-linecap="round"/></svg><span class="badge">2</span></span>
+    <span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 11V8M8 11V6M11 11V9"/></svg></span>
+    <span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="5.2" stroke-width="2.4" stroke-dasharray="2.04 2.04"/><circle cx="8" cy="8" r="4" stroke-width="1.3"/><circle cx="8" cy="8" r="1.6" stroke-width="1.3"/></svg></span>
+  </div>
+</div>
+</div>
+
+<div>
+<p class="iu-cap"><b>Incidents list</b>It slides in inside the popover, with the back arrow returning to the meters. Active incidents are on top, the last 7 days of resolved ones below.</p>
+<div class="qp">
+  <div class="nav"><span class="back">‹ Back</span><b>Incidents</b></div>
+  <div class="grp">ACTIVE · 2</div>
+  <div class="inc"><span class="dot" style="background:var(--c-bad)"></span><span class="body"><div class="t">Quota runs out today ~5 PM</div><div class="s">Since 7:40 AM · escalated to red 8:55 AM</div></span><span class="st">Open</span></div>
+  <div class="inc"><span class="dot" style="background:var(--c-warn)"></span><span class="body"><div class="t">9 subagents in 10 minutes</div><div class="s">agent-harness · since 8:20 AM</div></span><span class="st">Acked</span></div>
+  <div class="grp">RESOLVED · LAST 7 DAYS</div>
+  <div class="inc res"><span class="dot" style="background:var(--c-track)"></span><span class="body"><div class="t">Runaway session in ai-review-bot</div><div class="s">Fri 11:05 PM · lasted 40 min</div></span></div>
+  <div class="inc res"><span class="dot" style="background:var(--c-track)"></span><span class="body"><div class="t">claude-mem at 4× its daily norm</div><div class="s">Thu 3:10 PM · lasted 2h 15m</div></span></div>
+  <div style="height:6px"></div>
+</div>
+</div>
+
+<div>
+<p class="iu-cap"><b>Incident detail</b>Status, the numbers that matter for this kind, how it's trending, and a timeline of everything that happened, including your own acks and snoozes.</p>
+<div class="qp">
+  <div class="nav"><span class="back">‹ Incidents</span><b></b></div>
+  <div class="dt-title"><div class="t">Quota runs out today ~5 PM</div><div class="s"><span class="chip bad">OPEN · RED</span>since 7:40 AM · 1h 20m</div></div>
+  <div class="kv">
+    <div><span>Week used</span><b>93%</b></div>
+    <div><span>Runs out</span><b>5:07 PM</b></div>
+    <div><span>Speed (6h)</span><b>16× target</b></div>
+    <div><span>Top spender</span><b>agent-skills</b></div>
+  </div>
+  <div class="spark"><svg width="100%" height="34" viewBox="0 0 300 34" preserveAspectRatio="none"><path d="M0 30 L60 27 L110 22 L150 17 L190 12 L230 8 L270 5 L300 3" fill="none" stroke="oklch(70% 0.17 25)" stroke-width="1.6"/><path d="M0 4 H300" stroke="oklch(83% 0.14 85)" stroke-dasharray="3 3" stroke-width="1"/></svg></div>
+  <div class="tl">
+    <div class="tl-h">TIMELINE</div>
+    <div class="ev"><span class="tm">8:55 AM</span><span class="pt" style="background:var(--c-bad)"></span><span class="tx"><b>Escalated to red.</b> Notified.</span></div>
+    <div class="ev"><span class="tm">8:10 AM</span><span class="pt"></span><span class="tx">You snoozed it for 1 hour</span></div>
+    <div class="ev"><span class="tm">7:40 AM</span><span class="pt" style="background:var(--c-warn)"></span><span class="tx"><b>Opened as amber</b>, runs out Sun 11 PM. Notified.</span></div>
+  </div>
+  <div class="acts"><span class="btn pri">Acknowledge</span><span class="btn">Snooze</span><span class="btn">Resolve</span></div>
+</div>
+</div>
+
+</div>
+</div>

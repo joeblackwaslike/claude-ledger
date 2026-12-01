@@ -1,0 +1,199 @@
+<style>
+/* Hallmark · component: popover · genre: modern-minimal · theme: custom (native macOS dark)
+ * pre-emit critique: P4 H4 E4 S5 R5 V4
+ */
+.qp{
+  --c-bg: oklch(21% 0.015 270);
+  --c-ink: oklch(94% 0.005 270);
+  --c-ink-2: oklch(72% 0.012 270);
+  --c-ink-3: oklch(56% 0.012 270);
+  --c-rule: oklch(30% 0.014 270);
+  --c-track: oklch(30% 0.016 270);
+  --c-fill: oklch(72% 0.13 255);
+  --c-week: oklch(78% 0.14 160);
+  --c-ok: oklch(78% 0.14 160);
+  --c-cool: oklch(72% 0.13 255);
+  --c-warn: oklch(83% 0.14 85);
+  --c-tick: oklch(97% 0 0);
+  --font-ui: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px;
+  --t-xs: 11px; --t-sm: 12px; --t-md: 13px; --t-lg: 20px;
+  --r-panel: 12px; --r-bar: 3px;
+  width: 340px; max-width: 100%;
+  background: var(--c-bg); color: var(--c-ink);
+  border-radius: var(--r-panel);
+  font: var(--t-md)/1.3 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 10px 30px oklch(0% 0 0 / .4), 0 0 0 1px oklch(100% 0 0 / .06);
+  overflow: hidden;
+}
+.qp *{box-sizing:border-box}
+.qp-head{display:flex;align-items:center;justify-content:space-between;padding:var(--s-3) var(--s-4) var(--s-2)}
+.qp-title{font-weight:600}
+.qp-live{font-size:var(--t-xs);color:var(--c-ink-3);display:flex;align-items:center;gap:6px}
+.qp-live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c-ok)}
+.qp-sec{padding:var(--s-3) var(--s-4);border-top:1px solid var(--c-rule)}
+.qp-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s-2)}
+.qp-lbl{font-size:var(--t-sm);font-weight:600;color:var(--c-ink-2)}
+.qp-verdict{font-size:var(--t-xs);font-weight:500;margin-left:var(--s-2)}
+.v-ok{color:var(--c-ok)} .v-cool{color:var(--c-cool)} .v-mute{color:var(--c-ink-3)} .v-warn{color:var(--c-warn)}
+.qp-val{font-size:var(--t-lg);font-weight:600;letter-spacing:-.01em;line-height:1}
+.qp-bar{position:relative;height:6px;border-radius:var(--r-bar);background:var(--c-track);margin-top:var(--s-2)}
+.qp-bar > i{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-bar);background:var(--c-fill)}
+.qp-bar > i.week{background:var(--c-week)}
+.qp-bar > i.ghost{background:var(--c-week);opacity:.22;border-radius:0 var(--r-bar) var(--r-bar) 0}
+.qp-bar > b{position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:1px;background:var(--c-tick)}
+.qp-bar > s{position:absolute;top:-3px;bottom:-3px;width:0;border-left:1.5px dashed var(--c-warn);text-decoration:none}
+.qp-meta{display:flex;justify-content:space-between;margin-top:6px;font-size:var(--t-xs);color:var(--c-ink-3)}
+.qp-meta .tok{color:var(--c-ink-2)}
+.qp-hist{display:flex;align-items:flex-end;gap:1px;height:20px;margin-top:var(--s-2)}
+.qp-hist i{flex:1;min-height:1px;background:var(--c-fill);opacity:.7;border-radius:1px 1px 0 0}
+.qp-hist i.z{background:var(--c-track);opacity:1}
+.qp-note{margin-top:var(--s-2);font-size:var(--t-sm);color:var(--c-ink-2)}
+.qp-note b{color:var(--c-ink);font-weight:600}
+.qp-list{display:grid;grid-template-columns:minmax(0,1fr) 64px 40px;gap:6px var(--s-2);align-items:center;margin-top:var(--s-2);font-size:var(--t-sm)}
+.qp-list .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c-ink)}
+.qp-list .m{height:4px;border-radius:2px;background:var(--c-track);position:relative;overflow:hidden}
+.qp-list .m i{position:absolute;inset:0 auto 0 0;background:var(--c-fill);opacity:.8}
+.qp-list .p{text-align:right;color:var(--c-ink-2)}
+.qp-foot{display:flex;gap:var(--s-2);padding:var(--s-3) var(--s-4);border-top:1px solid var(--c-rule)}
+.qp-btn{flex:1;text-align:center;padding:6px 0;border-radius:6px;background:var(--c-track);font-size:var(--t-sm);color:var(--c-ink)}
+.cmp{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+.cmp-notes{flex:1 1 280px;max-width:460px;font-size:14px;line-height:1.55}
+.cmp-notes li{margin-bottom:6px}
+
+.qp{width:340px;overflow:visible}
+.qp-hist{height:14px}
+.qp-hist i{position:relative}
+.qp-hist i:hover{opacity:1;background:var(--c-ink)}
+.qp-hist i[data-tip]:hover::after, .ib[data-tip]:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);white-space:nowrap;background:oklch(14% 0.01 270);color:var(--c-ink);font-size:11px;font-weight:500;padding:4px 8px;border-radius:6px;box-shadow:0 4px 12px oklch(0% 0 0 / .4),0 0 0 1px oklch(100% 0 0 / .08);z-index:10;pointer-events:none}
+.qp-hist i.tl[data-tip]:hover::after{left:0;transform:none}
+.qp-hist i.tr[data-tip]:hover::after, .ib[data-tip]:hover::after{left:auto;right:0;transform:none}
+.qp-foot2{display:flex;align-items:center;gap:4px;padding:8px 12px 10px 16px;border-top:1px solid var(--c-rule)}
+.fl{flex:1;min-width:0;display:flex}
+.acct{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 2px;border-radius:6px;font-size:12px;font-weight:500;color:var(--c-ink-2)}
+.av{width:16px;height:16px;border-radius:50%;background:oklch(62% 0.12 160);color:oklch(18% 0.02 160);font-size:10px;font-weight:700;display:grid;place-items:center;flex:none}
+.plan{font-size:10px;font-weight:500;padding:0 6px;border-radius:99px;background:var(--c-track);color:var(--c-ink-3);line-height:15px}
+.chev{color:var(--c-ink-3);flex:none}
+.ib{width:26px;height:26px;border-radius:6px;display:grid;place-items:center;color:var(--c-ink-2);position:relative}
+.ib:hover{background:oklch(32% 0.02 270);color:var(--c-ink)}
+.ib svg{width:15px;height:15px}
+.tr-svg{display:block;width:100%;height:44px;margin-top:8px}
+.tr-area{fill:var(--c-fill);opacity:.14}
+.tr-line{fill:none;stroke:var(--c-fill);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.tr-target{stroke:var(--c-ink-3);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke}
+.tr-dot{fill:var(--c-ink)}
+.tr-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--c-ink-3);margin-top:3px}
+.tr-deltas{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11px;color:var(--c-ink-3)}
+.tr-deltas b{font-weight:600}
+.tr-deltas .down{color:var(--c-cool)} .tr-deltas .up{color:var(--c-warn)}
+.seg{display:inline-flex;background:var(--c-track);border-radius:6px;padding:2px}
+.seg span{padding:1px 8px;border-radius:4px;font-size:11px;color:var(--c-ink-3);cursor:pointer}
+.seg span.on{background:oklch(40% 0.02 270);color:var(--c-ink)}
+.rng{display:none} .rng.on{display:block}
+.notes{flex:1 1 300px;max-width:480px;font-size:14px;line-height:1.55}
+.notes li{margin-bottom:6px}
+.wrapx{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}
+
+.ins{margin:0 10px 10px;padding:9px 11px 10px;border-radius:9px;background:oklch(25% 0.02 270);box-shadow:inset 0 0 0 1px oklch(100% 0 0 / .05)}
+.ins-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.ins-k{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--c-fill)}
+.ins-nav{display:flex;align-items:center;gap:2px}
+.ins-n{font-size:10px;color:var(--c-ink-3);margin-right:4px}
+.ins-nav button{font:inherit;font-size:14px;line-height:1;width:20px;height:18px;border:0;border-radius:4px;background:transparent;color:var(--c-ink-2);cursor:pointer}
+.ins-nav button:hover{background:var(--c-track);color:var(--c-ink)}
+.ins-t{font-size:12px;line-height:1.4;color:var(--c-ink-2)}
+.ins-t b{color:var(--c-ink);font-weight:600}
+.pjs{margin-top:8px;display:flex;flex-direction:column;gap:2px}
+.pj{display:grid;grid-template-columns:8px minmax(0,1fr) 96px 44px 10px;gap:8px;align-items:center;padding:4px 0;font-size:12px;border-radius:4px}
+.pj:hover{background:var(--c-track)}
+.pj-dot{width:8px;height:8px;border-radius:50%}
+.pj-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-sp{display:block;width:96px;height:18px}
+.pj-v{text-align:right;color:var(--c-ink-2)}
+.pj-c{color:var(--c-ink-3)}
+.lay{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start}
+.notes2{flex:1 1 300px;max-width:480px;font-size:14px;line-height:1.55}
+.notes2 li{margin-bottom:6px}
+</style>
+<h2>cp2 + insights + top projects</h2>
+<p class="subtitle">Real data, Fri Nov 13, 3:00 PM EST. All three insights were computed from the ledger. Use ‹ › to page through them.</p>
+<div class="lay">
+<div class="qp">
+  <div class="qp-head"><span class="qp-title">Quota Ledger</span><span class="qp-live">Live · 4s ago</span></div>
+  <div class="ins">
+    <div class="ins-top"><span class="ins-k" id="ins-k">Concentration</span><span class="ins-nav"><span class="ins-n" id="ins-n">1 of 3</span><button onclick="insStep(-1)" aria-label="Previous insight">‹</button><button onclick="insStep(1)" aria-label="Next insight">›</button></span></div>
+    <div class="ins-t" id="ins-t"><b>One session did half the work.</b> agent-skills · feat/reviewing-skills used <b>35.1M</b> in 6h: 48% of all spend and 33% of today's budget.</div>
+  </div>
+  <div class="qp-sec">
+    <div class="qp-row"><span><span class="qp-lbl">Burn rate</span><span class="qp-verdict v-cool">quiet right now</span></span><span class="qp-val">1.8M/h</span></div>
+    <div class="rng on" id="r6"><svg class="tr-svg" viewBox="0 0 308 44" preserveAspectRatio="none">
+      <path d="M0.0 28.1 L13.4 20.8 L26.8 10.0 L40.2 11.8 L53.6 27.2 L67.0 33.3 L80.3 12.6 L93.7 4.0 L107.1 9.2 L120.5 13.4 L133.9 30.3 L147.3 40.8 L160.7 40.9 L174.1 40.7 L187.5 41.0 L200.9 41.0 L214.3 39.7 L227.7 37.9 L241.0 32.6 L254.4 30.8 L267.8 30.0 L281.2 29.1 L294.6 37.0 L308.0 40.1 L308 44 L0 44 Z" class="tr-area"/>
+      <path d="M0.0 28.1 L13.4 20.8 L26.8 10.0 L40.2 11.8 L53.6 27.2 L67.0 33.3 L80.3 12.6 L93.7 4.0 L107.1 9.2 L120.5 13.4 L133.9 30.3 L147.3 40.8 L160.7 40.9 L174.1 40.7 L187.5 41.0 L200.9 41.0 L214.3 39.7 L227.7 37.9 L241.0 32.6 L254.4 30.8 L267.8 30.0 L281.2 29.1 L294.6 37.0 L308.0 40.1" class="tr-line"/>
+      <path d="M0 37.1 H308" class="tr-target"/>
+      <circle cx="308" cy="40.1" r="2.6" class="tr-dot"/>
+    </svg>
+    <div class="tr-axis"><span>9:00 AM</span><span>target 4.4M/h</span><span>now</span></div></div>
+    <div class="rng" id="r24"><svg class="tr-svg" viewBox="0 0 308 44" preserveAspectRatio="none">
+      <path d="M0.0 42.0 L3.2 42.0 L6.5 42.0 L9.7 42.0 L13.0 42.0 L16.2 42.0 L19.5 42.0 L22.7 42.0 L25.9 42.0 L29.2 42.0 L32.4 42.0 L35.7 42.0 L38.9 42.0 L42.1 42.0 L45.4 42.0 L48.6 42.0 L51.9 42.0 L55.1 42.0 L58.4 42.0 L61.6 42.0 L64.8 42.0 L68.1 42.0 L71.3 42.0 L74.6 42.0 L77.8 42.0 L81.1 42.0 L84.3 42.0 L87.5 42.0 L90.8 42.0 L94.0 42.0 L97.3 42.0 L100.5 42.0 L103.7 42.0 L107.0 42.0 L110.2 42.0 L113.5 42.0 L116.7 42.0 L120.0 42.0 L123.2 42.0 L126.4 42.0 L129.7 42.0 L132.9 42.0 L136.2 42.0 L139.4 42.0 L142.7 42.0 L145.9 42.0 L149.1 42.0 L152.4 42.0 L155.6 42.0 L158.9 38.7 L162.1 38.6 L165.3 40.5 L168.6 36.4 L171.8 37.7 L175.1 42.0 L178.3 42.0 L181.6 42.0 L184.8 42.0 L188.0 42.0 L191.3 42.0 L194.5 42.0 L197.8 42.0 L201.0 42.0 L204.3 42.0 L207.5 42.0 L210.7 29.0 L214.0 7.0 L217.2 11.8 L220.5 26.7 L223.7 29.8 L226.9 28.9 L230.2 27.1 L233.4 28.1 L236.7 20.8 L239.9 10.0 L243.2 11.8 L246.4 27.2 L249.6 33.3 L252.9 12.6 L256.1 4.0 L259.4 9.2 L262.6 13.4 L265.9 30.3 L269.1 40.8 L272.3 40.9 L275.6 40.7 L278.8 41.0 L282.1 41.0 L285.3 39.7 L288.5 37.9 L291.8 32.6 L295.0 30.8 L298.3 30.0 L301.5 29.1 L304.8 37.0 L308.0 40.1 L308 44 L0 44 Z" class="tr-area"/>
+      <path d="M0.0 42.0 L3.2 42.0 L6.5 42.0 L9.7 42.0 L13.0 42.0 L16.2 42.0 L19.5 42.0 L22.7 42.0 L25.9 42.0 L29.2 42.0 L32.4 42.0 L35.7 42.0 L38.9 42.0 L42.1 42.0 L45.4 42.0 L48.6 42.0 L51.9 42.0 L55.1 42.0 L58.4 42.0 L61.6 42.0 L64.8 42.0 L68.1 42.0 L71.3 42.0 L74.6 42.0 L77.8 42.0 L81.1 42.0 L84.3 42.0 L87.5 42.0 L90.8 42.0 L94.0 42.0 L97.3 42.0 L100.5 42.0 L103.7 42.0 L107.0 42.0 L110.2 42.0 L113.5 42.0 L116.7 42.0 L120.0 42.0 L123.2 42.0 L126.4 42.0 L129.7 42.0 L132.9 42.0 L136.2 42.0 L139.4 42.0 L142.7 42.0 L145.9 42.0 L149.1 42.0 L152.4 42.0 L155.6 42.0 L158.9 38.7 L162.1 38.6 L165.3 40.5 L168.6 36.4 L171.8 37.7 L175.1 42.0 L178.3 42.0 L181.6 42.0 L184.8 42.0 L188.0 42.0 L191.3 42.0 L194.5 42.0 L197.8 42.0 L201.0 42.0 L204.3 42.0 L207.5 42.0 L210.7 29.0 L214.0 7.0 L217.2 11.8 L220.5 26.7 L223.7 29.8 L226.9 28.9 L230.2 27.1 L233.4 28.1 L236.7 20.8 L239.9 10.0 L243.2 11.8 L246.4 27.2 L249.6 33.3 L252.9 12.6 L256.1 4.0 L259.4 9.2 L262.6 13.4 L265.9 30.3 L269.1 40.8 L272.3 40.9 L275.6 40.7 L278.8 41.0 L282.1 41.0 L285.3 39.7 L288.5 37.9 L291.8 32.6 L295.0 30.8 L298.3 30.0 L301.5 29.1 L304.8 37.0 L308.0 40.1" class="tr-line"/>
+      <path d="M0 37.1 H308" class="tr-target"/>
+      <circle cx="308" cy="40.1" r="2.6" class="tr-dot"/>
+    </svg>
+    <div class="tr-axis"><span>3:00 PM</span><span>target 4.4M/h</span><span>now</span></div></div>
+    <div class="tr-deltas"><span>vs 30m ago <b class="down">↓ 85%</b> · vs 1h ago <b class="down">↓ 83%</b></span>
+      <span class="seg"><span class="on" onclick="rng(this,'r6')">6h</span><span onclick="rng(this,'r24')">24h</span></span></div>
+  </div>
+  <div class="qp-sec">
+    <div class="qp-row"><span><span class="qp-lbl">Week</span><span class="qp-verdict v-ok">on target</span></span><span class="qp-val">27%</span></div>
+    <div class="qp-bar"><i class="week" style="width:27%"></i><i class="ghost" style="left:27%;width:70%"></i><s style="left:95%"></s></div>
+    <div class="qp-meta"><span class="tok">167M / 620M</span><span>resets Tue 2 PM</span></div>
+    <div class="qp-note">Heading for <b>~97%</b> at reset. Right where you want to be.</div>
+  </div>
+  <div class="qp-sec">
+    <div class="qp-row"><span><span class="qp-lbl">Today</span><span class="qp-verdict v-mute">burst, week absorbs it</span></span><span class="qp-val">1.6×</span></div>
+    <div class="qp-bar"><i style="width:82%"></i><b style="left:50%"></b></div>
+    <div class="qp-meta"><span class="tok">109M / 107M</span><span>since 12 AM</span></div>
+    <div class="qp-hist"><i class="z tl" data-tip="12:00 AM – 1:00 AM · 0M"></i><i class="z tl" data-tip="1:00 AM – 2:00 AM · 0M"></i><i class="z tl" data-tip="2:00 AM – 3:00 AM · 0M"></i><i class="tl" data-tip="3:00 AM – 4:00 AM · 2.1M" style="height:1px"></i><i class="" data-tip="4:00 AM – 5:00 AM · 2M" style="height:1px"></i><i class="z " data-tip="5:00 AM – 6:00 AM · 0M"></i><i class="z " data-tip="6:00 AM – 7:00 AM · 0M"></i><i class="" data-tip="7:00 AM – 8:00 AM · 19.7M" style="height:12px"></i><i class="" data-tip="8:00 AM – 9:00 AM · 12.3M" style="height:7px"></i><i class="" data-tip="9:00 AM – 10:00 AM · 23.4M" style="height:14px"></i><i class="" data-tip="10:00 AM – 11:00 AM · 21.3M" style="height:13px"></i><i class="" data-tip="11:00 AM – 12:00 PM · 13.5M" style="height:8px"></i><i class="" data-tip="12:00 PM – 1:00 PM · 1M" style="height:1px"></i><i class="" data-tip="1:00 PM – 2:00 PM · 7M" style="height:4px"></i><i class="" data-tip="2:00 PM – 3:00 PM · 6.8M" style="height:4px"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i><i class="z"></i></div>
+  </div>
+  <div class="qp-sec">
+    <div class="qp-row"><span><span class="qp-lbl">6h</span><span class="qp-verdict v-mute">burst, week absorbs it</span></span><span class="qp-val">2.7×</span></div>
+    <div class="qp-bar"><i style="width:100%"></i><b style="left:50%"></b></div>
+    <div class="qp-meta"><span class="tok">73M / 27M</span><span>9 AM – 3 PM</span></div>
+    <div class="qp-hist"><i class="tl" data-tip="9:00 AM – 9:15 AM · 3.2M" style="height:4px"></i><i class="tl" data-tip="9:15 AM – 9:30 AM · 6.5M" style="height:9px"></i><i class="tl" data-tip="9:30 AM – 9:45 AM · 8.1M" style="height:11px"></i><i class="tl" data-tip="9:45 AM – 10:00 AM · 5.6M" style="height:7px"></i><i class="" data-tip="10:00 AM – 10:15 AM · 1.1M" style="height:1px"></i><i class="" data-tip="10:15 AM – 10:30 AM · 2.9M" style="height:4px"></i><i class="" data-tip="10:30 AM – 10:45 AM · 10.5M" style="height:14px"></i><i class="" data-tip="10:45 AM – 11:00 AM · 6.8M" style="height:9px"></i><i class="" data-tip="11:00 AM – 11:15 AM · 8.2M" style="height:11px"></i><i class="" data-tip="11:15 AM – 11:30 AM · 4.9M" style="height:7px"></i><i class="" data-tip="11:30 AM – 11:45 AM · 0.5M" style="height:1px"></i><i class="" data-tip="11:45 AM – 12:00 PM · 0.1M" style="height:1px"></i><i class="" data-tip="12:00 PM – 12:15 PM · 0.5M" style="height:1px"></i><i class="" data-tip="12:15 PM – 12:30 PM · 0.1M" style="height:1px"></i><i class="" data-tip="12:30 PM – 12:45 PM · 0.3M" style="height:1px"></i><i class="" data-tip="12:45 PM – 1:00 PM · 0.1M" style="height:1px"></i><i class="" data-tip="1:00 PM – 1:15 PM · 0.9M" style="height:1px"></i><i class="" data-tip="1:15 PM – 1:30 PM · 0.9M" style="height:1px"></i><i class="" data-tip="1:30 PM – 1:45 PM · 3.4M" style="height:5px"></i><i class="" data-tip="1:45 PM – 2:00 PM · 1.7M" style="height:2px"></i><i class="tr" data-tip="2:00 PM – 2:15 PM · 3.7M" style="height:5px"></i><i class="tr" data-tip="2:15 PM – 2:30 PM · 2.2M" style="height:3px"></i><i class="tr" data-tip="2:30 PM – 2:45 PM · 0.1M" style="height:1px"></i><i class="tr" data-tip="2:45 PM – 3:00 PM · 0.8M" style="height:1px"></i></div>
+  </div>
+  <div class="qp-sec">
+    <div class="qp-row"><span class="qp-lbl">Top projects</span><span class="seg"><span class="on">6h</span><span>Today</span><span>Week</span></span></div>
+    <div class="pjs"><div class="pj"><span class="pj-dot" style="background:var(--c-fill)"></span><span class="pj-n">agent-skills</span><svg class="pj-sp" viewBox="0 0 96 18" preserveAspectRatio="none"><path d="M0.0 12.4 L4.2 8.3 L8.3 9.8 L12.5 11.0 L16.7 15.4 L20.9 12.9 L25.0 2.0 L29.2 7.4 L33.4 6.0 L37.6 10.1 L41.7 16.5 L45.9 17.0 L50.1 16.8 L54.3 17.0 L58.4 17.0 L62.6 17.0 L66.8 17.0 L71.0 17.0 L75.1 17.0 L79.3 17.0 L83.5 17.0 L87.7 17.0 L91.8 17.0 L96.0 16.0" fill="none" stroke="var(--c-fill)" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg><span class="pj-v">53.5M</span><span class="pj-c">›</span></div><div class="pj"><span class="pj-dot" style="background:var(--c-ok)"></span><span class="pj-n">agent-harness</span><svg class="pj-sp" viewBox="0 0 96 18" preserveAspectRatio="none"><path d="M0.0 17.0 L4.2 16.6 L8.3 17.0 L12.5 17.0 L16.7 17.0 L20.9 17.0 L25.0 17.0 L29.2 17.0 L33.4 16.9 L37.6 17.0 L41.7 16.8 L45.9 17.0 L50.1 17.0 L54.3 16.9 L58.4 16.5 L62.6 16.8 L66.8 15.7 L71.0 15.7 L75.1 12.2 L79.3 14.5 L83.5 12.6 L87.7 14.5 L91.8 16.8 L96.0 16.9" fill="none" stroke="var(--c-ok)" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg><span class="pj-v">13.1M</span><span class="pj-c">›</span></div><div class="pj"><span class="pj-dot" style="background:var(--c-ink-3)"></span><span class="pj-n">other</span><span class="pj-sp"></span><span class="pj-v">6.4M</span><span class="pj-c">›</span></div></div>
+  </div>
+  <div class="qp-foot2">
+    <div class="fl"><span class="acct"><span class="av">m</span>main<span class="plan">Ultra</span><svg class="chev" width="8" height="12" viewBox="0 0 8 12"><path d="M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <span class="ib" data-tip="Incidents"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M8 2 14.5 13.5h-13Z"/><path d="M8 6.5v3M8 11.4v.1" stroke-linecap="round"/></svg></span><span class="ib" data-tip="Open Dashboard"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 11V8M8 11V6M11 11V9"/></svg></span><span class="ib" data-tip="Settings, Pause alerts, Quit"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="5.2" stroke-width="2.4" stroke-dasharray="2.04 2.04"/><circle cx="8" cy="8" r="4" stroke-width="1.3"/><circle cx="8" cy="8" r="1.6" stroke-width="1.3"/></svg></span>
+  </div>
+</div>
+
+<div class="notes2">
+<h3>What's new</h3>
+<ul>
+<li><b>Insights card</b> sits under the header. The newest is shown first, and ‹ › pages back through older ones. It's separate from incidents: insights are observations, incidents need action. When an incident is open, its red banner sits above this card.</li>
+<li><b>Top projects</b> borrows C's style: a color per project and a sparkline of its spend, with 6h · Today · Week tabs. The › on each row opens that project.</li>
+<li><b>Drill-down path:</b> project, then its sessions, then one session (startup vs per-turn, by model, agent and tool, and the subagent fan-out with its cost).</li>
+</ul>
+</div>
+</div>
+<script>
+const INS = [{"kind":"Concentration","text":"<b>One session did half the work.</b> agent-skills · feat/reviewing-skills used <b>35.1M</b> in 6h: 48% of all spend and 33% of today's budget."},{"kind":"Fan-out","text":"<b>29 subagents in 10 minutes.</b> The same session fanned out at 10:22 AM. Startup cost was 14% of its 46.6M."},{"kind":"Trend","text":"<b>Quiet after a burst.</b> 1.8M/h now, down 85% from 30 minutes ago. Target is 4.4M/h."}];
+let insI = 0;
+function insStep(d){
+  insI = (insI + d + INS.length) % INS.length;
+  document.getElementById('ins-k').textContent = INS[insI].kind;
+  document.getElementById('ins-t').innerHTML = INS[insI].text;
+  document.getElementById('ins-n').textContent = (insI + 1) + ' of ' + INS.length;
+}
+</script>
+<script>
+function rng(el,id){
+  el.parentElement.querySelectorAll('span').forEach(s=>s.classList.toggle('on',s===el));
+  document.querySelectorAll('.rng').forEach(d=>d.classList.toggle('on',d.id===id));
+}
+</script>

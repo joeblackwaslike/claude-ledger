@@ -1,0 +1,92 @@
+<style>
+.qm-wrap{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.qm-pop{width:360px;max-width:100%;background:#1c1f2b;color:#e8eaf2;border-radius:14px;padding:14px;font:13px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.qm-pop *{box-sizing:border-box}
+.qm-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.qm-h b{font-size:15px}
+.qm-pill{font-size:11px;padding:3px 9px;border-radius:99px;font-weight:600;white-space:nowrap}
+.warn{background:#3a2f12;color:#ffc857;border:1px solid #6b5416}
+.ok{background:#12301f;color:#5be3a0;border:1px solid #1f6b45}
+.cool{background:#16263f;color:#7aa2ff;border:1px solid #2a4777}
+.neutral{background:#2b3042;color:#c9cde0;border:1px solid #3d4460}
+.qm-dim{color:#8e93a8;font-size:12px}
+.qm-blk{background:#262a3a;border-radius:10px;padding:10px 11px;margin-top:8px}
+.qm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.qm-lbl{font-size:11px;letter-spacing:.06em;color:#8e93a8;font-weight:700}
+.qm-num{font-size:17px;font-weight:700}
+.qm-meter{height:12px;border-radius:6px;background:#343a50;position:relative;margin:8px 0 3px}
+.qm-meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.qm-meter .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;border-radius:1px}
+.qm-meter .cush{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed #ffc857}
+.qm-scale{display:flex;justify-content:space-between;font-size:10px;color:#6f7590;margin-bottom:6px}
+.qm-line{font-size:12px;color:#c9cde0;margin-top:4px}
+.qm-hist{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:6px}
+.qm-hist i{flex:1;background:#7aa2ff;border-radius:2px 2px 0 0;min-height:1px;opacity:.85}
+.qm-hist i.f{background:#343a50;opacity:.5;min-height:2px}
+.qm-card{background:#262a3a;border-radius:10px;padding:9px 11px;margin-top:8px}
+.qm-rowi{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #2f3446}
+.qm-rowi:first-child{border-top:0}
+.qm-rowi .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-rowi .v{width:46px;text-align:right;color:#b8bdd1}
+.qm-mini{width:70px;height:6px;border-radius:3px;background:#343a50;position:relative;overflow:hidden}
+.qm-mini i{position:absolute;left:0;top:0;bottom:0;background:#7aa2ff}
+.qm-foot{display:flex;align-items:center;gap:8px;margin-top:12px}
+.qm-live{flex:1;font-size:12px;color:#8e93a8}
+.qm-live b{color:#5be3a0}
+.qm-btn{text-align:center;padding:7px 12px;border-radius:99px;background:#2b3042;font-size:12px}
+.qm-notes{flex:1 1 300px;max-width:520px;font-size:14px;line-height:1.5}
+.qm-notes h3{margin-top:0}
+.qm-notes li{margin-bottom:8px}
+</style>
+
+<h2>Speed against a 95% target</h2>
+<p class="subtitle">Same real moment: Thu Nov 13, 3:00 PM EST. Target is 95% used at reset. "1.0×" means the speed that lands you exactly there.</p>
+
+<div class="qm-wrap">
+<div class="qm-pop">
+  <div class="qm-h"><b>Quota Ledger</b><span class="qm-pill cool">ROOM TO SPEND</span></div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">THIS WEEK</span><span class="qm-num">27% <span class="qm-dim">used · resets Tue 2 PM</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:27%;background:#5be3a0"></div><div class="fill" style="left:27%;width:43%;background:#5be3a0;opacity:.25;border-radius:0 6px 6px 0"></div><div class="cush" style="left:95%"></div></div>
+    <div class="qm-scale"><span>0%</span><span>on course for ~70%</span><span>95% target</span></div>
+    <div class="qm-line">At your last-24h speed you'd finish around <b>70%</b>. That leaves 25 points unused, so you could go <b>1.6× faster</b>.</div>
+  </div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">TODAY · THU</span><span class="qm-num">1.0× <span class="qm-dim">target</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:50.5%;background:#7aa2ff"></div><div class="tick" style="left:50%"></div></div>
+    <div class="qm-scale"><span>0×</span><span>1×</span><span>2×</span></div>
+    <div class="qm-chips"><span class="qm-pill ok">RIGHT ON TARGET</span></div>
+    <div class="qm-hist" title="per hour, midnight to now"><i style="height:1px"></i><i style="height:1px"></i><i style="height:1px"></i><i style="height:2px"></i><i style="height:2px"></i><i style="height:1px"></i><i style="height:1px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:22px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:1px"></i><i style="height:7px"></i><i style="height:6px"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></div>
+  </div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">LAST 6 HOURS</span><span class="qm-num">1.7× <span class="qm-dim">target</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:84.5%;background:#7aa2ff"></div><div class="tick" style="left:50%"></div></div>
+    <div class="qm-scale"><span>0×</span><span>1×</span><span>2×</span></div>
+    <div class="qm-chips"><span class="qm-pill neutral">BURST · WEEK CAN ABSORB IT</span></div>
+    <div class="qm-hist" title="per hour, last 6h"><i style="height:22px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:1px"></i><i style="height:7px"></i><i style="height:6px"></i></div>
+  </div>
+
+  <div class="qm-card">
+    <div class="qm-dim" style="margin-bottom:4px">Where this week went (% of weekly quota)</div>
+    <div class="qm-rowi"><span class="n">agent-skills</span><div class="qm-mini"><i style="width:100%"></i></div><span class="v">17.8%</span></div>
+    <div class="qm-rowi"><span class="n">agent-harness</span><div class="qm-mini"><i style="width:22%"></i></div><span class="v">4.0%</span></div>
+    <div class="qm-rowi"><span class="n">personal-agent-skills</span><div class="qm-mini"><i style="width:6%"></i></div><span class="v">1.0%</span></div>
+  </div>
+
+  <div class="qm-foot"><span class="qm-live"><b>●</b> live · updated 4s ago</span><span class="qm-btn">Snooze alerts</span><span class="qm-btn">Dashboard</span></div>
+</div>
+
+<div class="qm-notes">
+<h3>What changed</h3>
+<ul>
+<li><b>Week is on top and is the only bar that sets the color.</b> Solid green is used, faint green is where you're heading, and the dashed line is the 95% target.</li>
+<li><b>Today and 6 hours show speed</b>, with the tick at 1.0×. Past the tick means faster than target.</li>
+<li><b>The target moves.</b> It's recalculated from what's left, so a light Mon–Wed raises it and catching up shows as normal.</li>
+<li><b>The old rule fired a pace alert at this moment. This one doesn't.</b> The 6-hour burst was 1.7×, but the week was on course for ~70%, so the badge says "room to spend".</li>
+<li><b>It turns amber</b> only when the week's course passes 100%, and the line then says when you'd run out ("Runs out Sun 3 AM, 2 days early").</li>
+</ul>
+</div>
+</div>

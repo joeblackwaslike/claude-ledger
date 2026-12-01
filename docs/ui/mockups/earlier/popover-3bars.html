@@ -1,0 +1,93 @@
+<style>
+.qm-wrap{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.qm-pop{width:360px;max-width:100%;background:#1c1f2b;color:#e8eaf2;border-radius:14px;padding:14px;font:13px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.qm-pop *{box-sizing:border-box}
+.qm-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.qm-h b{font-size:15px}
+.qm-pill{font-size:11px;padding:3px 9px;border-radius:99px;font-weight:600;white-space:nowrap}
+.warn{background:#3a2f12;color:#ffc857;border:1px solid #6b5416}
+.ok{background:#12301f;color:#5be3a0;border:1px solid #1f6b45}
+.cool{background:#16263f;color:#7aa2ff;border:1px solid #2a4777}
+.hot{background:#3a1717;color:#ff7b7b;border:1px solid #6b2626}
+.qm-dim{color:#8e93a8;font-size:12px}
+.qm-blk{background:#262a3a;border-radius:10px;padding:10px 11px;margin-top:8px}
+.qm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.qm-lbl{font-size:11px;letter-spacing:.06em;color:#8e93a8;font-weight:700}
+.qm-num{font-size:17px;font-weight:700}
+.qm-meter{height:12px;border-radius:6px;background:#343a50;position:relative;margin:8px 0 6px;overflow:visible}
+.qm-meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.qm-meter .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;border-radius:1px}
+.qm-meter .seg{position:absolute;top:0;bottom:0;width:1px;background:#1c1f2b;opacity:.9}
+.qm-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.qm-hist{display:flex;align-items:flex-end;gap:2px;height:24px;margin-top:6px}
+.qm-hist i{flex:1;background:#7aa2ff;border-radius:2px 2px 0 0;min-height:1px;opacity:.85}
+.qm-hist i.f{background:#343a50;opacity:.5;min-height:2px}
+.qm-card{background:#262a3a;border-radius:10px;padding:9px 11px;margin-top:8px}
+.qm-card.alert{border-left:3px solid #ffc857}
+.qm-rowi{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #2f3446}
+.qm-rowi:first-child{border-top:0}
+.qm-rowi .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-rowi .v{width:46px;text-align:right;color:#b8bdd1}
+.qm-mini{width:70px;height:6px;border-radius:3px;background:#343a50;position:relative;overflow:hidden}
+.qm-mini i{position:absolute;left:0;top:0;bottom:0;background:#7aa2ff}
+.qm-foot{display:flex;align-items:center;gap:8px;margin-top:12px}
+.qm-live{flex:1;font-size:12px;color:#8e93a8}
+.qm-live b{color:#5be3a0}
+.qm-btn{text-align:center;padding:7px 12px;border-radius:99px;background:#2b3042;font-size:12px}
+.qm-notes{flex:1 1 300px;max-width:520px;font-size:14px;line-height:1.5}
+.qm-notes h3{margin-top:0}
+.qm-notes li{margin-bottom:8px}
+</style>
+
+<h2>Three bars: 6 hours, today, this week</h2>
+<p class="subtitle">Real ledger numbers from Thu Nov 13, 3:00 PM EST, mid-burst (Nov 18 had no activity). Each bar carries its own pace verdict, and the two shorter bars say what their rate means for the week.</p>
+
+<div class="qm-wrap">
+<div class="qm-pop">
+  <div class="qm-h"><b>Quota Ledger</b><span class="qm-pill warn">PACE ALERT</span></div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">LAST 6H · 12–6 PM</span><span class="qm-num">11M <span class="qm-dim">of 36M</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:31%;background:#7aa2ff"></div><div class="tick" style="left:50%"></div></div>
+    <div class="qm-chips"><span class="qm-pill cool">UNDER PACE</span><span class="qm-pill hot">this rate → 142% by reset</span></div>
+    <div class="qm-hist" title="per hour"><i style="height:1px"></i><i style="height:7px"></i><i style="height:7px"></i><i class="f"></i><i class="f"></i><i class="f"></i></div>
+  </div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">TODAY · THU</span><span class="qm-num">86M <span class="qm-dim">of 149M · 62M left</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:58%;background:#7aa2ff"></div><div class="tick" style="left:62.5%"></div></div>
+    <div class="qm-chips"><span class="qm-pill ok">ON PACE</span><span class="qm-pill ok">this rate → 70% by reset</span></div>
+    <div class="qm-hist" title="per hour, midnight to now"><i style="height:1px"></i><i style="height:1px"></i><i style="height:1px"></i><i style="height:2px"></i><i style="height:2px"></i><i style="height:1px"></i><i style="height:1px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:24px"></i><i style="height:22px"></i><i style="height:15px"></i><i style="height:1px"></i><i style="height:7px"></i><i style="height:7px"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></div>
+  </div>
+
+  <div class="qm-blk">
+    <div class="qm-top"><span class="qm-lbl">THIS WEEK</span><span class="qm-num">27% <span class="qm-dim">used</span></span></div>
+    <div class="qm-meter"><div class="fill" style="width:27%;background:#5be3a0"></div>
+      <div class="seg" style="left:14.3%"></div><div class="seg" style="left:28.6%"></div><div class="seg" style="left:42.9%"></div><div class="seg" style="left:57.1%"></div><div class="seg" style="left:71.4%"></div><div class="seg" style="left:85.7%"></div>
+      <div class="tick" style="left:43.5%"></div></div>
+    <div class="qm-chips"><span class="qm-pill cool">UNDER EVEN PACE</span><span class="qm-dim">resets Tue 2:00 PM · 3d 23h left</span></div>
+  </div>
+
+  <div class="qm-card alert">Pace alert since 2:14 PM. The morning burst (7–11 AM) puts you on course for about 102% before Tuesday's reset.</div>
+
+  <div class="qm-card">
+    <div class="qm-dim" style="margin-bottom:4px">Where this week went (% of weekly quota)</div>
+    <div class="qm-rowi"><span class="n">agent-skills</span><div class="qm-mini"><i style="width:100%"></i></div><span class="v">17.8%</span></div>
+    <div class="qm-rowi"><span class="n">agent-harness</span><div class="qm-mini"><i style="width:22%"></i></div><span class="v">4.0%</span></div>
+    <div class="qm-rowi"><span class="n">personal-agent-skills</span><div class="qm-mini"><i style="width:6%"></i></div><span class="v">1.0%</span></div>
+  </div>
+
+  <div class="qm-foot"><span class="qm-live"><b>●</b> live · updated 4s ago</span><span class="qm-btn">Snooze alerts</span><span class="qm-btn">Dashboard</span></div>
+</div>
+
+<div class="qm-notes">
+<h3>How to read it</h3>
+<ul>
+<li><b>Bar fill</b> is what you've used of that window's budget. The 6-hour and daily budgets are carved from what's left of the week.</li>
+<li><b>White tick</b> is how far through the window you are. Fill left of the tick means under pace, right of it means over.</li>
+<li><b>"this rate → X% by reset"</b>: if you kept spending at this window's rate until Tuesday, the week would end at X%. The 6-hour rate (142%) is the burst, the day's rate (70%) is the smoother trend.</li>
+<li><b>Little histograms</b> show quota spent per hour. You can see the 7–11 AM burst that tripped the alert.</li>
+<li><b>Refresh is gone.</b> A live dot shows data age, and the second button is Snooze alerts.</li>
+</ul>
+</div>
+</div>

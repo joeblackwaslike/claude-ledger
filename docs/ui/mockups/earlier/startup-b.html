@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Startup cost: option B with drill-down</title>
+<style>
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 */
+:root{--bg:oklch(19% 0.012 270);--panel:oklch(23% 0.015 270);--rule:oklch(32% 0.015 270);--ink:oklch(94% 0.005 270);--ink-2:oklch(78% 0.01 270);--ink-3:oklch(62% 0.012 270);--once:oklch(80% 0.07 300);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--mono:"SF Mono",ui-monospace,Menlo,monospace}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 var(--font);padding:24px 20px 40px}
+h1{font-size:18px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink-3);margin:0 0 18px;max-width:980px}
+.opt{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:16px 18px;max-width:980px}
+.hero{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.tile{flex:1 1 160px;border:1px solid var(--rule);border-radius:10px;padding:9px 11px}
+.tile span{display:block;font-size:11px;color:var(--ink-3)}.tile b{display:block;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;margin:1px 0}
+.tile em{font-style:normal;font-size:11px;color:var(--ink-3)}.tile.sep{border-style:dashed}
+.scroll{overflow-x:auto}
+.rows{display:grid;grid-template-columns:minmax(14em,1.3fr) minmax(8em,1fr) 4.4em 5em 5.2em;gap:6px 12px;align-items:center;min-width:620px}
+.hd{font-size:10.5px;color:var(--ink-3);text-align:right}.hd.l{text-align:left}
+.nm{min-width:0;color:var(--ink-2)}.nm b{font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm.top b{color:var(--ink)}.nm.top.open b::before{content:"▾ ";color:var(--ink-3)}.nm.top.shut b::before{content:"▸ ";color:var(--ink-3)}
+.nm.k1{padding-left:16px}.nm.k2{padding-left:32px}.nm.k1 b,.nm.k2 b{font-size:12.5px}
+.nm.k1.open b::before{content:"▾ ";color:var(--ink-3)}
+.lvl{display:inline-block;font-size:10px;color:var(--ink-3);border:1px solid var(--rule);border-radius:5px;padding:0 5px;margin-right:6px;vertical-align:1px;font-weight:500}
+.src{display:block;font:11px/1.35 var(--mono);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:11px;min-width:0}.bar i{display:block;height:100%;border-radius:2px;background:var(--once);min-width:2px}
+.k1+.bar i,.k2+.bar i{opacity:.7}
+.v{font-variant-numeric:tabular-nums;text-align:right;color:var(--ink-2);white-space:nowrap}
+.sep-row{grid-column:1/-1;border-top:1px solid var(--rule);height:0;margin:2px 0}
+.foot{margin-top:18px;color:var(--ink-3);font-size:11.5px;max-width:980px}
+</style></head><body>
+<h1>Startup cost: option B, drilled down</h1>
+<p class="sub">Real session: ai-review-bot 4ca962c7, 829 model calls. The hook commands, skill sources and agent sources come from the transcript. Token sizes are estimates (see the note at the bottom). Instructions, Hooks, Skills and Agents are expanded here; in the app each row opens and closes.</p>
+<section class="opt">
+<div class="hero">
+<div class="tile"><span>Startup size</span><b>117.9K</b><em>tokens in one startup</em></div>
+<div class="tile"><span>First call</span><b>103K</b><em>weighted · 79.7K written, 38.2K cached</em></div>
+<div class="tile sep"><span>Carried, separately</span><b>9.8M</b><em>weighted over 828 later calls</em></div>
+</div>
+<div class="scroll"><div class="rows">
+<span class="hd l">Category</span><span class="hd l">Share of one startup</span><span class="hd">Tokens</span><span class="hd">First call</span><span class="hd">Carried</span>
+
+<span class="nm top shut"><b>Tool definitions</b></span><span class="bar"><i style="width:100%"></i></span><span class="v">40.7K</span><span class="v">10.0K</span><span class="v">3.37M</span>
+<span class="sep-row"></span>
+
+<span class="nm top open"><b>Instructions</b></span><span class="bar"><i style="width:67.8%"></i></span><span class="v">27.6K</span><span class="v">34.5K</span><span class="v">2.29M</span>
+<span class="nm k1"><b><span class="lvl">Repo level</span>ai-review-bot/CLAUDE.md</b><span class="src">~/github/joeblackwaslike/ai-review-bot/CLAUDE.md</span></span><span class="bar"><i style="width:36.4%"></i></span><span class="v">14.8K</span><span class="v">18.5K</span><span class="v">1.23M</span>
+<span class="nm k1 open"><b><span class="lvl">User level</span>3 sources</b></span><span class="bar"><i style="width:28.3%"></i></span><span class="v">11.5K</span><span class="v">14.3K</span><span class="v">949K</span>
+<span class="nm k2"><b>AGENTS.md</b><span class="src">~/.claude/AGENTS.md → agent-harness/dist/AGENTS.md</span></span><span class="bar"><i style="width:25.3%"></i></span><span class="v">10.3K</span><span class="v">12.9K</span><span class="v">853K</span>
+<span class="nm k2"><b>9 rules files</b><span class="src">~/.claude/rules → agent-harness/rules/common/*.md</span></span><span class="bar"><i style="width:2.7%"></i></span><span class="v">1.1K</span><span class="v">1.4K</span><span class="v">91K</span>
+<span class="nm k2"><b>CLAUDE.md</b><span class="src">~/.claude/CLAUDE.md → agent-harness/dist/CLAUDE.md</span></span><span class="bar"><i style="width:.3%"></i></span><span class="v">&lt;0.1K</span><span class="v">0.1K</span><span class="v">5K</span>
+<span class="nm k1"><b><span class="lvl">Memory</span>MEMORY.md</b><span class="src">~/.claude/projects/…ai-review-bot/memory/MEMORY.md</span></span><span class="bar"><i style="width:1.7%"></i></span><span class="v">0.7K</span><span class="v">0.9K</span><span class="v">58K</span>
+<span class="sep-row"></span>
+
+<span class="nm top open"><b>Hook output (14 at SessionStart)</b></span><span class="bar"><i style="width:51.1%"></i></span><span class="v">20.8K</span><span class="v">26.0K</span><span class="v">1.72M</span>
+<span class="nm k1"><b>lessons-learned lesson protocol</b><span class="src">node ~/github/…/lessons-learned/hooks/session-start-lesson-protocol…</span></span><span class="bar"><i style="width:11.5%"></i></span><span class="v">4.7K</span><span class="v">5.9K</span><span class="v">389K</span>
+<span class="nm k1"><b>i-have-adhd ruleset</b><span class="src">"Checking i-have-adhd always-on flag..."</span></span><span class="bar"><i style="width:10.6%"></i></span><span class="v">4.3K</span><span class="v">5.4K</span><span class="v">356K</span>
+<span class="nm k1"><b>ponytail mode</b><span class="src">"Loading ponytail mode..."</span></span><span class="bar"><i style="width:6.9%"></i></span><span class="v">2.8K</span><span class="v">3.5K</span><span class="v">232K</span>
+<span class="nm k1"><b>bd prime</b><span class="src">/opt/homebrew/bin/bd prime</span></span><span class="bar"><i style="width:5.7%"></i></span><span class="v">2.3K</span><span class="v">2.9K</span><span class="v">190K</span>
+<span class="nm k1"><b>claude-mem context</b><span class="src">claude-mem hook claude-code context</span></span><span class="bar"><i style="width:3.7%"></i></span><span class="v">1.5K</span><span class="v">1.9K</span><span class="v">124K</span>
+<span class="nm k1"><b>superpowers session-start</b><span class="src">${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd session-start</span></span><span class="bar"><i style="width:2.7%"></i></span><span class="v">1.1K</span><span class="v">1.4K</span><span class="v">91K</span>
+<span class="nm k1"><b>8 more</b><span class="src">serena, mistake-mining, ECC (1 error), claude-mem start, …</span></span><span class="bar"><i style="width:10.1%"></i></span><span class="v">4.1K</span><span class="v">5.1K</span><span class="v">339K</span>
+<span class="sep-row"></span>
+
+<span class="nm top open"><b>Skill listing (528 skills)</b></span><span class="bar"><i style="width:33.4%"></i></span><span class="v">13.6K</span><span class="v">17.0K</span><span class="v">1.13M</span>
+<span class="nm k1"><b>No plugin prefix · 392</b><span class="src">~/.claude/skills (incl. ECC), project, built-in</span></span><span class="bar"><i style="width:19.2%"></i></span><span class="v">7.8K</span><span class="v">9.8K</span><span class="v">646K</span>
+<span class="nm k1"><b>agent-skills · 35</b><span class="src">plugin</span></span><span class="bar"><i style="width:7.1%"></i></span><span class="v">2.9K</span><span class="v">3.6K</span><span class="v">240K</span>
+<span class="nm k1"><b>superpowers · 15</b><span class="src">plugin</span></span><span class="bar"><i style="width:2.2%"></i></span><span class="v">0.9K</span><span class="v">1.1K</span><span class="v">75K</span>
+<span class="nm k1"><b>personal-agent-skills · 5</b><span class="src">plugin</span></span><span class="bar"><i style="width:2%"></i></span><span class="v">0.8K</span><span class="v">1.0K</span><span class="v">66K</span>
+<span class="nm k1"><b>claude-mem · 30</b><span class="src">plugin</span></span><span class="bar"><i style="width:1.2%"></i></span><span class="v">0.5K</span><span class="v">0.6K</span><span class="v">41K</span>
+<span class="nm k1"><b>5 more plugins · 42</b><span class="src">lessons, firecrawl, cc-recall, ponytail, codex</span></span><span class="bar"><i style="width:1.7%"></i></span><span class="v">0.7K</span><span class="v">0.9K</span><span class="v">58K</span>
+<span class="sep-row"></span>
+
+<span class="nm top open"><b>Agent listing (81 agents)</b></span><span class="bar"><i style="width:16%"></i></span><span class="v">6.5K</span><span class="v">8.1K</span><span class="v">538K</span>
+<span class="nm k1"><b>User level · 80</b><span class="src">~/.claude/agents (incl. ECC)</span></span><span class="bar"><i style="width:15.7%"></i></span><span class="v">6.4K</span><span class="v">8.0K</span><span class="v">531K</span>
+<span class="nm k1"><b>codex · 1</b><span class="src">plugin</span></span><span class="bar"><i style="width:.3%"></i></span><span class="v">0.1K</span><span class="v">0.1K</span><span class="v">7K</span>
+<span class="sep-row"></span>
+
+<span class="nm top shut"><b>Deferred tool list</b></span><span class="bar"><i style="width:8.8%"></i></span><span class="v">3.6K</span><span class="v">4.5K</span><span class="v">298K</span>
+<span class="nm top shut"><b>System prompt</b></span><span class="bar"><i style="width:6.4%"></i></span><span class="v">2.6K</span><span class="v">0.3K</span><span class="v">215K</span>
+<span class="nm top shut"><b>MCP instructions</b></span><span class="bar"><i style="width:4.9%"></i></span><span class="v">2.0K</span><span class="v">2.5K</span><span class="v">166K</span>
+<span class="nm top shut"><b>Environment, date, model</b></span><span class="bar"><i style="width:1.2%"></i></span><span class="v">0.5K</span><span class="v">0.6K</span><span class="v">41K</span>
+</div></div>
+</section>
+<p class="foot">Estimates. Sizes come from each startup piece's text length, scaled to the 117.9K the API reported for the first reply. This mockup measures whole transcript records, which include metadata the model never sees. The skill listing record is 52K characters, but the text actually sent is about 29K, so Skills is probably overstated here. The real view will measure only the text that was sent. The split within Skills and Agents uses that sent text. Weighting uses API price ratios (cache write 1.25×, cache read 0.1×); whether the quota uses the same ratios is unverified. "User level" means the file loads for every project, whether it sits in ~/.claude or is linked there from another repo.</p>
+</body></html>
