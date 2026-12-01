@@ -49,7 +49,7 @@ const freshlyWritten = (path: string, graceMs: number): boolean => {
 };
 
 export function acquireLock(path: string, pid = process.pid, opts: LockOpts = {}): LockResult {
-  const match = opts.match ?? "quota-ledger";
+  const match = opts.match ?? "claude-ledger";
   const grace = opts.unreadableGraceMs ?? 5000;
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;

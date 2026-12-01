@@ -1,3 +1,4 @@
+import { chmodSync, mkdirSync } from "node:fs";
 import { homedir, setPriority } from "node:os";
 import { join } from "node:path";
 import pkg from "../package.json";
@@ -72,7 +73,7 @@ export function defaultDeps(
       try {
         runFit(l, now);
       } catch (e) {
-        console.error(`quota-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
+        console.error(`claude-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
       reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined);
       return activeAlerts(l).length;
@@ -81,9 +82,11 @@ export function defaultDeps(
 }
 
 export async function main(config: Config = defaultConfig()): Promise<void> {
+  mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
+  chmodSync(config.dataDir, 0o700);
   const lock = acquireLock(config.lockPath);
   if (!lock.acquired) {
-    console.error(`quota-ledger: already running (pid ${lock.pid})`);
+    console.error(`claude-ledger: already running (pid ${lock.pid})`);
     return;
   }
   setPriority(process.pid, 10);
@@ -93,7 +96,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     ingest: async (l, f) => (await ingestFile(l, f, {})).rows,
     log,
   });
-  const poller = new QuotaPoller({ ledger, log: (m) => log(`quota-ledger: ${m}`) });
+  const poller = new QuotaPoller({ ledger, log: (m) => log(`claude-ledger: ${m}`) });
   const server = await startSocketServer(
     config.socketDir,
     apiHandler({ ledger, poller, version: pkg.version }),
@@ -113,7 +116,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   try {
     batches = backfillBatches(config.transcriptsRoot);
   } catch (e) {
-    log(`quota-ledger: backfill walk failed (${e instanceof Error ? e.name : "unknown"})`);
+    log(`claude-ledger: backfill walk failed (${e instanceof Error ? e.name : "unknown"})`);
   }
   startLoop({
     ledger,
@@ -127,7 +130,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
           await ingestFile(ledger, f, {});
         } catch (e) {
           if ((e as { code?: string })?.code !== "ENOENT")
-            log(`quota-ledger: ingest failed (${e instanceof Error ? e.name : "unknown"})`);
+            log(`claude-ledger: ingest failed (${e instanceof Error ? e.name : "unknown"})`);
         }
       }
     },

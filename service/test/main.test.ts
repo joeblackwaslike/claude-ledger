@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatStatus } from "../bin/status";
@@ -149,8 +149,26 @@ describe("defaultConfig", () => {
 });
 
 describe("main", () => {
+  test("the data folder is 0700 even when the socket fails to start", async () => {
+    const dataDir = join(dir, "data");
+    const blocker = join(dir, "blocker");
+    writeFileSync(blocker, "");
+    const config = {
+      ...defaultConfig({ CLAUDE_LEDGER_DIR: dataDir }),
+      socketDir: join(blocker, "s"),
+    };
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      await expect(main(config)).rejects.toThrow();
+    } finally {
+      console.error = original;
+    }
+    expect(statSync(dataDir).mode & 0o777).toBe(0o700);
+  });
+
   test("a second service exits without touching the live socket", async () => {
-    const holder = Bun.spawn(["bun", "-e", "setTimeout(() => {}, 30000)", "quota-ledger"]);
+    const holder = Bun.spawn(["bun", "-e", "setTimeout(() => {}, 30000)", "claude-ledger-service"]);
     const config = defaultConfig({ CLAUDE_LEDGER_DIR: dir });
     const lock = acquireLock(config.lockPath, holder.pid);
     expect(lock.acquired).toBe(true);

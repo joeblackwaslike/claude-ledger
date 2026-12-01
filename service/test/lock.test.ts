@@ -48,3 +48,14 @@ test("an empty lock file is respected when fresh and reclaimed when older than 5
   utimesSync(p, old, old);
   expect(acquireLock(p).acquired).toBe(true);
 });
+
+test("a lock held by a live claude-ledger-service process is not stolen", () => {
+  const p = lockPath();
+  const holder = Bun.spawn(["bun", "-e", "setTimeout(() => {}, 30000)", "claude-ledger-service"]);
+  try {
+    expect(acquireLock(p, holder.pid).acquired).toBe(true);
+    expect(acquireLock(p)).toEqual({ acquired: false, pid: holder.pid });
+  } finally {
+    holder.kill();
+  }
+});
