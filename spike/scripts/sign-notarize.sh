@@ -31,16 +31,21 @@ fi
 
 rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
-result="$(xcrun notarytool submit "$zip" --keychain-profile "$profile" --wait 2>&1)"
+rc=0
+result="$(xcrun notarytool submit "$zip" --keychain-profile "$profile" --wait 2>&1)" || rc=$?
 echo "$result"
-if ! grep -q "status: Accepted" <<<"$result"; then
+if (( rc != 0 )) || ! grep -qE '^ *status: Accepted$' <<<"$result"; then
   id="$(awk '/^ *id:/ {print $2; exit}' <<<"$result")"
-  xcrun notarytool log "$id" --keychain-profile "$profile" || true
-  echo "notarization not accepted" >&2
+  if [[ -n "$id" ]]; then
+    xcrun notarytool log "$id" --keychain-profile "$profile" || true
+  fi
+  echo "notarization failed (exit $rc)" >&2
   exit 1
 fi
 
 xcrun stapler staple "$app"
 rm -f "$zip"
 ditto -c -k --keepParent "$app" "$zip"
-spctl -a -vv -t exec "$app"
+final="$(spctl -a -vv -t exec "$app" 2>&1)" || true
+echo "$final"
+grep -q 'source=Notarized Developer ID' <<<"$final" || { echo "app is not accepted as Notarized Developer ID" >&2; exit 1; }
