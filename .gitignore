@@ -4,3 +4,5 @@ build/
 *.app
 *.zip
 .DS_Store
+.worktrees/
+.superpowers/
