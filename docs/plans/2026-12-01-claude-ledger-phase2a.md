@@ -185,6 +185,34 @@
 - [ ] **Step 4: Run, expect PASS.**
 - [ ] **Step 5: Commit** `feat(app): Settings window and pause alerts`
 
+### Task 10: Deliver alerts as macOS notifications
+
+Added after the final review: production passes a no-op notifier, so alerts never reach the user and Pause alerts silences nothing. The spec says warning and critical incidents notify, and allows the Notifications permission. Runs before Task 9.
+
+**Files:**
+- Create: `service/src/outbox.ts`, `app/Sources/ClaudeLedger/Notifier.swift`
+- Modify: `service/src/alerts.ts` (`alertMessage` copy), `service/src/main.ts` (real notifier), `service/src/api.ts` (routes), `service/src/ledger.ts` (migration), `app/Sources/ClaudeLedger/Model.swift` (status loop), `app/Sources/ClaudeLedger/SettingsView.swift`, `PRIVACY.md` (root and `app/Resources`)
+- Test: `service/test/outbox.test.ts`, `service/test/alerts.test.ts`, `service/test/api.test.ts`, `app/Tests/ClaudeLedgerTests/NotifierTests.swift`
+
+**Interfaces:**
+- Service:
+  - Table `notifications(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, delivered_ts TEXT)`.
+  - `queueNotification(ledger, kind, title, body, now)`; `pendingNotifications(ledger, now): {id, ts, kind, title, body}[]` (undelivered, at most 10, oldest first, rows older than 24 h excluded); `ackNotifications(ledger, ids: number[], now)`.
+  - `main.ts` passes a notifier that queues (mute already skips it).
+  - `GET /notifications` → `{ items: [...] }`; `POST /notifications/ack` body `{ "ids": [1, 2] }` → 200 `{ acked: n }`; 400 for a body that isn't a list of integers.
+  - `alertMessage` returns plain-English copy per kind (`pace`, `five_hour`, `runaway_rate`, `fan_out`, `repeat_tool`, `source_spike`) built from each condition's `detail`, title prefixed `Claude Ledger:`, no `key=value` text, no session IDs. Copy passes the humanizer rules (no dashes as connectors, no hype).
+- App:
+  - `protocol NotificationPosting { func authorization() async -> Authorization; func requestAuthorization() async -> Bool; func post(id: String, title: String, body: String) async }` with a `UNUserNotificationCenter` implementation and a test fake.
+  - Each 30 s status tick: `GET /notifications`; if items exist, request authorization the first time (`.alert, .sound`), post each, then ack all fetched ids (also when authorization is denied, so they don't pile up).
+  - Settings → Alerts shows notification permission state (`On`, `Off in System Settings` with a button opening the Notifications pane via `x-apple.systempreferences:com.apple.Notifications-Settings.extension`, `Not asked yet`).
+  - Per-notification Snooze is deferred to the incidents phase (gear Pause covers it now).
+
+- [ ] **Step 1: Failing tests.** Outbox: queue → pending → ack → empty; 24 h cutoff; max 10. Route: `/notifications` shape; ack 400 on `{"ids":"x"}`. `alertMessage` for each kind contains no `=` and no session id. Muted `reconcileAlerts` queues nothing. App: with a fake poster and a `SlowServer` serving two items, one tick posts both and acks both ids; with authorization denied it posts nothing and still acks; no tick fetches when the service is unreachable without crashing.
+- [ ] **Step 2: Run, expect FAIL.**
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run, expect PASS** (`bun test`, `bun run check`, `swift test --package-path app`).
+- [ ] **Step 5: Commit** `feat: deliver alerts as macOS notifications`
+
 ### Task 9: Build, notarize and live check
 
 **Files:**
