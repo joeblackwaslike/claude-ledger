@@ -1,6 +1,6 @@
 # Claude Ledger: design
 
-Status: draft for Joe's review, 2026-12-01. Not approved. Supersedes phases 3 and 5 of the [quota ledger epic](2026-11-10-quota-ledger-epic.md) and absorbs the approved [startup tab spec](2026-11-30-startup-tab-design.md) as one page of the app.
+Status: approved by Joe 2026-12-01. Supersedes phases 3 and 5 of the [quota ledger epic](2026-11-10-quota-ledger-epic.md) and absorbs the approved [startup tab spec](2026-11-30-startup-tab-design.md) as one page of the app.
 
 ## What this is
 
@@ -140,7 +140,7 @@ Retention: numbers are kept indefinitely. The database holds about 640 bytes per
 
 ## Menu bar and dropdown
 
-- **Title** (Joe: quota left; the rest is my call): the window that runs out first at the current pace, as `5h 38%` or `wk 62%`. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A dot means an open incident or a new finding.
+- **Title** (Joe: quota left; the rest is my call): the window that runs out first at the current pace, as `5h 38%` or `wk 62%`. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
 - **Dropdown:** the approved popover. From the top: a header with a live indicator and an incident banner, Recent insights with a pager, burn rate, meters for Week, Today and the short window, Projects, and a footer with the account chip and icons for incidents, dashboard and the gear menu. Full detail is in [DECISIONS.md](../../quota-ledger/ui/DECISIONS.md).
 - **Budget target:** 95% used at reset, rising to 100% in the last 24 hours.
 - **Project click** opens the dashboard as described above.

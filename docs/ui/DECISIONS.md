@@ -6,7 +6,7 @@ Where a later decision contradicts an earlier one, the later one wins.
 
 ## Menu bar title
 
-Shows quota left (Joe, 2026-12-01). The number is the window that runs out first at the current pace, labeled `5h` or `wk`. Ultra has no 5-hour window, so it shows the weekly one. The number turns amber, then red, as it gets low. A dot appears beside it when an alert or finding is waiting. Only "quota left" is Joe's; the rest is the assistant's proposal, not yet confirmed.
+Shows quota left (Joe, 2026-12-01). The number is the window that runs out first at the current pace, labeled `5h` or `wk`. Ultra has no 5-hour window, so it shows the weekly one. The number turns amber, then red, as it gets low. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01; it replaces the earlier dot). Only "quota left" is Joe's; the rest is the assistant's proposal, not yet confirmed.
 
 ## Popover (approved: `earlier/cp3-popover.html`, 2026-11-19)
 
