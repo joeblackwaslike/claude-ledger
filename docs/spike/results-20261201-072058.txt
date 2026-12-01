@@ -1,0 +1,41 @@
+user=test-user macOS=26.5.2 time=Tue Dec  1 07:20:58 EST 2026
+Installing Claude Code (official installer)…
+Setting up Claude Code...
+
+Checking installation…
+Installing Claude Code native build latest…
+Setting up launcher and shell integration…
+✔ Claude Code successfully installed!
+
+  Version: 2.1.333
+
+  Location: ~/.local/bin/claude
+
+
+  Next: Run claude to get started
+
+✅ Installation complete!
+
+claude: 2.1.333 (Claude Code)
+auth status exit: 0
+keychain item present: yes
+Installing the app as if downloaded…
+gatekeeper: /Users/test-user/Applications/Claude Ledger.app: accepted source=Notarized Developer ID origin=Developer ID Application: Joseph Black (67884GXE6F) 
+--- snapshot: after register
+health: {"ok":true}
+quota: {"state":"ok","fiveHour":{"usedPct":23,"resetsAt":"…"},"weekly":{"usedPct":22,"resetsAt":"…"}}
+service process: 30454 Contents/MacOS/claude-ledger-service
+launchd: 	state = running;	last exit code = (never exited);		state = active;		state = active;	job state = running;
+ANSWER: Did ANY password or Keychain dialog appear so far (other than 'open downloaded app' and Login Items)? -> n
+ANSWER: Does the menu bar title show a percentage (like 'wk 21%' or '5h 11%')? -> y
+ANSWER: Does the dashboard show both 'GET ok' and 'POST ok'? -> y
+Successfully logged out from your Anthropic account.
+quota after logout: {"state":"no-credentials"}
+auth status exit after app sign-in: 0
+--- snapshot: after app sign-in
+health: {"ok":true}
+quota: {"state":"ok","fiveHour":{"usedPct":23,"resetsAt":"…"},"weekly":{"usedPct":22,"resetsAt":"…"}}
+service process: 30454 Contents/MacOS/claude-ledger-service
+launchd: 	state = running;	last exit code = (never exited);		state = active;		state = active;	job state = running;
+ANSWER: Did the Sign in button complete the login? -> y
+ANSWER: Did ANY password or Keychain dialog appear during sign-in? -> n
