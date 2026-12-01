@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SocketInUseError, startSocketServer } from "./socket";
@@ -66,6 +66,14 @@ describe("startSocketServer", () => {
     const dir = tempDir();
     await start(dir);
     await expect(startSocketServer(dir, handler)).rejects.toBeInstanceOf(SocketInUseError);
+  });
+
+  test("tightens a pre-existing looser directory", async () => {
+    const dir = tempDir();
+    chmodSync(dir, 0o755);
+    const { path } = await start(dir);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
   test("quoted curl reaches it", async () => {

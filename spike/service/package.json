@@ -2,6 +2,6 @@
   "name": "claude-ledger-spike-service",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.0.0",
+  "packageManager": "pnpm@11.0.8",
   "engines": { "bun": "1.4.4" }
 }

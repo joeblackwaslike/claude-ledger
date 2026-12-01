@@ -22,6 +22,7 @@ export const startSocketServer = async (
   handler: (req: Request) => Response | Promise<Response>,
 ): Promise<{ path: string; stop(): void }> => {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
   const path = join(dir, "ledger.sock");
   if (existsSync(path)) {
     if (await answersHealth(path)) throw new SocketInUseError(path);
