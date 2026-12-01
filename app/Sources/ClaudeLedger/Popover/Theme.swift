@@ -42,14 +42,30 @@ enum Theme {
     static let md = Font.system(size: 13).monospacedDigit()
     static let lg = Font.system(size: 20, weight: .semibold).monospacedDigit()
 
-    /// Quiet verdict color: green when on target, blue when light, amber when over, gray without data.
+    static let crit = Color.red
+    static let onCrit = Color.white
+
+    static let tiny = Font.system(size: 9, weight: .bold)
+    static let pill = Font.system(size: 10, weight: .medium)
+    static let avatarInitial = Font.system(size: 10, weight: .bold)
+    static let icon = Font.system(size: 14)
+
+    static let verdictColors: [String: Color] = [
+        "on target": ok,
+        "on pace": ok,
+        "under target": cool,
+        "light day": cool,
+        "quiet right now": cool,
+        "over target": warn,
+        "over budget": warn,
+        "running hot": warn,
+        "burst, week absorbs it": ink3,
+        "not enough data yet": ink3,
+    ]
+
+    /// Quiet verdict color: green when on target, blue when light, amber when over, gray otherwise.
     static func verdict(_ text: String) -> Color {
-        switch text {
-        case "on target", "on pace": ok
-        case "under target", "light day": cool
-        case "over target", "over budget": warn
-        default: ink3
-        }
+        verdictColors[text] ?? ink3
     }
 }
 

@@ -96,8 +96,13 @@ extension Format {
     static func headerText(fetchedAt: Date?, now: Date) -> String {
         guard let fetchedAt else { return "Waiting for the service" }
         let age = max(0, now.timeIntervalSince(fetchedAt))
-        if age <= staleAfterSeconds { return "Live · \(Int(age))s ago" }
+        if isLive(fetchedAt: fetchedAt, now: now) { return "Live · \(Int(age))s ago" }
         return "Last update \(Int(age / 60))m ago"
+    }
+
+    static func isLive(fetchedAt: Date?, now: Date) -> Bool {
+        guard let fetchedAt else { return false }
+        return now.timeIntervalSince(fetchedAt) <= staleAfterSeconds
     }
 
     static func multiple(_ value: Double?) -> String {
@@ -123,14 +128,20 @@ final class PopoverModel: ObservableObject {
     @Published private(set) var payload: PopoverPayload?
     @Published private(set) var fetchedAt: Date?
     @Published var range = Range.sixHours {
-        didSet { if range != oldValue { Task { await refresh() } } }
+        didSet { if range != oldValue { refreshNow() } }
     }
     @Published var burnHours = 6 {
-        didSet { if burnHours != oldValue { Task { await refresh() } } }
+        didSet { if burnHours != oldValue { refreshNow() } }
     }
 
     var client: ServiceClient
     private var loop: Task<Void, Never>?
+    private var pending: Task<Void, Never>?
+
+    private func refreshNow() {
+        pending?.cancel()
+        pending = Task { await refresh() }
+    }
 
     init(client: ServiceClient = ServiceClient()) {
         self.client = client
@@ -152,8 +163,10 @@ final class PopoverModel: ObservableObject {
     }
 
     func refresh() async {
+        let (askedRange, askedBurn) = (range, burnHours)
         do {
-            let data = try await client.get("/popover?range=\(range.rawValue)&burn=\(burnHours)")
+            let data = try await client.get("/popover?range=\(askedRange.rawValue)&burn=\(askedBurn)")
+            guard askedRange == range, askedBurn == burnHours else { return }
             payload = try JSONDecoder().decode(PopoverPayload.self, from: data)
             fetchedAt = Date()
         } catch {

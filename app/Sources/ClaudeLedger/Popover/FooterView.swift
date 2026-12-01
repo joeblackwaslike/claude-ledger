@@ -70,14 +70,14 @@ struct AccountChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(String(account.name.prefix(1)).uppercased())
-                .font(.system(size: 10, weight: .bold))
+                .font(Theme.avatarInitial)
                 .foregroundStyle(Theme.avatarInk)
                 .frame(width: 16, height: 16)
                 .background(Circle().fill(Theme.avatar))
             Text(account.name).font(Theme.sm.weight(.medium)).foregroundStyle(Theme.ink2)
             if let plan = account.plan {
                 Text(plan)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Theme.pill)
                     .foregroundStyle(Theme.ink3)
                     .padding(.horizontal, 6)
                     .frame(height: 15)
@@ -93,11 +93,11 @@ struct CountBadge: View {
     var body: some View {
         if count > 0 {
             Text("\(count)")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white)
+                .font(Theme.tiny)
+                .foregroundStyle(Theme.onCrit)
                 .padding(.horizontal, 3)
                 .frame(minWidth: 12, minHeight: 12)
-                .background(Capsule().fill(Color.red))
+                .background(Capsule().fill(Theme.crit))
                 .offset(x: 7, y: -5)
         }
     }
@@ -106,7 +106,7 @@ struct CountBadge: View {
 struct FooterIconStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14))
+            .font(Theme.icon)
             .foregroundStyle(configuration.isPressed ? Theme.ink : Theme.ink2)
             .frame(width: 26, height: 26)
             .background(RoundedRectangle(cornerRadius: 6).fill(configuration.isPressed ? Theme.hover : .clear))

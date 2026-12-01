@@ -94,4 +94,36 @@ final class PopoverModelTests: XCTestCase {
         await model.refresh()
         XCTAssertNotNil(model.payload)
     }
+
+    func testIsLiveFollowsTheStaleThreshold() {
+        let now = Date()
+        XCTAssertTrue(Format.isLive(fetchedAt: now.addingTimeInterval(-90), now: now))
+        XCTAssertFalse(Format.isLive(fetchedAt: now.addingTimeInterval(-91), now: now))
+        XCTAssertFalse(Format.isLive(fetchedAt: nil, now: now))
+    }
+
+    func testEveryServiceVerdictHasAColorEntry() {
+        let verdicts = [
+            "on target", "under target", "over target", "light day", "on pace", "over budget",
+            "burst, week absorbs it", "not enough data yet", "quiet right now", "running hot",
+        ]
+        for verdict in verdicts {
+            XCTAssertNotNil(Theme.verdictColors[verdict], verdict)
+        }
+    }
+
+    func testASlowOlderReplyCannotOverwriteTheLatestRange() async throws {
+        let slowBody = String(decoding: try variant { $0["as_of"] = "slow" }, as: UTF8.self)
+        let fastBody = String(decoding: try variant { $0["as_of"] = "fast" }, as: UTF8.self)
+        let slow = try SlowServer(delay: 1, body: slowBody)
+        let fast = try SlowServer(delay: 0, body: fastBody)
+        let model = PopoverModel(client: ServiceClient(socketPath: slow.path))
+        let first = Task { await model.refresh() }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        model.client = ServiceClient(socketPath: fast.path)
+        model.range = .week
+        await first.value
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(model.payload?.asOf, "fast")
+    }
 }

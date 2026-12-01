@@ -43,7 +43,7 @@ struct PopoverView: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let text = Format.headerText(fetchedAt: popover.fetchedAt, now: context.date)
                 HStack(spacing: 6) {
-                    Circle().fill(text.hasPrefix("Live") ? Theme.ok : Theme.ink3).frame(width: 6, height: 6)
+                    Circle().fill(Format.isLive(fetchedAt: popover.fetchedAt, now: context.date) ? Theme.ok : Theme.ink3).frame(width: 6, height: 6)
                     Text(text)
                 }
                 .font(Theme.xs)
@@ -57,7 +57,7 @@ struct PopoverView: View {
 
     private var footer: some View {
         FooterView(
-            account: popover.payload?.account ?? .init(name: "main", plan: nil),
+            account: popover.payload?.account ?? .init(name: "—", plan: nil),
             incidentCount: popover.payload?.incidents.open ?? 0,
             isPaused: popover.payload?.pausedUntil != nil,
             onIncidents: {},
@@ -71,7 +71,7 @@ struct IncidentBanner: View {
     let incidents: PopoverPayload.Incidents
 
     var body: some View {
-        let color = incidents.worst == "critical" ? Color.red : Theme.warn
+        let color = incidents.worst == "critical" ? Theme.crit : Theme.warn
         Text(incidents.summary ?? "\(incidents.open) active")
             .font(Theme.sm.weight(.medium))
             .foregroundStyle(color)
