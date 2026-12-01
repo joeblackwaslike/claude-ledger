@@ -211,7 +211,10 @@ async function pauseBody(ledger: Ledger, req: Request, at: Date): Promise<Respon
   }
   if (body?.forever === true)
     return reply({ paused_until: pauseFor(ledger, at, { forever: true }) });
-  if (typeof body?.minutes === "number" && (ALLOWED_MINUTES as readonly number[]).includes(body.minutes))
+  if (
+    typeof body?.minutes === "number" &&
+    (ALLOWED_MINUTES as readonly number[]).includes(body.minutes)
+  )
     return reply({ paused_until: pauseFor(ledger, at, { minutes: body.minutes }) });
   return reply({ error: "expected minutes 15|60|360|1440, forever or resume" }, 400);
 }

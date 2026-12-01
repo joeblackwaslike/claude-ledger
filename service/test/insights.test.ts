@@ -203,6 +203,8 @@ describe("incidents", () => {
 
   test("includes the weekday when the quota runs out more than 24 hours away", () => {
     const summary = incidents(seed(0.5, 10_000_000, 6), NOW).summary;
-    expect(summary).toMatch(/^1 active alert · quota runs out ~(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (AM|PM)$/);
+    expect(summary).toMatch(
+      /^1 active alert · quota runs out ~(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (AM|PM)$/,
+    );
   });
 });

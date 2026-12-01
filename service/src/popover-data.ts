@@ -1,7 +1,7 @@
 import { burnProjections, latestFitUnits, latestResetsAt, latestSample } from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import type { Ledger } from "./ledger";
-import { colorFor } from "./project-colors";
+import { assignColors } from "./project-colors";
 import { countedRows, norm19, rowWeight, type Weighting, weightedTokens } from "./weights";
 
 const MIN = 6e4;
@@ -12,6 +12,8 @@ const NO_DATA = "not enough data yet";
 const SPARK_BUCKETS = 24;
 const ACTIVE_WINDOW_MS = 2 * HOUR;
 const MIN_FIVE_HOUR_FRACTION = 0.05;
+const FIVE_HOUR_STALE_MS = 15 * MIN;
+const UNATTRIBUTED = "\u0000none";
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
 
 export type HistBucket = { t0: string; t1: string; tokens: number };
@@ -95,6 +97,12 @@ function paceVerdict(multiple: number | null, weekOver: boolean): string {
   if (multiple < 0.8) return "light day";
   if (multiple <= 1.2) return "on pace";
   return weekOver ? "over budget" : "burst, week absorbs it";
+}
+
+function fiveHourVerdict(multiple: number | null): string {
+  if (multiple === null) return NO_DATA;
+  if (multiple < 0.8) return "light day";
+  return multiple <= 1.2 ? "on pace" : "over pace";
 }
 
 const emptyMeter = (label: string, hist: HistBucket[] | null = null): Meter => ({
@@ -195,15 +203,16 @@ function fiveHourMeter(ledger: Ledger, now: Date, c: WeekContext | null): Meter 
   const weighting = c?.weighting ?? latestFitUnits(ledger).weighting;
   const used = usedSince(ledger, new Date(startMs), now, weighting);
   const elapsed = (now.getTime() - startMs) / (5 * HOUR);
+  const stale = now.getTime() - Date.parse(`${norm19(five.ts)}Z`) > FIVE_HOUR_STALE_MS;
   const multiple =
-    elapsed >= MIN_FIVE_HOUR_FRACTION ? five.utilization / Math.min(elapsed, 1) : null;
+    !stale && elapsed >= MIN_FIVE_HOUR_FRACTION ? five.utilization / Math.min(elapsed, 1) : null;
   return {
     label: "5h",
     used,
     allowance: null,
-    percent: five.utilization * 100,
+    percent: stale ? null : five.utilization * 100,
     multiple,
-    verdict: paceVerdict(multiple, c ? weekIsOver(ledger, now, c) : false),
+    verdict: fiveHourVerdict(multiple),
     meta: [formatTokens(used), resetText(five.resetsAt)],
     hist: histogram(ledger, startMs, QUARTER, 20, weighting),
     note: null,
@@ -249,8 +258,16 @@ export function shortMeter(
   };
 }
 
-const isTempFolder = (name: string): boolean =>
-  ULID.test(name) || name.includes("/tmp") || name.includes("/private/var/folders");
+const isTempFolder = (name: string): boolean => ULID.test(name);
+
+function activeProjectCount(ledger: Ledger, now: Date): number {
+  const names = new Set<string>();
+  const from = new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString();
+  for (const r of countedRows(ledger, from, now.toISOString())) {
+    if (r.project) names.add(isTempFolder(r.project) ? "\u0000temp" : r.project);
+  }
+  return names.size;
+}
 
 function rangeStart(ledger: Ledger, now: Date, range: "6h" | "today" | "week"): Date {
   if (range === "6h") return new Date(now.getTime() - 6 * HOUR);
@@ -259,49 +276,43 @@ function rangeStart(ledger: Ledger, now: Date, range: "6h" | "today" | "week"): 
   return new Date(resetsAt ? (resetsAt - 7 * 86_400) * 1000 : now.getTime() - 7 * DAY);
 }
 
-type Acc = { name: string; tokens: number; first: string; spark: number[] };
+type Acc = { name: string; tokens: number; spark: number[] };
 
-/** Per-project usage over the range, biggest first, with stable colors and temp folders merged into one row. */
+/** Per-project usage over the range, biggest first, with stable colors, temp folders merged into one row and projectless usage as `unattributed`. */
 export function projects(ledger: Ledger, now: Date, range: "6h" | "today" | "week"): ProjectsView {
   const from = rangeStart(ledger, now, range);
   const { weighting } = latestFitUnits(ledger);
   const span = Math.max(1, now.getTime() - from.getTime());
   const byName = new Map<string, Acc>();
-  const activeNames = new Set<string>();
   const tempNames = new Set<string>();
-  const activeFrom = norm19(new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString());
   for (const r of countedRows(ledger, from.toISOString(), now.toISOString())) {
-    if (!r.project) continue;
-    const temp = isTempFolder(r.project);
-    if (temp) tempNames.add(r.project);
-    const key = temp ? "\u0000temp" : r.project;
+    const temp = r.project !== null && isTempFolder(r.project);
+    if (temp && r.project) tempNames.add(r.project);
+    const key = r.project === null ? UNATTRIBUTED : temp ? "\u0000temp" : r.project;
     const acc = byName.get(key) ?? {
-      name: r.project,
+      name: r.project ?? "unattributed",
       tokens: 0,
-      first: r.ts,
       spark: new Array<number>(SPARK_BUCKETS).fill(0),
     };
     const w = rowWeight(r, weighting);
     acc.tokens += w;
-    if (r.ts < acc.first) acc.first = r.ts;
     const idx = Math.min(
       SPARK_BUCKETS - 1,
       Math.floor(((Date.parse(`${norm19(r.ts)}Z`) - from.getTime()) / span) * SPARK_BUCKETS),
     );
     if (idx >= 0) acc.spark[idx] = (acc.spark[idx] ?? 0) + w;
     byName.set(key, acc);
-    if (norm19(r.ts) >= activeFrom) activeNames.add(temp ? "\u0000temp" : r.project);
   }
   const total = [...byName.values()].reduce((sum, a) => sum + a.tokens, 0);
-  const firstSeen = [...byName.entries()]
-    .filter(([key]) => key !== "\u0000temp")
-    .sort((a, b) => a[1].first.localeCompare(b[1].first));
-  const colors = new Map(firstSeen.map(([key, a]) => [key, colorFor(ledger, a.name)]));
+  const named = [...byName.entries()]
+    .filter(([key]) => !key.startsWith("\u0000"))
+    .map(([, a]) => a.name);
+  const colors = assignColors(ledger, named, now);
   const rows = [...byName.entries()].map(([key, a]): ProjectRow => {
     const temp = key === "\u0000temp";
     return {
       name: temp ? `temp folders (${tempNames.size})` : a.name,
-      color: temp ? null : (colors.get(key) ?? null),
+      color: key.startsWith("\u0000") ? null : (colors.get(a.name) ?? null),
       tokens: a.tokens,
       share: total > 0 ? a.tokens / total : 0,
       spark: a.spark,
@@ -310,5 +321,5 @@ export function projects(ledger: Ledger, now: Date, range: "6h" | "today" | "wee
     };
   });
   rows.sort((a, b) => b.tokens - a.tokens);
-  return { active: activeNames.size, rows };
+  return { active: activeProjectCount(ledger, now), rows };
 }

@@ -147,6 +147,11 @@ export class Ledger {
     } catch (e) {
       if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
     }
+    try {
+      this.db.exec("ALTER TABLE project_colors ADD COLUMN last_seen TEXT");
+    } catch (e) {
+      if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
+    }
   }
 
   upsertUsage(r: UsageRow): void {
