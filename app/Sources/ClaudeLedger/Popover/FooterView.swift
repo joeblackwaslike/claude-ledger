@@ -43,6 +43,8 @@ struct FooterView: View {
                 .overlay(alignment: .topTrailing) { CountBadge(count: incidentCount) }
                 .frame(width: 26, height: 26)
                 .help(incidentSummary ?? "No incidents")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(incidentCount == 1 ? "1 active alert" : "\(incidentCount) active alerts")
             gearMenu
         }
     }
@@ -74,6 +76,7 @@ struct FooterView: View {
         .frame(width: 26, height: 26)
         .foregroundStyle(Theme.ink2)
         .help(isPaused ? "Settings (alerts paused)" : "Settings")
+        .accessibilityLabel(isPaused ? "Settings, alerts paused" : "Settings")
     }
 }
 

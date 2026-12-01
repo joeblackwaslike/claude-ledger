@@ -5,7 +5,6 @@ struct PopoverView: View {
     @ObservedObject var model: Model
     @ObservedObject var popover: PopoverModel
     @AppStorage("showHistograms") private var showHistograms = true
-    @Environment(\.openWindow) private var openWindow
 
     init(model: Model) {
         self.model = model
@@ -31,6 +30,13 @@ struct PopoverView: View {
                 PopoverSection { MeterView(meter: payload.today, kind: .pace, showHistogram: showHistograms) }
                 PopoverSection { MeterView(meter: payload.short, kind: .pace, showHistogram: showHistograms) }
                 PopoverSection { ProjectsView(projects: payload.projects, range: $popover.range) }
+            }
+            if let error = popover.pauseError {
+                Text(error)
+                    .font(Theme.sm)
+                    .foregroundStyle(Theme.warn)
+                    .padding(.horizontal, Theme.s4)
+                    .padding(.vertical, Theme.s1)
             }
             PopoverSection { footer }
         }
@@ -68,10 +74,7 @@ struct PopoverView: View {
             incidentCount: popover.payload?.incidents.open ?? 0,
             isPaused: popover.payload?.pausedUntil != nil,
             incidentSummary: popover.payload?.incidents.summary,
-            onSettings: {
-                NSApp.activate(ignoringOtherApps: true)
-                openWindow(id: SettingsView.windowID)
-            },
+            onSettings: { SettingsWindowController.shared.show(model: model) },
             onPause: { choice in Task { await model.pause(choice) } }
         )
     }

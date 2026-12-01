@@ -2,22 +2,6 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-extension Format {
-    /// The Alerts pause line: `Alerts on`, `Paused until 3:15 PM` (with the weekday once past today) or `Paused until turned back on`.
-    static func pauseText(_ pausedUntil: String?, now: Date, timeZone: TimeZone = .current) -> String {
-        guard let pausedUntil else { return "Alerts on" }
-        if pausedUntil == "forever" { return "Paused until turned back on" }
-        guard let until = parseISO(pausedUntil) else { return "Alerts on" }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = calendar.isDate(until, inSameDayAs: now) ? "h:mm a" : "EEE h:mm a"
-        return "Paused until \(formatter.string(from: until))"
-    }
-}
-
 /// The main-app login item, injectable so tests never touch `SMAppService`.
 struct LoginProvider {
     var status: () -> SMAppService.Status
@@ -61,8 +45,6 @@ final class SettingsModel: ObservableObject {
 }
 
 struct SettingsView: View {
-    static let windowID = "settings"
-
     @ObservedObject var model: Model
     @ObservedObject private var popover: PopoverModel
     @StateObject private var settings = SettingsModel()
@@ -127,5 +109,30 @@ struct SettingsView: View {
         case .notRegistered: "Service not registered"
         case .unreachable: "Service not responding"
         }
+    }
+}
+
+/// Owns the single Settings window so it is created on first use and never at launch.
+@MainActor
+final class SettingsWindowController {
+    static let shared = SettingsWindowController()
+
+    private(set) var window: NSWindow?
+
+    /// Shows the Settings window, creating it on first call and reusing it afterwards.
+    func show(model: Model) {
+        let window = window ?? makeWindow(model: model)
+        self.window = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow(model: Model) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+        window.title = "Claude Ledger Settings"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
     }
 }

@@ -129,6 +129,7 @@ final class PopoverModel: ObservableObject {
 
     @Published private(set) var payload: PopoverPayload?
     @Published private(set) var fetchedAt: Date?
+    @Published var pauseError: String?
     @Published var range = Range.sixHours {
         didSet { if range != oldValue { refreshNow() } }
     }
@@ -171,6 +172,7 @@ final class PopoverModel: ObservableObject {
             guard askedRange == range, askedBurn == burnHours else { return }
             payload = try JSONDecoder().decode(PopoverPayload.self, from: data)
             fetchedAt = Date()
+            pauseError = nil
         } catch {
             logger.error("popover refresh failed: \(String(describing: error), privacy: .public)")
         }

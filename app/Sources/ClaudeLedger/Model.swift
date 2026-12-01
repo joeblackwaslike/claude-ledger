@@ -270,6 +270,8 @@ final class Model: ObservableObject {
             await popover.refresh()
         } catch {
             logger.error("pause request failed: \(String(describing: error), privacy: .public)")
+            await popover.refresh()
+            popover.pauseError = "Couldn't pause alerts. The service didn't answer."
         }
     }
 

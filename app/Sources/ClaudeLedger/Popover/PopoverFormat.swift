@@ -59,6 +59,18 @@ extension Format {
         max(0, min(centerX - tipWidth / 2, containerWidth - tipWidth))
     }
 
+    /// The Alerts pause line: `Alerts on`, `Paused until 3:15 PM` (with the weekday once past today), `Paused until turned back on`, or `Paused` when the end time is unreadable.
+    static func pauseText(_ pausedUntil: String?, now: Date, timeZone: TimeZone = .current) -> String {
+        guard let pausedUntil else { return "Alerts on" }
+        if pausedUntil == "forever" { return "Paused until turned back on" }
+        guard let until = parseISO(pausedUntil) else { return "Paused" }
+        guard until > now else { return "Alerts on" }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let format = calendar.isDate(until, inSameDayAs: now) ? "h:mm a" : "EEE h:mm a"
+        return "Paused until \(clockFormatter(format, timeZone).string(from: until))"
+    }
+
     /// A plan name for display: `max` becomes `Max`.
     static func planName(_ raw: String) -> String {
         raw.prefix(1).uppercased() + raw.dropFirst()

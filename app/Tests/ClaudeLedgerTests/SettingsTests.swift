@@ -24,7 +24,19 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(Format.pauseText("forever", now: now, timeZone: utc), "Paused until turned back on")
         XCTAssertEqual(Format.pauseText("2026-12-01T15:15:00.000Z", now: now, timeZone: utc), "Paused until 3:15 PM")
         XCTAssertEqual(Format.pauseText("2026-12-02T15:15:00.000Z", now: now, timeZone: utc), "Paused until Wed 3:15 PM")
-        XCTAssertEqual(Format.pauseText("garbage", now: now, timeZone: utc), "Alerts on")
+        XCTAssertEqual(Format.pauseText("garbage", now: now, timeZone: utc), "Paused")
+        XCTAssertEqual(Format.pauseText("2026-12-01T13:00:00.000Z", now: now, timeZone: utc), "Alerts on")
+    }
+
+    func testSettingsWindowControllerIsASingletonAndLazy() {
+        XCTAssertTrue(SettingsWindowController.shared === SettingsWindowController.shared)
+        XCTAssertNil(SettingsWindowController.shared.window)
+    }
+
+    func testFailedPauseRefreshesAndReportsUntilNextSuccessfulRefresh() async {
+        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"))
+        await model.pause(.minutes(15))
+        XCTAssertEqual(model.popover.pauseError, "Couldn't pause alerts. The service didn't answer.")
     }
 
     func testStartAtLoginReflectsInjectedStatusAndOnlyActsOnToggle() {
