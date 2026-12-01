@@ -16,6 +16,7 @@ export type CountedRow = {
   sessionId: string | null;
   agentId: string | null;
   model: string | null;
+  project: string | null;
   input: number;
   output: number;
   cacheWrite5m: number;
@@ -44,7 +45,7 @@ export const norm19 = (ts: string): string => ts.slice(0, 19);
 export function countedRows(ledger: Ledger, fromIso: string, toIso: string): CountedRow[] {
   return ledger.db
     .query(
-      `SELECT ts, source, session_id AS sessionId, agent_id AS agentId, model,
+      `SELECT ts, source, session_id AS sessionId, agent_id AS agentId, model, project,
               COALESCE(input, 0) AS input, COALESCE(output, 0) AS output,
               COALESCE(cache_write_5m, 0) AS cacheWrite5m, COALESCE(cache_write_1h, 0) AS cacheWrite1h,
               COALESCE(cache_read, 0) AS cacheRead
