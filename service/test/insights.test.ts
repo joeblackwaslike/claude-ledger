@@ -105,6 +105,23 @@ describe("insights", () => {
   });
 });
 
+describe("insights with unreadable alert detail", () => {
+  test("a fan_out row whose detail is null or invalid JSON still yields an insight", () => {
+    const l = new Ledger(":memory:");
+    const raw = (key: string, detail: string) =>
+      l.db
+        .query(
+          "INSERT INTO alerts (kind, key, state, first_ts, last_ts, notified_ts, detail) VALUES ('fan_out', ?, 'active', ?, ?, ?, ?)",
+        )
+        .run(key, ago(MIN), ago(MIN), ago(MIN), detail);
+    raw("a", "null");
+    raw("b", "{not json");
+    const out = insights(l, NOW);
+    expect(out).toHaveLength(2);
+    expect(out.every((i) => i.lead === "Many subagents in 10 minutes.")).toBe(true);
+  });
+});
+
 describe("burnVerdict", () => {
   test("classifies by multiple of the target rate", () => {
     expect(burnVerdict(10, 100)).toBe("quiet right now");
@@ -155,5 +172,37 @@ describe("incidents", () => {
     l.upsertUsage(row({ input: 60_000_000, ts: ago(2 * 60 * MIN) }));
     alert(l, "pace", "7d", {});
     expect(incidents(l, NOW).summary).toMatch(/^1 active alert · quota runs out ~\d{1,2} (AM|PM)$/);
+  });
+
+  const seed = (utilization: number, tokens: number, resetDays: number): Ledger => {
+    const l = new Ledger(":memory:");
+    l.insertMeter([
+      {
+        ts: ago(MIN).slice(0, 19),
+        source: "poll",
+        window: "7d",
+        utilization,
+        resetsAt: Date.parse(NOW.toISOString()) / 1000 + resetDays * 86_400,
+        status: null,
+      },
+    ]);
+    l.db
+      .query(
+        "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES (?, NULL, 1000000, 'fresh', 0.05, 12, 'fitted')",
+      )
+      .run(ago(60 * MIN));
+    l.upsertUsage(row({ input: tokens, ts: ago(2 * 60 * MIN) }));
+    alert(l, "pace", "7d", {});
+    return l;
+  };
+
+  test("omits the run-out suffix once utilization has reached 100%", () => {
+    expect(incidents(seed(1, 60_000_000, 3), NOW).summary).toBe("1 active alert");
+    expect(incidents(seed(1.2, 60_000_000, 3), NOW).summary).toBe("1 active alert");
+  });
+
+  test("includes the weekday when the quota runs out more than 24 hours away", () => {
+    const summary = incidents(seed(0.5, 10_000_000, 6), NOW).summary;
+    expect(summary).toMatch(/^1 active alert · quota runs out ~(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (AM|PM)$/);
   });
 });

@@ -41,6 +41,15 @@ function sessionLabel(ledger: Ledger, sessionId: string): string {
   return [r?.project, r?.branch].filter(Boolean).join(" · ") || "an unnamed session";
 }
 
+function parseDetail(detail: string | null): Record<string, unknown> {
+  try {
+    const parsed: unknown = detail ? JSON.parse(detail) : {};
+    return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 function fanoutInsights(ledger: Ledger, now: Date): Insight[] {
   const from = new Date(now.getTime() - 6 * HOUR).toISOString();
   const rows = ledger.db
@@ -49,7 +58,7 @@ function fanoutInsights(ledger: Ledger, now: Date): Insight[] {
     )
     .all(from) as { key: string; lastTs: string; detail: string | null }[];
   return rows.map((r) => {
-    const subagents = (r.detail ? JSON.parse(r.detail) : {}).subagents;
+    const subagents = parseDetail(r.detail).subagents;
     return {
       kind: "fanout",
       lead: `${typeof subagents === "number" ? subagents : "Many"} subagents in 10 minutes.`,
@@ -135,8 +144,15 @@ export function burnVerdict(ratePerHour: number, target: number | null): string 
   return multiple <= 1.2 ? "on pace" : "running hot";
 }
 
-const clockText = (d: Date): string =>
-  d.toLocaleTimeString("en-US", { hour: "numeric" }).replace(/\s/g, " ");
+const clockText = (d: Date, now: Date): string =>
+  d
+    .toLocaleString(
+      "en-US",
+      d.getTime() - now.getTime() > 24 * HOUR
+        ? { weekday: "short", hour: "numeric" }
+        : { hour: "numeric" },
+    )
+    .replace(/\s/g, " ");
 
 function runsOutText(ledger: Ledger, now: Date): string | null {
   const s = latestSample(ledger, "7d");
@@ -146,10 +162,11 @@ function runsOutText(ledger: Ledger, now: Date): string | null {
   const burn = burnProjections(ledger, now, s.utilization, resetsAt, tpp, weighting);
   if (!burn) return null;
   const projection = Math.max(burn.sixHourQualified ? burn.projection6 : 0, burn.projection24);
-  if (projection <= 1) return null;
+  if (projection <= 1 || s.utilization >= 1 || projection <= s.utilization) return null;
   const hoursToReset = (resetsAt * 1000 - now.getTime()) / HOUR;
   const hoursToEmpty = ((1 - s.utilization) * hoursToReset) / (projection - s.utilization);
-  return ` · quota runs out ~${clockText(new Date(now.getTime() + hoursToEmpty * HOUR))}`;
+  if (!Number.isFinite(hoursToEmpty) || hoursToEmpty < 0) return null;
+  return ` · quota runs out ~${clockText(new Date(now.getTime() + hoursToEmpty * HOUR), now)}`;
 }
 
 /** Open alerts as a banner summary. Severity is a flat `warning` until real incidents exist. */
