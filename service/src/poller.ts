@@ -77,6 +77,8 @@ export class QuotaPoller {
     this.log = o.log ?? (() => undefined);
     this.nextPollMs = this.now().getTime();
     this.reload();
+    if (this.fetchedAtMs !== null)
+      this.nextPollMs = Math.max(this.nextPollMs, this.fetchedAtMs + POLL_MS);
   }
 
   snapshot(): QuotaSnapshot {

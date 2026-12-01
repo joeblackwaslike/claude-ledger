@@ -131,6 +131,7 @@ export type LoopOpts = {
   batchPauseMs?: number;
   cycleMs: number;
   tickMs: number;
+  pollQuota?: () => Promise<unknown>;
   log: (msg: string) => void;
 };
 
@@ -160,6 +161,11 @@ export function startLoop(o: LoopOpts) {
     if (tickPending) return Promise.resolve();
     tickPending = true;
     return serial(async () => {
+      try {
+        await o.pollQuota?.();
+      } catch (e) {
+        o.log(`quota-ledger: quota poll failed (${errName(e)})`);
+      }
       try {
         await o.pass.run(o.ledger);
       } catch (e) {

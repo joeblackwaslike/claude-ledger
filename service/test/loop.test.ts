@@ -39,6 +39,29 @@ const deps = (events: string[], over: Partial<CycleDeps> = {}): CycleDeps => ({
 });
 
 describe("startLoop", () => {
+  test("each tick calls pollQuota, and a throwing pollQuota does not stop ingestion", async () => {
+    const events: string[] = [];
+    const loop = startLoop({
+      ledger,
+      deps: deps(events),
+      pass: { run: async () => events.push("pass") },
+      batches: [],
+      ingestBatch: none,
+      scheduler: fakeScheduler(),
+      cycleMs: 1,
+      tickMs: 1,
+      pollQuota: async () => {
+        events.push("quota");
+        throw new TypeError("x");
+      },
+      log,
+    });
+    await loop.idle();
+    events.length = 0;
+    await loop.tick();
+    expect(events).toEqual(["quota", "pass"]);
+  });
+
   test("a cycle due mid-backfill runs between batches, not after the backfill", async () => {
     const events: string[] = [];
     const sched = fakeScheduler();

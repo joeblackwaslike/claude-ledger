@@ -47,8 +47,9 @@ export function defaultDeps(
   config: Config,
   transcripts: (l: Ledger) => Promise<number>,
   notifier: Notifier = macNotifier(),
+  sharedPoller?: QuotaPoller,
 ): CycleDeps {
-  let poller: QuotaPoller | undefined;
+  let poller = sharedPoller;
   return {
     poll: async (l) => {
       poller ??= new QuotaPoller({ ledger: l, log: (m) => console.error(`quota-ledger: ${m}`) });
@@ -104,9 +105,11 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   } catch (e) {
     log(`quota-ledger: backfill walk failed (${e instanceof Error ? e.name : "unknown"})`);
   }
+  const poller = new QuotaPoller({ ledger, log: (m) => log(`quota-ledger: ${m}`) });
   startLoop({
     ledger,
-    deps: defaultDeps(config, (l) => pass.run(l)),
+    deps: defaultDeps(config, (l) => pass.run(l), macNotifier(), poller),
+    pollQuota: () => poller.pollIfDue(),
     pass,
     batches,
     ingestBatch: async (files) => {

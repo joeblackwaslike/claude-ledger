@@ -283,6 +283,52 @@ describe("QuotaPoller", () => {
     expect(poller.snapshot().weekly).toBeNull();
   });
 
+  test("a restart one minute after a fetch does not fetch again for 4 minutes", async () => {
+    const first = rig([okResult()]);
+    await first.poller.pollIfDue();
+    let clock = T0 + MIN;
+    let calls = 0;
+    const second = new QuotaPoller({
+      ledger: first.ledger,
+      readToken: () => ({ ok: true, token: "tok" }),
+      fetchUsage: async () => {
+        calls++;
+        return okResult();
+      },
+      now: () => new Date(clock),
+    });
+    await second.pollIfDue();
+    clock = T0 + 5 * MIN - 1000;
+    await second.pollIfDue();
+    expect(calls).toBe(0);
+    clock = T0 + 5 * MIN;
+    await second.pollIfDue();
+    expect(calls).toBe(1);
+  });
+
+  test("polling from a 30 second tick with slow fetches never leaves a gap over 5m30s", async () => {
+    let clock = T0;
+    const fetchTimes: number[] = [];
+    const poller = new QuotaPoller({
+      ledger: newLedger(),
+      readToken: () => ({ ok: true, token: "tok" }),
+      fetchUsage: async () => {
+        fetchTimes.push(clock);
+        clock += 40;
+        return okResult();
+      },
+      now: () => new Date(clock),
+    });
+    for (let i = 0; i < 120; i++) {
+      await poller.pollIfDue();
+      clock += 30_000 - (i % 3);
+    }
+    const gaps = fetchTimes.slice(1).map((t, i) => t - (fetchTimes[i] as number));
+    expect(fetchTimes.length).toBeGreaterThan(10);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(5 * MIN + 30_000);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(5 * MIN);
+  });
+
   test("never fetches more than once per 5 minutes across 24 simulated hours", async () => {
     const { poller, calls, advance } = rig([okResult()]);
     for (let i = 0; i < 24 * 120; i++) {
