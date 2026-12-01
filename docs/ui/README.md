@@ -1,6 +1,6 @@
 # Quota ledger UI: mockups and prototypes
 
-The approved inspection UI for the quota ledger: the session timeline and the startup breakdown. Saved here on 2026-12-01 so the design survives until the app gets its own repo. The written design is [the startup tab spec](../../superpowers/specs/2026-11-30-startup-tab-design.md), approved 2026-12-01 and not yet built.
+The approved inspection UI for the quota ledger: the session timeline and the startup breakdown. Saved here on 2026-12-01 so the design survives until the app gets its own repo. The written design is [the startup tab spec](../specs/2026-11-30-startup-tab-design.md), approved 2026-12-01 and not yet built.
 
 ## What Joe approved
 

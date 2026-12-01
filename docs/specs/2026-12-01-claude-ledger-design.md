@@ -1,6 +1,6 @@
 # Claude Ledger: design
 
-Status: approved by Joe 2026-12-01. Supersedes phases 3 and 5 of the [quota ledger epic](2026-11-10-quota-ledger-epic.md) and absorbs the approved [startup tab spec](2026-11-30-startup-tab-design.md) as one page of the app.
+Status: approved by Joe 2026-12-01. Supersedes phases 3 and 5 of the [quota ledger epic](https://github.com/joeblackwaslike/agent-harness/blob/main/docs/superpowers/specs/2026-11-10-quota-ledger-epic.md) and absorbs the approved [startup tab spec](2026-11-30-startup-tab-design.md) as one page of the app.
 
 ## What this is
 
@@ -35,7 +35,7 @@ Joe plans to open source the app and promote it. What sells it is the inspection
 - **Warning-level incidents send a notification** as well as critical ones.
 - **The gap metric** (quota used minus what transcripts account for) is part of the app, to catch spending that leaves no transcript.
 - **Menu bar title** shows quota left.
-- **The dropdown** is the approved popover design (`docs/quota-ledger/ui/mockups/earlier/cp3-popover.html`, 2026-11-19), detailed in [DECISIONS.md](../../quota-ledger/ui/DECISIONS.md).
+- **The dropdown** is the approved popover design (`docs/ui/mockups/earlier/cp3-popover.html`, 2026-11-19), detailed in [DECISIONS.md](../ui/DECISIONS.md).
 - **Clicking a project in the dropdown** opens the dashboard on the Timeline, filtered to that project and to the range picked in the dropdown. The dropdown does not drill down in place.
 - **The dashboard opens on the Timeline in live mode.** Live and history are one view: it follows "now", and becomes the history view when the user scrolls back or picks a range.
 - **Dashboard sidebar:** Timeline, Startup, Config, Incidents, Quota. Settings lives in the gear menu.
@@ -141,7 +141,7 @@ Retention: numbers are kept indefinitely. The database holds about 640 bytes per
 ## Menu bar and dropdown
 
 - **Title** (Joe: quota left; the rest is my call): the window that runs out first at the current pace, as `5h 38%` or `wk 62%`. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
-- **Dropdown:** the approved popover. From the top: a header with a live indicator and an incident banner, Recent insights with a pager, burn rate, meters for Week, Today and the short window, Projects, and a footer with the account chip and icons for incidents, dashboard and the gear menu. Full detail is in [DECISIONS.md](../../quota-ledger/ui/DECISIONS.md).
+- **Dropdown:** the approved popover. From the top: a header with a live indicator and an incident banner, Recent insights with a pager, burn rate, meters for Week, Today and the short window, Projects, and a footer with the account chip and icons for incidents, dashboard and the gear menu. Full detail is in [DECISIONS.md](../ui/DECISIONS.md).
 - **Budget target:** 95% used at reset, rising to 100% in the last 24 hours.
 - **Project click** opens the dashboard as described above.
 
@@ -202,7 +202,7 @@ New repo `joeblackwaslike/claude-ledger`:
 
 - `app/` holds the Swift app (SwiftUI, an Xcode project or a Swift package).
 - `service/` holds the ledger service, moved from `ops/quota-ledger` with its git history (`git subtree split`).
-- `web/` holds the dashboard UI, starting from `docs/quota-ledger/ui/prototype/`.
+- `web/` holds the dashboard UI, starting from `docs/ui/prototype/`.
 - `docs/` holds this design, the startup spec, mockups and DECISIONS.md, moved from agent-harness.
 
 Joe's running ledger (`~/.claude/quota-ledger`, launchd job from the agent-harness main checkout) keeps running until the app replaces it. The app imports the existing `ledger.db` on first run, so Joe loses no history. agent-harness keeps a pointer to the new repo.
@@ -220,7 +220,7 @@ These answer the questions a builder reviewer raised on 2026-12-01. All are my c
 - `src/api.ts` serves over TCP port 47470. It moves to the Unix socket.
 - The existing alerts become monitors and incidents.
 
-These are new: the process watcher, config measurement, findings, incidents with Pause, startup profiles at ingest, and the whole Swift app. The startup and timeline code in `docs/quota-ledger/ui/prototype/` is the reference implementation. Its counting logic is ported into the service, and its page code is rebuilt in `web/` to query by range instead of inlining data.
+These are new: the process watcher, config measurement, findings, incidents with Pause, startup profiles at ingest, and the whole Swift app. The startup and timeline code in `docs/ui/prototype/` is the reference implementation. Its counting logic is ported into the service, and its page code is rebuilt in `web/` to query by range instead of inlining data.
 
 **Spike first.** Phase 0 is a go/no-go spike. It builds a signed, notarized app that registers the `bun build --compile` service with `SMAppService`, talks over the socket, and reads the Keychain item with no prompt on a clean VM. If the compiled binary can't be notarized, the fallback is to bundle the official signed `bun` runtime with the service's JavaScript. Approach 2 is the last resort, and it comes back to Joe before anyone builds it. The spike must also show:
 
