@@ -9,6 +9,7 @@ import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
 import { importLegacyLedger } from "./legacy-import";
 import { acquireLock } from "./lock";
+import { openLog } from "./log";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
 import { QuotaPoller } from "./poller";
@@ -58,6 +59,7 @@ export function defaultDeps(
   config: Config,
   transcripts: (l: Ledger) => Promise<number>,
   poller: QuotaPoller,
+  log: (message: string) => void = console.error,
 ): CycleDeps {
   return {
     poll: async () => {
@@ -66,15 +68,15 @@ export function defaultDeps(
     },
     statusline: (l) => importStatuslineInbox(l, config.statuslinePath),
     inbox: (l) => importInbox(l, config.inboxPath),
-    claudeMem: (l) => importClaudeMem(l, config.claudeMemDb),
-    modelCalls: (l) => importModelCalls(l, config.modelCallsDb),
+    claudeMem: (l) => importClaudeMem(l, config.claudeMemDb, log),
+    modelCalls: (l) => importModelCalls(l, config.modelCallsDb, log),
     transcripts,
     budget: (l) => {
       const now = new Date();
       try {
         runFit(l, now);
       } catch (e) {
-        console.error(`claude-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
+        log(`claude-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
       reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined);
       return activeAlerts(l).length;
@@ -82,21 +84,30 @@ export function defaultDeps(
   };
 }
 
-export async function main(config: Config = defaultConfig()): Promise<void> {
+export async function main(config: Config = defaultConfig()): Promise<0 | undefined> {
   mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
   chmodSync(config.dataDir, 0o700);
+  const log = openLog(config.dataDir);
+  try {
+    return await run(config, log);
+  } catch (e) {
+    log(`claude-ledger: fatal (${e instanceof Error ? e.name : "unknown"})`);
+    throw e;
+  }
+}
+
+async function run(config: Config, log: (message: string) => void): Promise<0 | undefined> {
   const lock = acquireLock(config.lockPath);
   if (!lock.acquired) {
-    console.error(`claude-ledger: already running (pid ${lock.pid})`);
-    return;
+    log(`claude-ledger: already running (pid ${lock.pid})`);
+    return 0;
   }
   setPriority(process.pid, 10);
   const imported = importLegacyLedger(config.legacyLedgerPath, config.ledgerPath);
-  console.error(
+  log(
     `claude-ledger: legacy import ${imported.reason}${imported.error ? ` (${imported.error})` : ""}`,
   );
   const ledger = new Ledger(config.ledgerPath);
-  const log = (m: string) => console.error(m);
   const pass = transcriptPass(config.transcriptsRoot, {
     ingest: async (l, f) => (await ingestFile(l, f, {})).rows,
     log,
@@ -125,7 +136,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   }
   startLoop({
     ledger,
-    deps: defaultDeps(config, (l) => pass.run(l), poller),
+    deps: defaultDeps(config, (l) => pass.run(l), poller, log),
     pollQuota: () => poller.pollIfDue(),
     pass,
     batches,
@@ -147,4 +158,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   });
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  const code = await main();
+  if (code !== undefined) process.exit(code);
+}

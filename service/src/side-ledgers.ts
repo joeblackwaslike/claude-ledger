@@ -45,7 +45,7 @@ type Log = (message: string) => void;
 const logToStderr: Log = (message) => console.error(message);
 
 function importFailed(ledger: Ledger, name: string, e: unknown, log: Log): 0 {
-  log(`quota-ledger: ${name} import failed (${e instanceof Error ? e.name : "unknown"})`);
+  log(`claude-ledger: ${name} import failed (${e instanceof Error ? e.name : "unknown"})`);
   ledger.countUnknown(`import:${name}`);
   return 0;
 }

@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -176,6 +177,26 @@ describe("main", () => {
     expect(statSync(dataDir).mode & 0o777).toBe(0o700);
   });
 
+  test("a failure in main is logged to service.log before it rejects", async () => {
+    const dataDir = join(dir, "data");
+    const blocker = join(dir, "blocker");
+    writeFileSync(blocker, "");
+    const config = {
+      ...defaultConfig({ CLAUDE_LEDGER_DIR: dataDir }),
+      socketDir: join(blocker, "s"),
+      legacyLedgerPath: join(dir, "no-legacy.db"),
+    };
+    const original = console.error;
+    console.error = () => undefined;
+    try {
+      await expect(main(config)).rejects.toThrow();
+    } finally {
+      console.error = original;
+    }
+    expect(statSync(join(dataDir, "service.log")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(dataDir, "service.log"), "utf8")).toContain("claude-ledger: fatal");
+  });
+
   test("a failed legacy import leaves a marker and a usable fresh ledger", async () => {
     const dataDir = join(dir, "data");
     const legacy = join(dir, "legacy.db");
@@ -211,13 +232,16 @@ describe("main", () => {
     const logs: string[] = [];
     const original = console.error;
     console.error = (m: string) => void logs.push(m);
+    let code: number | void;
     try {
-      await main(config);
+      code = await main(config);
     } finally {
       console.error = original;
       holder.kill();
     }
+    expect(code).toBe(0);
     expect(logs.some((l) => l.includes("already running"))).toBe(true);
+    expect(readFileSync(join(dir, "service.log"), "utf8")).toContain("already running");
     const res = await fetch("http://x/health", { unix: first.path });
     expect(await res.json()).toEqual({ ok: true });
     first.stop();
@@ -321,4 +345,17 @@ test("importing main.ts has no side effects", async () => {
   await p.exited;
   expect(out.trim()).toBe("imported");
   expect(await Bun.file(join(dir, ".claude/quota-ledger/ledger.db")).exists()).toBe(false);
+});
+
+describe("service plist", () => {
+  test("KeepAlive restarts only after an unsuccessful exit", () => {
+    const plist = join(
+      import.meta.dir,
+      "../../app/LaunchAgents/com.joeblackwaslike.ClaudeLedger.service.plist",
+    );
+    const json = JSON.parse(
+      Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", plist]).stdout.toString(),
+    );
+    expect(json.KeepAlive).toEqual({ SuccessfulExit: false });
+  });
 });

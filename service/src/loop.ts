@@ -57,11 +57,11 @@ export function transcriptPass(root: string, opts: PassOpts) {
       watcher = watchFn(root, { recursive: true }, (_ev, name) => {
         if (typeof name === "string" && name.endsWith(".jsonl")) dirty.add(join(root, name));
       });
-      watcher.on("error", (e) => opts.log(`quota-ledger: watcher error (${errName(e)})`));
+      watcher.on("error", (e) => opts.log(`claude-ledger: watcher error (${errName(e)})`));
       warned = false;
     } catch (e) {
       watcher = null;
-      if (!warned) opts.log(`quota-ledger: watcher unavailable (${errName(e)})`);
+      if (!warned) opts.log(`claude-ledger: watcher unavailable (${errName(e)})`);
       warned = true;
     }
   };
@@ -107,7 +107,7 @@ export function transcriptPass(root: string, opts: PassOpts) {
             failures.delete(f);
             continue;
           }
-          opts.log(`quota-ledger: ingest failed (${errName(e)})`);
+          opts.log(`claude-ledger: ingest failed (${errName(e)})`);
           const n = (failures.get(f) ?? 0) + 1;
           if (n >= MAX_FAILURES) failures.delete(f);
           else {
@@ -151,7 +151,7 @@ export function startLoop(o: LoopOpts) {
     return serial(async () => {
       try {
         const r = await runCycle(o.ledger, o.deps);
-        if (r.errors.length) o.log(`quota-ledger: cycle errors ${JSON.stringify(r.errors)}`);
+        if (r.errors.length) o.log(`claude-ledger: cycle errors ${JSON.stringify(r.errors)}`);
       } finally {
         cyclePending = false;
       }
@@ -164,12 +164,12 @@ export function startLoop(o: LoopOpts) {
       try {
         await o.pollQuota?.();
       } catch (e) {
-        o.log(`quota-ledger: quota poll failed (${errName(e)})`);
+        o.log(`claude-ledger: quota poll failed (${errName(e)})`);
       }
       try {
         await o.pass.run(o.ledger);
       } catch (e) {
-        o.log(`quota-ledger: ingest failed (${errName(e)})`);
+        o.log(`claude-ledger: ingest failed (${errName(e)})`);
       } finally {
         tickPending = false;
       }
@@ -188,7 +188,7 @@ export function startLoop(o: LoopOpts) {
       try {
         await o.ingestBatch(next.value);
       } catch (e) {
-        o.log(`quota-ledger: backfill batch failed (${errName(e)})`);
+        o.log(`claude-ledger: backfill batch failed (${errName(e)})`);
       }
     });
     await Bun.sleep(o.batchPauseMs ?? 5);
