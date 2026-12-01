@@ -1,9 +1,13 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { quotaHandler } from "./quota";
 import { startSocketServer } from "./socket";
+
+const quota = quotaHandler();
 
 const routes: Record<string, (req: Request) => Response | Promise<Response>> = {
   "/health": () => Response.json({ ok: true }),
+  "/quota": quota,
   "/echo": async (req) => Response.json(await req.json()),
 };
 
