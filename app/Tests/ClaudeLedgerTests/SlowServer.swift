@@ -4,6 +4,15 @@ import Foundation
 final class SlowServer {
     let path = "/tmp/cl-slow-\(UUID().uuidString.prefix(8)).sock"
     private let fd: Int32
+    private let lock = NSLock()
+    private var served = 0
+
+    /// How many requests have been accepted so far.
+    var requests: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return served
+    }
 
     init(delay: TimeInterval, body: String) throws {
         unlink(path)
@@ -19,12 +28,15 @@ final class SlowServer {
         guard bound == 0, listen(fd, 8) == 0 else { throw NSError(domain: "SlowServer", code: Int(errno)) }
         let reply = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
         let listener = fd
-        Thread.detachNewThread {
+        Thread.detachNewThread { [self] in
             while true {
                 let client = accept(listener, nil, nil)
                 guard client >= 0 else { return }
                 var buf = [UInt8](repeating: 0, count: 4096)
                 _ = read(client, &buf, buf.count)
+                lock.lock()
+                served += 1
+                lock.unlock()
                 Thread.sleep(forTimeInterval: delay)
                 _ = reply.withCString { write(client, $0, strlen($0)) }
                 close(client)

@@ -125,7 +125,6 @@ final class PopoverModel: ObservableObject {
         case week
     }
 
-    static let refreshSeconds: UInt64 = 30
 
     @Published private(set) var payload: PopoverPayload?
     @Published private(set) var fetchedAt: Date?
@@ -138,6 +137,7 @@ final class PopoverModel: ObservableObject {
     }
 
     var client: ServiceClient
+    var refreshInterval: TimeInterval = 30
     private var loop: Task<Void, Never>?
     private var pending: Task<Void, Never>?
 
@@ -150,12 +150,16 @@ final class PopoverModel: ObservableObject {
         self.client = client
     }
 
+    /// Starts the refresh loop if it is not running and always fetches immediately, so a reopened popover never shows stale numbers.
     func start() {
-        guard loop == nil else { return }
+        guard loop == nil else {
+            refreshNow()
+            return
+        }
         loop = Task {
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(nanoseconds: Self.refreshSeconds * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: UInt64(refreshInterval * 1_000_000_000))
             }
         }
     }

@@ -59,6 +59,7 @@ enum Theme {
         "over target": warn,
         "over budget": warn,
         "running hot": warn,
+        "over pace": warn,
         "burst, week absorbs it": ink3,
         "not enough data yet": ink3,
     ]

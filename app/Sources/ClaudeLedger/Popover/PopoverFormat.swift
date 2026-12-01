@@ -71,6 +71,12 @@ extension Format {
         return "Paused until \(clockFormatter(format, timeZone).string(from: until))"
     }
 
+    /// The Settings Alerts line: the pause state, or an unknown notice when the service has never answered.
+    static func alertsText(_ payload: PopoverPayload?, now: Date, timeZone: TimeZone = .current) -> String {
+        guard let payload else { return "Unknown. The service isn't responding." }
+        return pauseText(payload.pausedUntil, now: now, timeZone: timeZone)
+    }
+
     /// A plan name for display: `max` becomes `Max`.
     static func planName(_ raw: String) -> String {
         raw.prefix(1).uppercased() + raw.dropFirst()

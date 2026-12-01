@@ -47,11 +47,12 @@ final class SettingsModel: ObservableObject {
 struct SettingsView: View {
     @ObservedObject var model: Model
     @ObservedObject private var popover: PopoverModel
-    @StateObject private var settings = SettingsModel()
+    @ObservedObject private var settings: SettingsModel
     @AppStorage("showHistograms") private var showHistograms = true
 
-    init(model: Model) {
+    init(model: Model, settings: SettingsModel) {
         self.model = model
+        _settings = ObservedObject(wrappedValue: settings)
         _popover = ObservedObject(wrappedValue: model.popover)
     }
 
@@ -79,7 +80,7 @@ struct SettingsView: View {
             }
             Section("Alerts") {
                 HStack {
-                    Text(Format.pauseText(popover.payload?.pausedUntil, now: Date()))
+                    Text(Format.alertsText(popover.payload, now: Date()))
                     Spacer()
                     if popover.payload?.pausedUntil != nil {
                         Button("Resume") { Task { await model.pause(.resume) } }
@@ -118,17 +119,19 @@ final class SettingsWindowController {
     static let shared = SettingsWindowController()
 
     private(set) var window: NSWindow?
+    let settings = SettingsModel()
 
-    /// Shows the Settings window, creating it on first call and reusing it afterwards.
+    /// Shows the Settings window, creating it on first call and reusing it afterwards, with the login status re-read each time.
     func show(model: Model) {
         let window = window ?? makeWindow(model: model)
         self.window = window
+        settings.reload()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
     private func makeWindow(model: Model) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model, settings: settings)))
         window.title = "Claude Ledger Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false

@@ -45,6 +45,7 @@ struct PopoverView: View {
         .foregroundStyle(Theme.ink)
         .font(Theme.md)
         .preferredColorScheme(.dark)
+        .background(KeyWindowObserver(onKey: { popover.start() }, onResign: { popover.stop() }))
         .onAppear { popover.start() }
         .onDisappear { popover.stop() }
     }
@@ -93,4 +94,51 @@ struct IncidentBanner: View {
             .padding(.vertical, Theme.s2)
             .background(color.opacity(0.12))
     }
+}
+
+/// Reports when the hosting window becomes or stops being key, because a `.window` MenuBarExtra does not reliably fire `onAppear` on every open.
+struct KeyWindowObserver: NSViewRepresentable {
+    let onKey: () -> Void
+    let onResign: () -> Void
+
+    func makeNSView(context: Context) -> KeyReportingView {
+        let view = KeyReportingView()
+        view.onKey = onKey
+        view.onResign = onResign
+        return view
+    }
+
+    func updateNSView(_ view: KeyReportingView, context: Context) {
+        view.onKey = onKey
+        view.onResign = onResign
+    }
+}
+
+final class KeyReportingView: NSView {
+    var onKey: () -> Void = {}
+    var onResign: () -> Void = {}
+    private var tokens: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        removeObservers()
+        guard let window else { return }
+        let center = NotificationCenter.default
+        tokens = [
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                self?.onKey()
+            },
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                self?.onResign()
+            },
+        ]
+        if window.isKeyWindow { onKey() }
+    }
+
+    private func removeObservers() {
+        tokens.forEach(NotificationCenter.default.removeObserver)
+        tokens = []
+    }
+
+    deinit { removeObservers() }
 }

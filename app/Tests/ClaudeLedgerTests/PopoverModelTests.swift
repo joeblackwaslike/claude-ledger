@@ -105,7 +105,7 @@ final class PopoverModelTests: XCTestCase {
     func testEveryServiceVerdictHasAColorEntry() {
         let verdicts = [
             "on target", "under target", "over target", "light day", "on pace", "over budget",
-            "burst, week absorbs it", "not enough data yet", "quiet right now", "running hot",
+            "burst, week absorbs it", "over pace", "not enough data yet", "quiet right now", "running hot",
         ]
         for verdict in verdicts {
             XCTAssertNotNil(Theme.verdictColors[verdict], verdict)
@@ -125,5 +125,31 @@ final class PopoverModelTests: XCTestCase {
         await first.value
         try await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertEqual(model.payload?.asOf, "fast")
+    }
+
+    func testStartRefreshesImmediately() async throws {
+        let body = String(decoding: try fixtureData(), as: UTF8.self)
+        let server = try SlowServer(delay: 0, body: body)
+        let model = PopoverModel(client: ServiceClient(socketPath: server.path))
+        XCTAssertNil(model.payload)
+        model.start()
+        defer { model.stop() }
+        for _ in 0..<20 where model.payload == nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertNotNil(model.payload)
+        XCTAssertEqual(server.requests, 1)
+    }
+
+    func testStartWhileRunningRefreshesOnceMoreWithoutASecondLoop() async throws {
+        let body = String(decoding: try fixtureData(), as: UTF8.self)
+        let server = try SlowServer(delay: 0, body: body)
+        let model = PopoverModel(client: ServiceClient(socketPath: server.path))
+        model.refreshInterval = 0.4
+        model.start()
+        model.start()
+        defer { model.stop() }
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(server.requests, 3)
     }
 }

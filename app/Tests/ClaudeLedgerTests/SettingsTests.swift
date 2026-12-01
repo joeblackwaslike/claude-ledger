@@ -17,6 +17,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(try json(.resume) as NSDictionary, ["resume": true] as NSDictionary)
     }
 
+    func testAlertsLineIsUnknownWhenTheServiceNeverAnswered() throws {
+        let now = Format.parseISO("2026-12-01T14:00:00.000Z")!
+        XCTAssertEqual(Format.alertsText(nil, now: now), "Unknown. The service isn't responding.")
+        let payload = try JSONDecoder().decode(
+            PopoverPayload.self,
+            from: Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("popover.json"))
+        )
+        XCTAssertEqual(Format.alertsText(payload, now: now), "Alerts on")
+    }
+
     func testPauseStateText() {
         let utc = TimeZone(identifier: "UTC")!
         let now = Format.parseISO("2026-12-01T14:00:00.000Z")!
