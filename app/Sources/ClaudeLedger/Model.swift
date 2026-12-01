@@ -264,6 +264,15 @@ final class Model: ObservableObject {
         signIn.submit(code: code)
     }
 
+    func pause(_ choice: PauseChoice) async {
+        do {
+            _ = try await client.post("/alerts/pause", json: choice.body)
+            await popover.refresh()
+        } catch {
+            logger.error("pause request failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     @discardableResult
     func register(bundlePath: String = Bundle.main.bundlePath) -> Bool {
         guard !isTranslocated(bundlePath: bundlePath) else {

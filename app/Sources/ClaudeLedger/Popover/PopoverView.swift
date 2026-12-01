@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 
 struct PopoverView: View {
     @ObservedObject var model: Model
     @ObservedObject var popover: PopoverModel
     @AppStorage("showHistograms") private var showHistograms = true
+    @Environment(\.openWindow) private var openWindow
 
     init(model: Model) {
         self.model = model
@@ -65,9 +67,12 @@ struct PopoverView: View {
             account: popover.payload?.account ?? .init(name: "—", plan: nil),
             incidentCount: popover.payload?.incidents.open ?? 0,
             isPaused: popover.payload?.pausedUntil != nil,
-            onIncidents: {},
-            onSettings: {},
-            onPause: { _ in }
+            incidentSummary: popover.payload?.incidents.summary,
+            onSettings: {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: SettingsView.windowID)
+            },
+            onPause: { choice in Task { await model.pause(choice) } }
         )
     }
 }

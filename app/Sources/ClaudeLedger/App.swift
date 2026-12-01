@@ -11,6 +11,11 @@ struct ClaudeLedgerApp: App {
             TitleLabel(title: model.title)
         }
         .menuBarExtraStyle(.window)
+
+        Window("Claude Ledger Settings", id: SettingsView.windowID) {
+            SettingsView(model: model)
+        }
+        .windowResizability(.contentSize)
     }
 }
 

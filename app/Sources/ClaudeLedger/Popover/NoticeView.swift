@@ -31,14 +31,22 @@ struct NoticeView: View {
                 Button("Sign in") { model.signIn.start() }
             }
             SignInView(signIn: signIn) { Task { await model.promptForCode() } }
-            serviceSection
+            ServiceActionsView(model: model)
         }
         .font(Theme.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    @ViewBuilder
-    private var serviceSection: some View {
+/// The Move, Approve and Register actions for the service, shared by the popover banner and Settings.
+struct ServiceActionsView: View {
+    @ObservedObject var model: Model
+
+    private var translocated: Bool {
+        isTranslocated(bundlePath: Bundle.main.bundlePath)
+    }
+
+    var body: some View {
         if translocated {
             Button("Move to Applications…") {
                 NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])

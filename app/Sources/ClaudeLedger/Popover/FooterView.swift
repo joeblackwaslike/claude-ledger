@@ -5,13 +5,23 @@ enum PauseChoice {
     case minutes(Int)
     case forever
     case resume
+
+    /// The JSON body `POST /alerts/pause` expects for this choice.
+    var body: Data {
+        let json: String = switch self {
+        case .minutes(let minutes): "{\"minutes\":\(minutes)}"
+        case .forever: "{\"forever\":true}"
+        case .resume: "{\"resume\":true}"
+        }
+        return Data(json.utf8)
+    }
 }
 
 struct FooterView: View {
     let account: PopoverPayload.Account
     let incidentCount: Int
     let isPaused: Bool
-    let onIncidents: () -> Void
+    let incidentSummary: String?
     let onSettings: () -> Void
     let onPause: (PauseChoice) -> Void
 
@@ -27,12 +37,12 @@ struct FooterView: View {
         HStack(spacing: Theme.s1) {
             AccountChip(account: account)
             Spacer(minLength: 0)
-            Button(action: onIncidents) {
-                Image(systemName: "exclamationmark.triangle")
-                    .overlay(alignment: .topTrailing) { CountBadge(count: incidentCount) }
-            }
-            .buttonStyle(FooterIconStyle())
-            .help("Incidents")
+            Image(systemName: "exclamationmark.triangle")
+                .font(Theme.icon)
+                .foregroundStyle(Theme.ink2)
+                .overlay(alignment: .topTrailing) { CountBadge(count: incidentCount) }
+                .frame(width: 26, height: 26)
+                .help(incidentSummary ?? "No incidents")
             gearMenu
         }
     }
@@ -54,13 +64,16 @@ struct FooterView: View {
             Button("Quit") { NSApp.terminate(nil) }
         } label: {
             Image(systemName: "gearshape")
+                .overlay(alignment: .topTrailing) {
+                    if isPaused { Circle().fill(Theme.warn).frame(width: 7, height: 7).offset(x: 3, y: -2) }
+                }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .frame(width: 26, height: 26)
         .foregroundStyle(Theme.ink2)
-        .help("Settings")
+        .help(isPaused ? "Settings (alerts paused)" : "Settings")
     }
 }
 

@@ -1,0 +1,55 @@
+import ServiceManagement
+import XCTest
+@testable import ClaudeLedger
+
+@MainActor
+final class SettingsTests: XCTestCase {
+    private func json(_ choice: PauseChoice) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: choice.body) as? [String: Any])
+    }
+
+    func testPauseBodiesForEachMenuItem() throws {
+        for minutes in [15, 60, 360, 1440] {
+            let body = try json(.minutes(minutes))
+            XCTAssertEqual(body as NSDictionary, ["minutes": minutes] as NSDictionary)
+        }
+        XCTAssertEqual(try json(.forever) as NSDictionary, ["forever": true] as NSDictionary)
+        XCTAssertEqual(try json(.resume) as NSDictionary, ["resume": true] as NSDictionary)
+    }
+
+    func testPauseStateText() {
+        let utc = TimeZone(identifier: "UTC")!
+        let now = Format.parseISO("2026-12-01T14:00:00.000Z")!
+        XCTAssertEqual(Format.pauseText(nil, now: now, timeZone: utc), "Alerts on")
+        XCTAssertEqual(Format.pauseText("forever", now: now, timeZone: utc), "Paused until turned back on")
+        XCTAssertEqual(Format.pauseText("2026-12-01T15:15:00.000Z", now: now, timeZone: utc), "Paused until 3:15 PM")
+        XCTAssertEqual(Format.pauseText("2026-12-02T15:15:00.000Z", now: now, timeZone: utc), "Paused until Wed 3:15 PM")
+        XCTAssertEqual(Format.pauseText("garbage", now: now, timeZone: utc), "Alerts on")
+    }
+
+    func testStartAtLoginReflectsInjectedStatusAndOnlyActsOnToggle() {
+        var calls: [String] = []
+        var status = SMAppService.Status.notRegistered
+        let model = SettingsModel(
+            login: LoginProvider(
+                status: { status },
+                register: { calls.append("register"); status = .enabled },
+                unregister: { calls.append("unregister"); status = .notRegistered }
+            )
+        )
+        XCTAssertFalse(model.startAtLogin)
+        XCTAssertEqual(calls, [])
+        model.setStartAtLogin(true)
+        XCTAssertTrue(model.startAtLogin)
+        model.setStartAtLogin(false)
+        XCTAssertFalse(model.startAtLogin)
+        XCTAssertEqual(calls, ["register", "unregister"])
+    }
+
+    func testRequiresApprovalCountsAsNotEnabled() {
+        let model = SettingsModel(
+            login: LoginProvider(status: { .requiresApproval }, register: {}, unregister: {})
+        )
+        XCTAssertFalse(model.startAtLogin)
+    }
+}
