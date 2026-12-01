@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "../src/ledger";
 import { importStatuslineInbox, parseHeaderEntries, parseHeaders, pollOnce } from "../src/meter";
-import { readToken } from "../src/token";
 
 const fx = (n: string) => readFileSync(join(import.meta.dir, "fixtures", n), "utf8");
 const TS = "2026-11-11T06:30:34Z";
@@ -243,23 +242,6 @@ describe("pollOnce extra", () => {
       ),
     );
     expect(err).not.toContain("sekrit-token");
-  });
-});
-
-describe("readToken", () => {
-  test("uses injected exec, then env fallback, never the real Keychain", () => {
-    const calls: string[][] = [];
-    const ok = (_c: string, a: string[]) => {
-      calls.push(a);
-      return "kc-token\n";
-    };
-    expect(readToken(ok, {})).toBe("kc-token");
-    expect(calls[0]).toEqual(["find-generic-password", "-s", "quota-ledger-oauth", "-w"]);
-    const fail = () => {
-      throw new Error("no item");
-    };
-    expect(readToken(fail, { CLAUDE_OAUTH_TOKEN: " env-token " })).toBe("env-token");
-    expect(readToken(fail, {})).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type { Ledger } from "./ledger";
-import { readToken } from "./token";
+import { readAccessToken } from "./quota";
 import type { MeterRow } from "./types";
 
 const PREFIX = "anthropic-ratelimit-unified-";
@@ -73,7 +73,10 @@ const headersToText = (h: Headers): string => [...h].map(([k, v]) => `${k}: ${v}
 export async function pollOnce(
   ledger: Ledger,
   fetchImpl: typeof fetch = fetch,
-  tokenImpl: () => string | null = readToken,
+  tokenImpl: () => string | null = () => {
+    const r = readAccessToken();
+    return r.ok ? r.token : null;
+  },
 ): Promise<void> {
   const token = tokenImpl();
   if (!token) {
