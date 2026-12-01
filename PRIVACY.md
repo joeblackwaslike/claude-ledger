@@ -25,4 +25,6 @@ All of it is in `~/Library/Application Support/Claude Ledger/`:
 - `ledger.sock`, the local socket the menu bar app uses to talk to the service
 - `service.log` (and `service.log.1`), the service's own log: state and error names only, never the OAuth token or Keychain output. It rotates at 1 MB.
 
+Alerts are shown as local macOS notifications; nothing is sent anywhere.
+
 Nothing leaves your Mac except the quota request above. Delete the folder to remove everything Claude Ledger has recorded.

@@ -288,12 +288,55 @@ export function evaluateConditions(ledger: Ledger, now: Date): Condition[] {
   ];
 }
 
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const pct = (fraction: unknown): number => Math.round(num(fraction) * 100);
+const times = (x: number): string => `${x.toFixed(1).replace(/\.0$/, "")}×`;
+const millions = (n: unknown): string => `${(num(n) / 1e6).toFixed(1)}M`;
+const ratio = (a: unknown, b: unknown): number => (num(b) > 0 ? num(a) / num(b) : 0);
+
+/** Plain-English notification copy for one alert condition. */
 export function alertMessage(c: Condition): { title: string; body: string } {
-  const figures = Object.entries(c.detail)
-    .filter(([, v]) => typeof v === "number")
-    .map(([k, v]) => `${k}=${v}`);
-  const sid = typeof c.detail.sessionId === "string" ? [`session ${c.detail.sessionId}`] : [];
-  return { title: `quota-ledger: ${c.kind}`, body: [...figures, ...sid].join(" ") };
+  const d = c.detail;
+  switch (c.kind) {
+    case "pace": {
+      const atReset = `At this pace you would use ${pct(d.projection)}% of the weekly quota before it resets.`;
+      const burn = num(d.burnRatio);
+      return {
+        title: "Claude Ledger: spending fast",
+        body:
+          burn > 1 ? `You're using about ${times(burn)} your daily budget. ${atReset}` : atReset,
+      };
+    }
+    case "five_hour":
+      return {
+        title: "Claude Ledger: 5 hour limit close",
+        body: `You've used ${pct(d.utilization)}% of the 5 hour window.`,
+      };
+    case "runaway_rate": {
+      const x = ratio(d.ratePerMin, d.p95PerMin);
+      return {
+        title: "Claude Ledger: a session is running hot",
+        body: `One session used ${millions(d.tokens10m)} tokens in the last 10 minutes${x > 0 ? `, about ${times(x)} the usual busy pace` : ""}.`,
+      };
+    }
+    case "fan_out":
+      return {
+        title: "Claude Ledger: many subagents",
+        body: `One session started ${num(d.subagents)} subagents in 10 minutes.`,
+      };
+    case "repeat_tool":
+      return {
+        title: "Claude Ledger: repeated tool call",
+        body: `A session ran the same ${typeof d.tool === "string" ? d.tool : "tool"} call ${num(d.repeats)} times in 10 minutes.`,
+      };
+    case "source_spike": {
+      const x = ratio(d.dayTotal, d.median14d);
+      return {
+        title: "Claude Ledger: usage spike",
+        body: `Today's ${c.key} usage is ${millions(d.dayTotal)} tokens${x > 0 ? `, about ${times(x)} its 14 day median` : ""}.`,
+      };
+    }
+  }
 }
 
 type ActiveRow = { id: number; kind: string; key: string; notifiedTs: string | null };
@@ -355,7 +398,7 @@ export function reconcileAlerts(
   for (const c of pending) {
     const { title, body } = alertMessage(c);
     try {
-      notify(title, body);
+      notify(title, body, c.kind);
     } catch (e) {
       log(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
     }

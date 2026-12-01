@@ -199,13 +199,16 @@ final class Model: ObservableObject {
     let popover: PopoverModel
 
     private let codeProvider: () async -> String?
+    private let poster: NotificationPosting
 
     init(
         client: ServiceClient = ServiceClient(),
         codeProvider: @escaping () async -> String? = CodeAlert.ask,
+        poster: NotificationPosting = SystemNotificationPoster(),
         pollAtLaunch: Bool = false
     ) {
         self.client = client
+        self.poster = poster
         self.popover = PopoverModel(client: client)
         self.codeProvider = codeProvider
         signIn.onNeedsCode = { [weak self] in
@@ -226,6 +229,7 @@ final class Model: ObservableObject {
         Task {
             while true {
                 await refresh()
+                await deliverNotifications()
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
         }
@@ -251,6 +255,27 @@ final class Model: ObservableObject {
             title = .offline
             serviceState = LoginItems.serviceState(reachable: false)
             logger.error("status request failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Posts the service's pending alert notifications, then acknowledges them all, including when posting is not allowed.
+    func deliverNotifications() async {
+        guard let data = try? await client.get("/notifications"),
+              let pending = try? JSONDecoder().decode(PendingNotifications.self, from: data),
+              !pending.items.isEmpty
+        else { return }
+        if await poster.authorization() == .notDetermined { _ = await poster.requestAuthorization() }
+        if await poster.authorization() == .authorized {
+            for item in pending.items {
+                await poster.post(id: "claude-ledger-\(item.id)", title: item.title, body: item.body)
+            }
+        }
+        struct Ack: Encodable { let ids: [Int] }
+        guard let ack = try? JSONEncoder().encode(Ack(ids: pending.items.map(\.id))) else { return }
+        do {
+            _ = try await client.post("/notifications/ack", json: ack)
+        } catch {
+            logger.error("notification ack failed: \(String(describing: error), privacy: .public)")
         }
     }
 

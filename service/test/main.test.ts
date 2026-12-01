@@ -17,6 +17,7 @@ import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { acquireLock } from "../src/lock";
 import { type CycleDeps, defaultConfig, defaultDeps, main, runCycle } from "../src/main";
+import { pendingNotifications } from "../src/outbox";
 import { QuotaPoller } from "../src/poller";
 import { startSocketServer } from "../src/socket";
 
@@ -253,6 +254,23 @@ describe("defaultDeps", () => {
     const deps = defaultDeps(defaultConfig(), none, new QuotaPoller({ ledger }));
     expect(typeof deps.budget).toBe("function");
     expect(await deps.budget(ledger)).toBe(0);
+  });
+
+  test("budget queues a notification for a newly raised alert", async () => {
+    const l = new Ledger(":memory:");
+    l.insertMeter([
+      {
+        ts: new Date().toISOString().slice(0, 19),
+        source: "poll",
+        window: "5h",
+        utilization: 0.9,
+        resetsAt: null,
+        status: null,
+      },
+    ]);
+    const deps = defaultDeps(defaultConfig(), none, new QuotaPoller({ ledger: l }));
+    expect(await deps.budget(l)).toBe(1);
+    expect(pendingNotifications(l, new Date()).map((n) => n.kind)).toEqual(["five_hour"]);
   });
 });
 

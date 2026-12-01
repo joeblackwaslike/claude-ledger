@@ -10,6 +10,7 @@ import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import { burnVerdict, incidents, insights } from "./insights";
 import type { Ledger } from "./ledger";
 import { ALLOWED_MINUTES, mutedUntil, pauseFor, resumeAlerts } from "./mute";
+import { ackNotifications, pendingNotifications } from "./outbox";
 import { burnSeries, targetRatePerHour } from "./pace";
 import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
@@ -219,6 +220,14 @@ async function pauseBody(ledger: Ledger, req: Request, at: Date): Promise<Respon
   return reply({ error: "expected minutes 15|60|360|1440, forever or resume" }, 400);
 }
 
+async function ackBody(ledger: Ledger, req: Request, at: Date): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as { ids?: unknown } | null;
+  const ids = body?.ids;
+  if (!Array.isArray(ids) || !ids.every((id) => Number.isInteger(id)))
+    return reply({ error: "expected ids as a list of integers" }, 400);
+  return reply({ acked: ackNotifications(ledger, ids as number[], at) });
+}
+
 export function apiHandler(deps: {
   ledger: Ledger;
   poller: QuotaPoller;
@@ -265,6 +274,14 @@ export function apiHandler(deps: {
     "/alerts/pause": {
       method: "POST",
       run: (req) => pauseBody(deps.ledger, req, now()),
+    },
+    "/notifications": {
+      method: "GET",
+      run: () => reply({ items: pendingNotifications(deps.ledger, now()) }),
+    },
+    "/notifications/ack": {
+      method: "POST",
+      run: (req) => ackBody(deps.ledger, req, now()),
     },
     "/quota/refresh": {
       method: "POST",

@@ -12,6 +12,7 @@ import { acquireLock } from "./lock";
 import { openLog } from "./log";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
+import { queueNotification } from "./outbox";
 import { QuotaPoller } from "./poller";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 import { startSocketServer } from "./socket";
@@ -78,7 +79,13 @@ export function defaultDeps(
       } catch (e) {
         log(`claude-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
-      reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined, log);
+      reconcileAlerts(
+        l,
+        evaluateConditions(l, now),
+        now,
+        (title, body, kind) => queueNotification(l, kind, title, body, now),
+        log,
+      );
       return activeAlerts(l).length;
     },
   };

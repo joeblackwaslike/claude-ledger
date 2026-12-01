@@ -20,10 +20,14 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var startAtLogin: Bool
     @Published private(set) var loginError: String?
 
-    private let login: LoginProvider
+    @Published private(set) var notifications = Authorization.notDetermined
 
-    init(login: LoginProvider = .live) {
+    private let login: LoginProvider
+    private let poster: NotificationPosting
+
+    init(login: LoginProvider = .live, poster: NotificationPosting = SystemNotificationPoster()) {
         self.login = login
+        self.poster = poster
         startAtLogin = login.status() == .enabled
     }
 
@@ -37,6 +41,10 @@ final class SettingsModel: ObservableObject {
             logger.error("login item change failed: \(String(describing: error), privacy: .public)")
         }
         startAtLogin = login.status() == .enabled
+    }
+
+    func refreshNotifications() async {
+        notifications = await poster.authorization()
     }
 
     func reload() {
@@ -86,6 +94,13 @@ struct SettingsView: View {
                         Button("Resume") { Task { await model.pause(.resume) } }
                     }
                 }
+                HStack {
+                    Text("Notifications: \(settings.notifications.settingsText)")
+                    Spacer()
+                    if settings.notifications == .denied {
+                        Button("Open Notification Settings") { NSWorkspace.shared.open(NotificationSettings.url) }
+                    }
+                }
             }
             Section("About") {
                 LabeledContent("Version", value: version)
@@ -101,6 +116,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460)
         .onAppear { settings.reload() }
+        .task { await settings.refreshNotifications() }
     }
 
     private var serviceLine: String {

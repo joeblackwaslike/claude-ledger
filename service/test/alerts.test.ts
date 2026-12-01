@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   activeAlerts,
+  alertMessage,
   type Condition,
   evaluateConditions,
   latestFitUnits,
@@ -8,6 +9,8 @@ import {
 } from "../src/alerts";
 import { DEFAULT_TPP } from "../src/fit";
 import { Ledger } from "../src/ledger";
+import { pauseFor, resumeAlerts } from "../src/mute";
+import { pendingNotifications, queueNotification } from "../src/outbox";
 import type { UsageRow } from "../src/types";
 import fixture from "./fixtures/runaway-session.json";
 
@@ -396,5 +399,102 @@ describe("latestFitUnits", () => {
       "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES ('2026-11-10T00:00:00Z', NULL, 0, 'fresh', 0.05, 12, 'fitted')",
     );
     expect(latestFitUnits(l)).toEqual({ tpp: DEFAULT_TPP, weighting: "fresh" });
+  });
+});
+
+describe("alertMessage", () => {
+  const SID = "3f2a9c1e-77aa-4b7e-9d21-0123456789ab";
+  const cases: { c: Condition; title: string; body: RegExp }[] = [
+    {
+      c: {
+        kind: "pace",
+        key: "7d",
+        detail: { projection: 1.31, burnRatio: 2.94, utilization: 0.4 },
+      },
+      title: "Claude Ledger: spending fast",
+      body: /about 2\.9× your daily budget.*131%/,
+    },
+    {
+      c: { kind: "five_hour", key: "5h", detail: { utilization: 0.83 } },
+      title: "Claude Ledger: 5 hour limit close",
+      body: /83%/,
+    },
+    {
+      c: {
+        kind: "runaway_rate",
+        key: SID,
+        detail: { sessionId: SID, tokens10m: 1_500_000, ratePerMin: 150_000, p95PerMin: 30_000 },
+      },
+      title: "Claude Ledger: a session is running hot",
+      body: /1\.5M tokens.*5×/,
+    },
+    {
+      c: { kind: "fan_out", key: SID, detail: { sessionId: SID, subagents: 12 } },
+      title: "Claude Ledger: many subagents",
+      body: /12 subagents/,
+    },
+    {
+      c: {
+        kind: "repeat_tool",
+        key: `${SID}:Bash:h`,
+        detail: { sessionId: SID, tool: "Bash", repeats: 9 },
+      },
+      title: "Claude Ledger: repeated tool call",
+      body: /same Bash call 9 times/,
+    },
+    {
+      c: {
+        kind: "source_spike",
+        key: "claude-mem",
+        detail: { dayTotal: 9_000_000, median14d: 2_000_000 },
+      },
+      title: "Claude Ledger: usage spike",
+      body: /claude-mem.*9\.0M tokens.*4\.5×/,
+    },
+  ];
+
+  for (const { c, title, body } of cases)
+    test(`${c.kind} reads as plain English`, () => {
+      const m = alertMessage(c);
+      expect(m.title).toBe(title);
+      expect(m.body).toMatch(body);
+      for (const text of [m.title, m.body]) {
+        expect(text).not.toContain("=");
+        expect(text).not.toContain(SID);
+        expect(text).not.toMatch(/session [0-9a-f]{4}/i);
+        expect(text).not.toMatch(/[—–]/);
+      }
+    });
+
+  test("a condition with unreadable detail still produces a sentence", () => {
+    for (const kind of [
+      "pace",
+      "five_hour",
+      "runaway_rate",
+      "fan_out",
+      "repeat_tool",
+      "source_spike",
+    ] as const) {
+      const m = alertMessage({ kind, key: "k", detail: {} });
+      expect(m.body.length).toBeGreaterThan(10);
+      expect(m.body).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  });
+
+  test("a muted reconcile queues nothing, an unmuted one queues the copy", () => {
+    const l = new Ledger(":memory:");
+    const queue = (title: string, body: string, kind: string) =>
+      queueNotification(l, kind, title, body, NOW);
+    pauseFor(l, NOW, { minutes: 15 });
+    reconcileAlerts(
+      l,
+      [{ kind: "five_hour", key: "5h", detail: { utilization: 0.9 } }],
+      NOW,
+      queue,
+    );
+    expect(pendingNotifications(l, NOW)).toEqual([]);
+    resumeAlerts(l);
+    reconcileAlerts(l, [{ kind: "fan_out", key: "s", detail: { subagents: 9 } }], NOW, queue);
+    expect(pendingNotifications(l, NOW).map((p) => p.kind)).toEqual(["fan_out"]);
   });
 });

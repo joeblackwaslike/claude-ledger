@@ -6,12 +6,20 @@ final class SlowServer {
     private let fd: Int32
     private let lock = NSLock()
     private var served = 0
+    private var heads: [String] = []
 
     /// How many requests have been accepted so far.
     var requests: Int {
         lock.lock()
         defer { lock.unlock() }
         return served
+    }
+
+    /// The raw text of every request received, in order.
+    var received: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return heads
     }
 
     init(delay: TimeInterval, body: String) throws {
@@ -33,9 +41,10 @@ final class SlowServer {
                 let client = accept(listener, nil, nil)
                 guard client >= 0 else { return }
                 var buf = [UInt8](repeating: 0, count: 4096)
-                _ = read(client, &buf, buf.count)
+                let count = read(client, &buf, buf.count)
                 lock.lock()
                 served += 1
+                heads.append(String(decoding: buf.prefix(max(0, count)), as: UTF8.self))
                 lock.unlock()
                 Thread.sleep(forTimeInterval: delay)
                 _ = reply.withCString { write(client, $0, strlen($0)) }

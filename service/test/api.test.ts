@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { apiHandler, buildStatus } from "../src/api";
 import { Ledger } from "../src/ledger";
+import { queueNotification } from "../src/outbox";
 import { QuotaPoller } from "../src/poller";
 import type { UsageRow } from "../src/types";
 
@@ -227,6 +228,7 @@ describe("apiHandler", () => {
       );
     return {
       call,
+      ledger,
       advance: (ms: number) => {
         clock += ms;
       },
@@ -359,5 +361,35 @@ describe("apiHandler", () => {
     const r = await rig().call("/status", "POST");
     expect(r.status).toBe(405);
     expect(r.headers.get("allow")).toBe("GET");
+  });
+
+  test("notifications lists the pending outbox and ack clears the named ids", async () => {
+    const { call, ledger } = rig();
+    queueNotification(ledger, "pace", "Claude Ledger: spending fast", "Body", NOW);
+    queueNotification(ledger, "five_hour", "Claude Ledger: 5 hour limit close", "Body 2", NOW);
+    const listed = (await (await call("/notifications")).json()) as {
+      items: { id: number; kind: string; title: string; body: string; ts: string }[];
+    };
+    expect(listed.items.map((i) => i.kind)).toEqual(["pace", "five_hour"]);
+    const ack = await call("/notifications/ack", "POST", { ids: [listed.items[0]?.id] });
+    expect(ack.status).toBe(200);
+    expect(await ack.json()).toEqual({ acked: 1 });
+    const after = (await (await call("/notifications")).json()) as { items: { kind: string }[] };
+    expect(after.items.map((i) => i.kind)).toEqual(["five_hour"]);
+  });
+
+  test("notifications ack rejects a body that is not a list of integers", async () => {
+    const { call } = rig();
+    for (const b of [{ ids: "x" }, {}, { ids: [1, "2"] }, { ids: [1.5] }, { ids: [null] }])
+      expect((await call("/notifications/ack", "POST", b)).status).toBe(400);
+    expect((await call("/notifications/ack", "POST")).status).toBe(400);
+  });
+
+  test("notifications routes enforce their methods", async () => {
+    const { call } = rig();
+    expect((await call("/notifications", "POST")).status).toBe(405);
+    const r = await call("/notifications/ack");
+    expect(r.status).toBe(405);
+    expect(r.headers.get("allow")).toBe("POST");
   });
 });

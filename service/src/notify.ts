@@ -1,1 +1,1 @@
-export type Notifier = (title: string, body: string) => void;
+export type Notifier = (title: string, body: string, kind: string) => void;
