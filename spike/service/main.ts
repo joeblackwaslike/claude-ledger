@@ -11,7 +11,8 @@ const routes: Record<string, (req: Request) => Response | Promise<Response>> = {
   "/echo": async (req) => Response.json(await req.json()),
 };
 
-const dir = join(homedir(), "Library", "Application Support", "Claude Ledger");
+const dir =
+  process.env.CLAUDE_LEDGER_DIR ?? join(homedir(), "Library", "Application Support", "Claude Ledger");
 
 const { path } = await startSocketServer(dir, (req) => {
   const route = routes[new URL(req.url).pathname];
