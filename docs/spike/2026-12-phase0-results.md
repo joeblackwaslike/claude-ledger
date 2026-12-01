@@ -17,13 +17,14 @@ The spike answers one question: can a signed Swift menu bar app, with a compiled
 | Compiled service runs under hardened runtime | Pass | Empty entitlements, 300 of 300 `/health` requests. One light workload, so phase 1 re-tests under real ingest before the releasing-software skill changes. |
 | Notarization | Pass | Submission f2388ce4-eb7e-4575-8a9c-3da3b05738c9 Accepted and stapled. |
 | Gatekeeper on a quarantined download | Pass | `spctl`: accepted, source=Notarized Developer ID. |
-| Service registers and launches as a login agent | Pass | launchd `state = running`, never exited. `/health` answers on the socket. |
+| Service registers and launches through `SMAppService` | Pass | After Register service, launchd showed `state = running`, never exited, and `/health` answered on the socket. This proves launch on registration only. Start at login was not tested, and the app ran from an App Translocation path (see findings). Both move to phase 1. |
+| Login Items approval flow | Not tested | `check.sh` did not record whether registration returned `enabled` or `requiresApproval`, so the approval screen was never exercised live. Phase 1 tests it. |
 | Keychain read on a fresh install, no prompt | Pass | `/quota` returned 5h 23%, weekly 22%. Joe saw no password or Keychain dialog. |
 | Menu bar title shows quota | Pass | Joe confirmed. |
 | `fetch()` to the custom scheme, GET and JSON POST | Pass | Dashboard showed "GET ok" and "POST ok". The `WKScriptMessageHandler` fallback is not needed. |
 | Missing credentials are reported, not crashed on | Pass | After `claude auth logout`, `/quota` returned `{"state":"no-credentials"}`. |
-| Sign in button completes `claude auth login` | Pass | `claude auth status` exit 0 afterwards. `/quota` recovered with the same service process (no restart). No dialog. |
-| Keychain read after Claude Code refreshes the token | Pending | `refresh.sh` started 07:57. The token expires at 15:24, after which the script runs `claude -p` and reads `/quota`. The 429s below can mask the quota value, so the deciding evidence is the dialog answer plus whether `/quota` returns within its 10-second timeout, since a Keychain prompt would block the read. |
+| Sign in button completes `claude auth login` | Pass | `claude auth status` exit 0 afterwards. `/quota` recovered with the same service process (no restart). No dialog. Which path completed it was not recorded: the plain child process, or the pseudo-terminal fallback with a pasted code. The fallback's trigger matches "Paste code here if prompted", which may appear in normal output, so it may fire every time. Phase 1 logs the path before deciding whether to ship the fallback. |
+| Keychain read after Claude Code refreshes the token | Pending | `refresh-now.sh` marks the stored token expired, runs `claude -p` so Claude Code refreshes it, then reads `/quota` twice. How to read the result: `no-credentials` means the service's Keychain read failed (NO-GO). `ok`, `expired` or `unavailable: HTTP 429` mean the read worked, since the service only reaches the endpoint after reading a token. No answer after the full 10 seconds means a dialog blocked the read (NO-GO). The script also reads the item itself through `/usr/bin/security`, the same caller as the service, so a "yes" to the dialog question is NO-GO whichever process raised it. The script must also report that Claude Code changed the token; if it did not, the check is inconclusive. |
 
 ## Findings to carry into phase 1
 
