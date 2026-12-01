@@ -78,7 +78,7 @@ These rules bind every part of the build.
 2. **Credentials.** The app reads the OAuth access token by running `/usr/bin/security find-generic-password -s "Claude Code-credentials" -w`. On 2026-12-01 this returned the item on Joe's Mac with no prompt. The app never refreshes, writes or caches the token on disk, and never uses the refresh token. When the access token has expired, the menu bar shows "Sign-in expired" and the dropdown offers a **Sign in** button. The button runs `claude auth login` as a child process of the app, which opens the browser; the user signs in there, Claude Code writes the new token, and the app reads it on the next poll. The app only starts this on the user's click and never handles the credentials itself. ClaudeBar refreshes tokens itself, and its issue #593 shows one refresh narrowing the token's scopes and breaking claude.ai connectors. Why other monitors prompt for a password repeatedly is a hypothesis, not tested: they read the item in-process from an app that is not on its access list, and Claude Code rewrites the item when it refreshes, which clears any "Always Allow".
 3. **Permissions.** Notifications only. No admin password, Full Disk Access, Accessibility, Automation or Screen Recording. Everything the app reads lives in the user's home folder.
 4. **Changes to Claude Code files.** These are hooks, settings values, and disabling or uninstalling plugins. Each one shows the exact diff, applies only on the user's click, backs up the file first, and appears in a change log with Undo.
-5. **Local transport.** The app and the service talk over a Unix domain socket in `~/Library/Application Support/Claude Ledger/`, with mode 0600 so only the user can use it. The app is not sandboxed, since it must read `~/.claude`, so it has no container folder. No TCP port is opened.
+5. **Local transport.** The app and the service talk over a Unix domain socket in `~/Library/Application Support/Claude Ledger/`, with mode 0600. That keeps other user accounts out. It does not keep out other apps running as the same user, so the socket API exposes nothing a same-user process couldn't already read from `~/.claude`, and every write to Claude Code files stays in the Swift app behind an approval screen. The app is not sandboxed, since it must read `~/.claude`, so it has no container folder. No TCP port is opened.
 6. **Signing.** The app and the bundled service binary are signed with a Developer ID and notarized. The app is distributed as a Homebrew cask and started at login through `SMAppService`.
 7. **Privacy policy** in the repo and in the app's About screen. It lists every file the app reads, both network calls and what they send, and what is stored.
 
@@ -108,10 +108,10 @@ flowchart LR
   S -->|GET oauth/usage every 5 min| API[api.anthropic.com]
 ```
 
-- **Swift app.** It owns the menu bar title and dropdown, notifications, the dashboard window, first-run setup, Settings, and every write to Claude Code files, because those go through approval screens. It registers the service as a login agent with `SMAppService.agent(plistName:)`.
+- **Swift app.** It owns the menu bar title and dropdown, notifications, the dashboard window, first-run setup, Settings, and every write to Claude Code files, because those go through approval screens. It requires macOS 13 or later. It registers the service as a login agent with `SMAppService.agent(plistName:)`, with the plist in `Contents/Library/LaunchAgents`, and registers itself for login with `SMAppService.mainApp`. When either returns `.requiresApproval`, setup and Settings show that state and a button that opens Login Items in System Settings.
 - **Ledger service.** It owns ingest, the database, the quota poll, the fit, signals and monitors, config measurement, and process watching. It never writes outside its own data folder. It serves a small JSON API over the socket.
-- **Dashboard web view.** The window's `WKWebView` loads the web UI through a custom URL scheme handler. The handler serves bundled files and forwards API calls to the socket, so the web view never needs a network port.
-- **Hooks.** When enabled, each hook entry runs `curl --unix-socket <path> -X POST ... || true` in the background with a short timeout. The command never starts `claude`, never blocks the session, and succeeds silently when the app isn't running. Entries carry a marker (`"__claude_ledger": true`) so the app can find and remove exactly its own.
+- **Dashboard web view.** The window's `WKWebView` loads the web UI through a custom URL scheme handler. The handler serves bundled files and forwards API calls to the socket, so the web view never needs a network port. Pages and API paths share one scheme and host, so every `fetch()` is same-origin and uses relative URLs. If the spike shows WebKit mishandling `fetch()` to a custom scheme (POST bodies, for example), the fallback is a `WKScriptMessageHandler` bridge.
+- **Hooks.** When enabled, each hook entry runs `curl --unix-socket '<absolute path>' -X POST ... || true`, with the path shell-quoted because `Claude Ledger` contains a space. A test runs the exact serialized command string, in the background with a short timeout. The command never starts `claude`, never blocks the session, and succeeds silently when the app isn't running. Entries carry a marker (`"__claude_ledger": true`) so the app can find and remove exactly its own.
 
 ## Data sources
 
@@ -123,7 +123,7 @@ flowchart LR
 | Process table | Every `claude` process, its parent chain, start time, and flags such as `-p`, `--no-session-persistence`, `--setting-sources` | Polled every 10 seconds |
 | Config | Installed plugins, skills, commands, agents, hooks, MCP servers, instruction files, and `cleanupPeriodDays` | When a file fingerprint changes |
 
-Process watching uses the public process APIs (`proc_listpids` and related calls), which need no permission for the user's own processes.
+Process watching uses `proc_listpids` and `proc_pidinfo` for the process list, parents and start times, and `sysctl(KERN_PROCARGS2)` for arguments. The kernel allows both for the user's own processes with no entitlement. Processes that exit or can't be read mid-poll are skipped and do not count as errors.
 
 ## Storage and caching
 
@@ -174,7 +174,7 @@ For the first 7 days, before p95 values exist, spending speed uses fixed fallbac
 
 **The gap and the fit.** The gap needs a tokens-per-percent factor for each user. The service fits it from quota readings against ledger totals, using only calibration intervals with independent evidence that nothing was hidden: every `claude` process the watcher saw in the interval wrote a transcript. Otherwise steady hidden spending would be absorbed into the factor and the gap would read zero. Joe's factor is about 7.98M weighted tokens per percent, but it differs by plan and must be fitted per user. Once the fit is confident, the factor is frozen. It is refit only from new clean intervals and never during an open incident. The gap stays hidden until there are enough clean intervals, about 3 days of normal use (my call), and shows its error margin once visible. If clean intervals never add up to enough, the gap shows "can't calibrate yet" and does not guess. Startup savings are counted directly in tokens and do not need the fit.
 
-**Pause.** Offered on runaway incidents only. It sends `SIGSTOP` to the process tree and Resume sends `SIGCONT`. Before signaling, the service writes each paused process's PID and start time to the database. Resume, and the service's startup after a crash, check both values before sending `SIGCONT`, so a reused PID is never signaled and a crash never leaves a session frozen. On startup the service resumes any pause still recorded and notes this in the incident. A request in flight when Pause hits may time out, and Claude Code may retry it after Resume. The confirm dialog says so.
+**Pause.** Offered on runaway incidents only. It sends `SIGSTOP` to the process tree and Resume sends `SIGCONT`. Before signaling, the service writes each paused process's PID and start time to the database. Resume, and the service's startup after a crash, check both values before sending `SIGCONT`, to avoid signaling a reused PID. On startup the service resumes any pause still recorded and notes this in the incident. Signaling a tree is not atomic, because a process can fork while it is being stopped. Pause therefore stops the root first, then repeats the walk until no unstopped descendants remain or 3 passes have run, and reports any it missed. All of this is best effort, and the tests cover forks, exits, and a service crash while paused. A request in flight when Pause hits may time out, and Claude Code may retry it after Resume. The confirm dialog says so.
 
 ## Findings
 
@@ -222,7 +222,12 @@ These answer the questions a builder reviewer raised on 2026-12-01. All are my c
 
 These are new: the process watcher, config measurement, findings, incidents with Pause, startup profiles at ingest, and the whole Swift app. The startup and timeline code in `docs/quota-ledger/ui/prototype/` is the reference implementation. Its counting logic is ported into the service, and its page code is rebuilt in `web/` to query by range instead of inlining data.
 
-**Spike first.** Phase 0 is a go/no-go spike. It builds a signed, notarized app that registers the `bun build --compile` service with `SMAppService`, talks over the socket, and reads the Keychain item with no prompt on a clean VM. If the compiled binary can't be notarized, the fallback is to bundle the official signed `bun` runtime with the service's JavaScript. Approach 2 is the last resort, and it comes back to Joe before anyone builds it.
+**Spike first.** Phase 0 is a go/no-go spike. It builds a signed, notarized app that registers the `bun build --compile` service with `SMAppService`, talks over the socket, and reads the Keychain item with no prompt on a clean VM. If the compiled binary can't be notarized, the fallback is to bundle the official signed `bun` runtime with the service's JavaScript. Approach 2 is the last resort, and it comes back to Joe before anyone builds it. The spike must also show:
+
+- The Bun version is pinned, the service is compiled before signing, and it is signed with hardened runtime and a timestamp before the app is signed. The spike finds the smallest set of entitlements the compiled binary needs by running it, without assuming `allow-jit` alone is enough. A quarantined, notarized build then launches on a clean Mac.
+- The service reads the Keychain item with no prompt, with the service as the caller, on a fresh install with credentials Claude Code just created, and again after Claude Code refreshes the token.
+- `fetch()` from the dashboard page to the scheme handler works for a relative GET and a JSON POST.
+- `claude auth login` completes from the app. If it falls back to a code the user must paste, the app runs it in a pseudo-terminal and shows a field for the code.
 
 **Where the work happens.** First create `joeblackwaslike/claude-ledger` as a private repo, move the service with its history and the docs into it, and do all later work there. It stays private until v1 works on a clean Mac. Making it public is Joe's call at launch.
 
@@ -246,12 +251,10 @@ These are new: the process watcher, config measurement, findings, incidents with
 
 ## To verify before building
 
-- Signing a `bun build --compile` binary for notarization. It likely needs the `com.apple.security.cs.allow-jit` entitlement. Check Bun's current docs.
+- The spike items listed under "Spike first".
 - That `/usr/bin/security` reads the item without a prompt on a fresh Mac and on a second user account besides Joe's.
 - How the usage endpoint behaves when the access token has expired, and how often Claude Code refreshes the token while idle.
-- That `claude auth login` completes the browser sign-in when started by the app with no terminal attached. If it needs a TTY, the app runs it in a pseudo-terminal it owns, still without the Automation permission.
 - That `count_tokens` called with the subscription token uses no quota.
-- What `proc_pidinfo` exposes for another process's arguments without extra permissions.
 
 ## Verification
 
