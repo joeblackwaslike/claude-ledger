@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+stubs="$work/stubs"
+mkdir -p "$stubs" "$work/dist/Claude Ledger.app/Contents/MacOS"
+
+for tool in codesign ditto; do
+  printf '#!/bin/sh\nexit 0\n' > "$stubs/$tool"
+done
+cat > "$stubs/spctl" <<'SH'
+#!/bin/sh
+echo "$3: accepted"
+echo "source=Notarized Developer ID"
+exit 0
+SH
+cat > "$stubs/xcrun" <<'SH'
+#!/bin/sh
+case "$2" in
+  history) exit 0 ;;
+  submit) printf '  id: abc-123\n  status: %s\n' "${STUB_STATUS:-Invalid}"; [ "${STUB_STATUS:-Invalid}" = Accepted ] && exit 0 || exit 1 ;;
+  log) echo "LOG_CALLED $3"; exit 0 ;;
+  staple) echo "STAPLE_CALLED"; exit 0 ;;
+esac
+exit 0
+SH
+chmod +x "$stubs"/*
+
+run() { DIST_DIR="$work/dist" PATH="$stubs:$PATH" "$root/scripts/sign-notarize.sh" 2>&1; }
+
+rc=0
+out="$(STUB_STATUS=Invalid run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: expected exit 1, got $rc"; echo "$out"; exit 1; }
+grep -q 'status: Invalid' <<<"$out" || { echo "FAIL: submit result not echoed"; echo "$out"; exit 1; }
+grep -q 'LOG_CALLED abc-123' <<<"$out" || { echo "FAIL: notarytool log not called"; echo "$out"; exit 1; }
+echo "PASS: failed submission exits 1 and prints the log"
+
+rc=0
+out="$(STUB_STATUS=Accepted run)" || rc=$?
+(( rc == 0 )) || { echo "FAIL: expected exit 0, got $rc"; echo "$out"; exit 1; }
+grep -q 'STAPLE_CALLED' <<<"$out" || { echo "FAIL: stapler not called"; echo "$out"; exit 1; }
+grep -q 'source=Notarized Developer ID' <<<"$out" || { echo "FAIL: spctl result not shown"; echo "$out"; exit 1; }
+echo "PASS: accepted submission staples and verifies"
