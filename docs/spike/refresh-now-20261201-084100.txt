@@ -1,0 +1,7 @@
+user=test-user start=Tue Dec  1 08:41:00 EST 2026
+marked token expired
+ok
+Claude Code refreshed the token: yes
+quota right after refresh: {"state":"ok","fiveHour":{"usedPct":2,"resetsAt":"…"},"weekly":{"usedPct":23,"resetsAt":"…"}} (took 0s)
+quota 35s later: {"state":"ok","fiveHour":{"usedPct":2,"resetsAt":"…"},"weekly":{"usedPct":23,"resetsAt":"…"}} (took 1s)
+ANSWER: dialog during refresh -> n
