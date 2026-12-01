@@ -156,6 +156,7 @@ describe("main", () => {
     const config = {
       ...defaultConfig({ CLAUDE_LEDGER_DIR: dataDir }),
       socketDir: join(blocker, "s"),
+      legacyLedgerPath: join(dir, "no-legacy.db"),
     };
     const original = console.error;
     console.error = () => undefined;

@@ -7,6 +7,7 @@ import { apiHandler } from "./api";
 import { runFit } from "./fit";
 import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
+import { importLegacyLedger } from "./legacy-import";
 import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
@@ -90,6 +91,8 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     return;
   }
   setPriority(process.pid, 10);
+  const imported = importLegacyLedger(config.legacyLedgerPath, config.ledgerPath);
+  console.error(`claude-ledger: legacy import ${imported.reason}`);
   const ledger = new Ledger(config.ledgerPath);
   const log = (m: string) => console.error(m);
   const pass = transcriptPass(config.transcriptsRoot, {
