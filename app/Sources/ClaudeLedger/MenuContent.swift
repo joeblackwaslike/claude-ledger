@@ -31,7 +31,7 @@ struct MenuContent: View {
         if needsSignIn {
             Button("Sign in") { model.signIn.start() }
         }
-        SignInView(signIn: model.signIn)
+        SignInView(signIn: model.signIn) { Task { await model.promptForCode() } }
         serviceSection
         Button("Privacy policy") { Self.openPrivacy() }
         Button("Quit") { NSApp.terminate(nil) }
@@ -58,7 +58,7 @@ struct MenuContent: View {
 
     private static func openPrivacy() {
         guard let url = Bundle.main.url(forResource: "PRIVACY", withExtension: "md") else {
-            log.error("PRIVACY.md missing from bundle")
+            logger.error("PRIVACY.md missing from bundle")
             return
         }
         NSWorkspace.shared.open(url)
@@ -67,13 +67,12 @@ struct MenuContent: View {
 
 struct SignInView: View {
     @ObservedObject var signIn: SignIn
-    @State private var code = ""
+    let onEnterCode: () -> Void
 
     var body: some View {
         if !signIn.output.isEmpty { Text(String(signIn.output.suffix(300))) }
         if signIn.needsCode {
-            TextField("Paste code", text: $code)
-            Button("Submit code") { signIn.submit(code: code) }
+            Button("Enter code…") { onEnterCode() }
         }
     }
 }

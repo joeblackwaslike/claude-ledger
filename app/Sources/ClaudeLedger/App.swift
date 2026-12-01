@@ -19,10 +19,6 @@ struct TitleLabel: View {
     let title: Title
 
     var body: some View {
-        if title.badge > 0 {
-            Text(title.text).foregroundColor(title.level.color) + Text(" \(title.badge)").foregroundColor(Color.red)
-        } else {
-            Text(title.text).foregroundColor(title.level.color)
-        }
+        Image(nsImage: TitleImage.render(title))
     }
 }

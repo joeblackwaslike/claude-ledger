@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import os
 
-let log = Logger(subsystem: "com.joeblackwaslike.ClaudeLedger", category: "app")
+let logger = Logger(subsystem: "com.joeblackwaslike.ClaudeLedger", category: "app")
 
 enum ServiceState: Equatable {
     case running
@@ -196,8 +196,14 @@ final class Model: ObservableObject {
     let client: ServiceClient
     let signIn = SignIn()
 
-    init(client: ServiceClient = ServiceClient()) {
+    private let codeProvider: () async -> String?
+
+    init(client: ServiceClient = ServiceClient(), codeProvider: @escaping () async -> String? = CodeAlert.ask) {
         self.client = client
+        self.codeProvider = codeProvider
+        signIn.onNeedsCode = { [weak self] in
+            Task { await self?.promptForCode() }
+        }
         signIn.onComplete = { [weak self] ok in
             guard ok else { return }
             Task { await self?.refreshAfterSignIn() }
@@ -230,7 +236,7 @@ final class Model: ObservableObject {
             quota = nil
             title = .offline
             serviceState = .running
-            log.error("status decode failed")
+            logger.error("status decode failed")
         } catch {
             status = nil
             quota = nil
@@ -244,9 +250,20 @@ final class Model: ObservableObject {
         await refresh()
     }
 
-    func register() {
+    func promptForCode() async {
+        guard let code = await codeProvider(), !code.isEmpty else { return }
+        signIn.submit(code: code)
+    }
+
+    @discardableResult
+    func register(bundlePath: String = Bundle.main.bundlePath) -> Bool {
+        guard !isTranslocated(bundlePath: bundlePath) else {
+            logger.error("register refused from translocated path")
+            return false
+        }
         registerLines = LoginItems.register()
-        registerLines.forEach { log.notice("smappservice \($0, privacy: .public)") }
+        registerLines.forEach { logger.notice("smappservice \($0, privacy: .public)") }
         Task { await refresh() }
+        return true
     }
 }

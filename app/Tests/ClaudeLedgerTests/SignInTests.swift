@@ -68,3 +68,43 @@ extension SignInTests {
         XCTAssertEqual(result, false)
     }
 }
+
+extension SignInTests {
+    @MainActor
+    func testPromptThenNonZeroExitStillFallsBackToPTY() async throws {
+        let signIn = SignIn()
+        var result: Bool?
+        signIn.onComplete = { result = $0 }
+        signIn.start(
+            executable: "/bin/sh",
+            arguments: ["-c", "echo 'Paste code here'; exit 1"],
+            pty: ("/bin/sh", ["sh", "-c", "echo PTYRAN"])
+        )
+        for _ in 0..<50 where result == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(signIn.output.contains("[rerun under PTY"), signIn.output)
+        XCTAssertTrue(signIn.output.contains("PTYRAN"), signIn.output)
+        XCTAssertEqual(result, true)
+    }
+
+    @MainActor
+    func testPastedCodeReachesPTYChild() async throws {
+        let model = Model(codeProvider: { "hello42" })
+        var result: Bool?
+        let done = model.signIn.onComplete
+        model.signIn.onComplete = { result = $0; done?($0) }
+        model.signIn.start(
+            executable: "/bin/sh",
+            arguments: ["-c", "echo 'Paste code here'; sleep 5"],
+            pty: ("/bin/sh", ["sh", "-c", "read x; echo got:$x"])
+        )
+        for _ in 0..<50 where result == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertTrue(model.signIn.output.contains("got:hello42"), model.signIn.output)
+    }
+
+    @MainActor
+    func testRegisterRefusedWhenTranslocated() {
+        let model = Model(codeProvider: { nil })
+        XCTAssertFalse(model.register(bundlePath: "/private/var/folders/x/AppTranslocation/U/d/Claude Ledger.app"))
+        XCTAssertTrue(model.registerLines.isEmpty)
+    }
+}
