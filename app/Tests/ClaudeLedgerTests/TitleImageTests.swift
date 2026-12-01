@@ -12,8 +12,12 @@ final class TitleImageTests: XCTestCase {
         XCTAssertFalse(TitleImage.render(title(.red)).isTemplate)
     }
 
-    func testNormalAndNoneAreTemplates() {
-        XCTAssertTrue(TitleImage.render(title(.normal)).isTemplate)
+    func testHealthyTitleIsGreen() {
+        XCTAssertFalse(TitleImage.render(title(.normal)).isTemplate)
+        XCTAssertEqual(TitleImage.textColor(.normal), .systemGreen)
+    }
+
+    func testNoReadingIsAPlainTemplate() {
         XCTAssertTrue(TitleImage.render(title(.none)).isTemplate)
     }
 

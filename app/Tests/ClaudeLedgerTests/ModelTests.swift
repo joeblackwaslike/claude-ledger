@@ -58,7 +58,7 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(Title.Level.amber.color, .orange)
         XCTAssertEqual(Title.Level.red.color, .red)
         XCTAssertEqual(Title.Level.none.color, .primary)
-        XCTAssertEqual(Title.Level.normal.color, .primary)
+        XCTAssertEqual(Title.Level.normal.color, .green)
     }
 
     func testServiceStateResolution() {

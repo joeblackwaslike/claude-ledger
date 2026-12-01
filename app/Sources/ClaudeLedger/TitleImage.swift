@@ -2,7 +2,7 @@ import AppKit
 
 enum TitleImage {
     static func render(_ title: Title) -> NSImage {
-        let colored = title.level == .amber || title.level == .red || title.badge > 0
+        let colored = title.level != .none || title.badge > 0
         let font = NSFont.menuBarFont(ofSize: 0)
         let text = NSMutableAttributedString(
             string: title.text,
@@ -24,11 +24,12 @@ enum TitleImage {
         return image
     }
 
-    private static func textColor(_ level: Title.Level, colored: Bool) -> NSColor {
+    static func textColor(_ level: Title.Level, colored: Bool = true) -> NSColor {
         switch level {
+        case .normal: .systemGreen
         case .amber: .systemOrange
         case .red: .systemRed
-        case .normal, .none: colored ? .labelColor : .black
+        case .none: colored ? .labelColor : .black
         }
     }
 }

@@ -40,9 +40,10 @@ struct Title: Decodable, Equatable {
 extension Title.Level {
     var color: Color {
         switch self {
+        case .normal: .green
         case .amber: .orange
         case .red: .red
-        case .normal, .none: .primary
+        case .none: .primary
         }
     }
 }
