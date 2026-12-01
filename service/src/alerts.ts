@@ -288,52 +288,80 @@ export function evaluateConditions(ledger: Ledger, now: Date): Condition[] {
   ];
 }
 
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const pct = (fraction: unknown): number => Math.round(num(fraction) * 100);
+const num = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
 const times = (x: number): string => `${x.toFixed(1).replace(/\.0$/, "")}×`;
-const millions = (n: unknown): string => `${(num(n) / 1e6).toFixed(1)}M`;
-const ratio = (a: unknown, b: unknown): number => (num(b) > 0 ? num(a) / num(b) : 0);
+const millions = (n: number): string => `${(n / 1e6).toFixed(1)}M`;
+const ratio = (a: unknown, b: unknown): number | null => {
+  const x = num(a);
+  const y = num(b);
+  return x && y ? x / y : null;
+};
 
-/** Plain-English notification copy for one alert condition. */
+/** Plain-English notification copy for one alert condition; a missing figure falls back to a generic sentence. */
 export function alertMessage(c: Condition): { title: string; body: string } {
   const d = c.detail;
   switch (c.kind) {
     case "pace": {
-      const atReset = `At this pace you would use ${pct(d.projection)}% of the weekly quota before it resets.`;
+      const projection = num(d.projection);
       const burn = num(d.burnRatio);
+      const atReset = projection
+        ? `At this pace you would use ${Math.round(projection * 100)}% of the weekly quota before it resets.`
+        : "At this pace the weekly quota may run out before it resets.";
       return {
         title: "Claude Ledger: spending fast",
         body:
-          burn > 1 ? `You're using about ${times(burn)} your daily budget. ${atReset}` : atReset,
+          burn && burn > 1
+            ? `You're using about ${times(burn)} your daily budget. ${atReset}`
+            : `Spending is running faster than your budget. ${atReset}`,
       };
     }
-    case "five_hour":
+    case "five_hour": {
+      const used = num(d.utilization);
       return {
-        title: "Claude Ledger: 5 hour limit close",
-        body: `You've used ${pct(d.utilization)}% of the 5 hour window.`,
+        title: "Claude Ledger: 5 hour limit nearly reached",
+        body: used
+          ? `You've used ${Math.round(used * 100)}% of the 5 hour window.`
+          : "You're close to the limit for the 5 hour window.",
       };
+    }
     case "runaway_rate": {
+      const tokens = num(d.tokens10m);
       const x = ratio(d.ratePerMin, d.p95PerMin);
       return {
         title: "Claude Ledger: a session is running hot",
-        body: `One session used ${millions(d.tokens10m)} tokens in the last 10 minutes${x > 0 ? `, about ${times(x)} the usual busy pace` : ""}.`,
+        body: tokens
+          ? `One session used ${millions(tokens)} tokens in the last 10 minutes${x ? `, about ${times(x)} the usual busy pace` : ""}.`
+          : "One session is using tokens much faster than usual.",
       };
     }
-    case "fan_out":
+    case "fan_out": {
+      const n = num(d.subagents);
       return {
         title: "Claude Ledger: many subagents",
-        body: `One session started ${num(d.subagents)} subagents in 10 minutes.`,
+        body: n
+          ? `One session started ${n} subagents in 10 minutes.`
+          : "One session started an unusual number of subagents in 10 minutes.",
       };
-    case "repeat_tool":
+    }
+    case "repeat_tool": {
+      const n = num(d.repeats);
+      const tool = typeof d.tool === "string" && d.tool ? d.tool : "tool";
       return {
         title: "Claude Ledger: repeated tool call",
-        body: `A session ran the same ${typeof d.tool === "string" ? d.tool : "tool"} call ${num(d.repeats)} times in 10 minutes.`,
+        body: n
+          ? `A session ran the same ${tool} call ${n} times in 10 minutes.`
+          : `A session keeps repeating the same ${tool} call.`,
       };
+    }
     case "source_spike": {
+      const total = num(d.dayTotal);
       const x = ratio(d.dayTotal, d.median14d);
       return {
         title: "Claude Ledger: usage spike",
-        body: `Today's ${c.key} usage is ${millions(d.dayTotal)} tokens${x > 0 ? `, about ${times(x)} its 14 day median` : ""}.`,
+        body: total
+          ? `Today's ${c.key} usage is ${millions(total)} tokens${x ? `, about ${times(x)} its 14 day median` : ""}.`
+          : `Today's ${c.key} usage is well above its usual level.`,
       };
     }
   }

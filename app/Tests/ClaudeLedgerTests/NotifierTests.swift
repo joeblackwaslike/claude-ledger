@@ -103,8 +103,43 @@ final class NotifierTests: XCTestCase {
             login: LoginProvider(status: { .notRegistered }, register: {}, unregister: {}),
             poster: FakePoster(state: .denied)
         )
-        XCTAssertEqual(settings.notifications, .notDetermined)
+        XCTAssertNil(settings.notifications)
         await settings.refreshNotifications()
         XCTAssertEqual(settings.notifications, .denied)
     }
+
+    func testPresentationShowsBannerSoundAndListWhileFrontmost() {
+        let options = NotificationPresenter.presentationOptions
+        XCTAssertTrue(options.contains(.banner))
+        XCTAssertTrue(options.contains(.sound))
+        XCTAssertTrue(options.contains(.list))
+    }
+
+    func testAPendingPermissionPromptNeverBlocksTheNextStatusRefresh() async throws {
+        let live = ModelTests.liveStatus
+        let combined = "{\"items\":[{\"id\":9,\"ts\":\"t\",\"kind\":\"pace\",\"title\":\"Claude Ledger: spending fast\",\"body\":\"b\"}]," + live.dropFirst()
+        let server = try SlowServer(delay: 0, body: combined)
+        let poster = HangingPoster()
+        let model = Model(client: ServiceClient(socketPath: server.path), codeProvider: { nil }, poster: poster)
+        await model.tick()
+        XCTAssertEqual(model.title.text, "5h 21%")
+        model.title = .placeholder
+        await model.tick()
+        XCTAssertEqual(model.title.text, "5h 21%")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let notificationFetches = server.received.filter { $0.hasPrefix("GET /notifications") }
+        XCTAssertEqual(notificationFetches.count, 1)
+        XCTAssertEqual(poster.requests, 1)
+    }
+}
+
+final class HangingPoster: NotificationPosting, @unchecked Sendable {
+    private(set) var requests = 0
+    func authorization() async -> Authorization { .notDetermined }
+    func requestAuthorization() async -> Bool {
+        requests += 1
+        try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+        return false
+    }
+    func post(id: String, title: String, body: String) async {}
 }

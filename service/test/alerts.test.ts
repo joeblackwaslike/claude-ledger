@@ -416,7 +416,7 @@ describe("alertMessage", () => {
     },
     {
       c: { kind: "five_hour", key: "5h", detail: { utilization: 0.83 } },
-      title: "Claude Ledger: 5 hour limit close",
+      title: "Claude Ledger: 5 hour limit nearly reached",
       body: /83%/,
     },
     {
@@ -466,7 +466,7 @@ describe("alertMessage", () => {
       }
     });
 
-  test("a condition with unreadable detail still produces a sentence", () => {
+  test("a condition with unreadable detail uses a generic sentence with no invented figures", () => {
     for (const kind of [
       "pace",
       "five_hour",
@@ -477,7 +477,7 @@ describe("alertMessage", () => {
     ] as const) {
       const m = alertMessage({ kind, key: "k", detail: {} });
       expect(m.body.length).toBeGreaterThan(10);
-      expect(m.body).not.toMatch(/NaN|undefined|Infinity/);
+      expect(m.body).not.toMatch(/NaN|undefined|Infinity|\b0\b|0%|0M/);
     }
   });
 

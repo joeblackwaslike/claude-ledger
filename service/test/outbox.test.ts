@@ -46,4 +46,15 @@ describe("notification outbox", () => {
     expect(pending[0]?.title).toBe("t0");
     expect(pending[9]?.title).toBe("t9");
   });
+
+  test("an ack prunes rows older than 7 days", () => {
+    const l = new Ledger(":memory:");
+    queueNotification(l, "pace", "ancient", "b", NOW);
+    queueNotification(l, "pace", "fresh", "b", at(8 * 24 * HOUR));
+    ackNotifications(l, [], at(8 * 24 * HOUR));
+    const titles = (l.db.query("SELECT title FROM notifications").all() as { title: string }[]).map(
+      (r) => r.title,
+    );
+    expect(titles).toEqual(["fresh"]);
+  });
 });

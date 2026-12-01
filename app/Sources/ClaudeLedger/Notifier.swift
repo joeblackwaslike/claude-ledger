@@ -50,6 +50,24 @@ struct SystemNotificationPoster: NotificationPosting {
     }
 }
 
+/// Keeps banners visible while the app is frontmost, which macOS otherwise suppresses.
+final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let presentationOptions: UNNotificationPresentationOptions = [.banner, .sound, .list]
+    static let shared = NotificationPresenter()
+
+    /// Makes this the notification center delegate; call once at app start, before any post.
+    static func install() {
+        UNUserNotificationCenter.current().delegate = shared
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        Self.presentationOptions
+    }
+}
+
 struct PendingNotification: Decodable, Equatable {
     let id: Int
     let title: String

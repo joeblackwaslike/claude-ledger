@@ -4,6 +4,10 @@ import SwiftUI
 struct ClaudeLedgerApp: App {
     @StateObject private var model = Model(pollAtLaunch: true)
 
+    init() {
+        NotificationPresenter.install()
+    }
+
     var body: some Scene {
         MenuBarExtra {
             PopoverView(model: model)

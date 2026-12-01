@@ -2,6 +2,7 @@ import type { Ledger } from "./ledger";
 
 const DAY = 24 * 36e5;
 const MAX_PENDING = 10;
+const KEEP = 7 * DAY;
 
 export type PendingNotification = {
   id: number;
@@ -33,12 +34,16 @@ export function pendingNotifications(ledger: Ledger, now: Date): PendingNotifica
     .all(new Date(now.getTime() - DAY).toISOString(), MAX_PENDING) as PendingNotification[];
 }
 
-/** Marks the given notification ids delivered and returns how many rows changed. */
+/** Marks the given notification ids delivered, prunes rows older than 7 days, and returns how many rows were acked. */
 export function ackNotifications(ledger: Ledger, ids: number[], now: Date): number {
   const stmt = ledger.db.query(
     "UPDATE notifications SET delivered_ts = ? WHERE id = ? AND delivered_ts IS NULL",
   );
-  return ledger.transaction(() =>
-    ids.reduce((n, id) => n + stmt.run(now.toISOString(), id).changes, 0),
-  );
+  return ledger.transaction(() => {
+    const acked = ids.reduce((n, id) => n + stmt.run(now.toISOString(), id).changes, 0);
+    ledger.db
+      .query("DELETE FROM notifications WHERE ts < ?")
+      .run(new Date(now.getTime() - KEEP).toISOString());
+    return acked;
+  });
 }

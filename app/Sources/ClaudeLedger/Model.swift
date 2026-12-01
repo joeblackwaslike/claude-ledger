@@ -228,10 +228,26 @@ final class Model: ObservableObject {
         polling = true
         Task {
             while true {
-                await refresh()
-                await deliverNotifications()
+                await tick()
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
             }
+        }
+    }
+
+    /// One poll step: refreshes the status, then starts notification delivery without waiting for it.
+    func tick() async {
+        await refresh()
+        startDelivery()
+    }
+
+    private var delivering = false
+
+    private func startDelivery() {
+        guard !delivering else { return }
+        delivering = true
+        Task {
+            await deliverNotifications()
+            delivering = false
         }
     }
 

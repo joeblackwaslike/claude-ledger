@@ -20,7 +20,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var startAtLogin: Bool
     @Published private(set) var loginError: String?
 
-    @Published private(set) var notifications = Authorization.notDetermined
+    @Published private(set) var notifications: Authorization?
 
     private let login: LoginProvider
     private let poster: NotificationPosting
@@ -95,7 +95,9 @@ struct SettingsView: View {
                     }
                 }
                 HStack {
-                    Text("Notifications: \(settings.notifications.settingsText)")
+                    if let state = settings.notifications {
+                        Text("Notifications: \(state.settingsText)")
+                    }
                     Spacer()
                     if settings.notifications == .denied {
                         Button("Open Notification Settings") { NSWorkspace.shared.open(NotificationSettings.url) }
@@ -117,6 +119,9 @@ struct SettingsView: View {
         .frame(width: 460)
         .onAppear { settings.reload() }
         .task { await settings.refreshNotifications() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            Task { await settings.refreshNotifications() }
+        }
     }
 
     private var serviceLine: String {
