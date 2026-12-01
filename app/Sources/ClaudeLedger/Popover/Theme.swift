@@ -101,17 +101,10 @@ struct SegmentedControl<Value: Hashable>: View {
 
 struct HoverTip: View {
     let text: String
-    let anchor: Format.TipAnchor
     let centerX: CGFloat
     let width: CGFloat
 
-    private var alignment: Alignment {
-        switch anchor {
-        case .leading: .leading
-        case .trailing: .trailing
-        case .center: .center
-        }
-    }
+    @State private var tipWidth: CGFloat = 0
 
     var body: some View {
         Text(text)
@@ -122,8 +115,12 @@ struct HoverTip: View {
             .padding(.vertical, 3)
             .background(Theme.tooltip, in: RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.rule, lineWidth: 1))
-            .frame(width: width, alignment: alignment)
-            .offset(x: anchor == .center ? centerX - width / 2 : 0)
+            .background(GeometryReader { geo in
+                Color.clear.onAppear { tipWidth = geo.size.width }.onChange(of: geo.size.width) { tipWidth = $0 }
+            })
+            .opacity(tipWidth > 0 ? 1 : 0)
+            .offset(x: Format.tooltipOrigin(centerX: centerX, tipWidth: tipWidth, containerWidth: width))
+            .frame(width: width, alignment: .leading)
             .allowsHitTesting(false)
     }
 }

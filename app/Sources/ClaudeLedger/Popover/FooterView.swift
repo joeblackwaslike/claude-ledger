@@ -76,7 +76,7 @@ struct AccountChip: View {
                 .background(Circle().fill(Theme.avatar))
             Text(account.name).font(Theme.sm.weight(.medium)).foregroundStyle(Theme.ink2)
             if let plan = account.plan {
-                Text(plan)
+                Text(Format.planName(plan))
                     .font(Theme.pill)
                     .foregroundStyle(Theme.ink3)
                     .padding(.horizontal, 6)

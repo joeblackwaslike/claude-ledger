@@ -38,12 +38,47 @@ final class PopoverFormatTests: XCTestCase {
         XCTAssertEqual(Format.projectValue(tokens: 0, share: 0, asPercent: true), "0%")
     }
 
-    func testTooltipAnchorByBarIndex() {
-        XCTAssertEqual(Format.tooltipAnchor(index: 0, count: 24), .leading)
-        XCTAssertEqual(Format.tooltipAnchor(index: 10, count: 24), .center)
-        XCTAssertEqual(Format.tooltipAnchor(index: 23, count: 24), .trailing)
-        XCTAssertEqual(Format.tooltipAnchor(index: 3, count: 24), .leading)
-        XCTAssertEqual(Format.tooltipAnchor(index: 20, count: 24), .trailing)
+    func testTooltipOriginStaysInsideTheContainerForAnyCount() {
+        let (width, tip) = (308.0, 150.0)
+        for index in [0, 5, 48, 90, 95] {
+            let center = width / 96 * (Double(index) + 0.5)
+            let origin = Format.tooltipOrigin(centerX: center, tipWidth: tip, containerWidth: width)
+            XCTAssertGreaterThanOrEqual(origin, 0, "index \(index)")
+            XCTAssertLessThanOrEqual(origin + tip, width, "index \(index)")
+        }
+        XCTAssertEqual(Format.tooltipOrigin(centerX: 154, tipWidth: 150, containerWidth: 308), 79)
+        XCTAssertEqual(Format.tooltipOrigin(centerX: 2, tipWidth: 150, containerWidth: 308), 0)
+        XCTAssertEqual(Format.tooltipOrigin(centerX: 306, tipWidth: 150, containerWidth: 308), 158)
+        XCTAssertEqual(Format.tooltipOrigin(centerX: 10, tipWidth: 400, containerWidth: 308), 0)
+    }
+
+    func testNonFiniteValuesNeverTrap() {
+        XCTAssertEqual(Format.delta(.nan).text, "—")
+        XCTAssertEqual(Format.delta(.infinity).text, "—")
+        XCTAssertEqual(Format.delta(-.infinity).tone, .none)
+        XCTAssertEqual(Format.projectValue(tokens: 1, share: .nan, asPercent: true), "—")
+        XCTAssertEqual(Format.projectValue(tokens: 1, share: .infinity, asPercent: true), "—")
+        XCTAssertEqual(Format.percent(.nan), "—")
+        XCTAssertEqual(Format.percent(.infinity), "—")
+    }
+
+    func testTinyDeltaIsNeutral() {
+        XCTAssertEqual(Format.delta(0.002).text, "0%")
+        XCTAssertEqual(Format.delta(0.002).tone, .flat)
+        XCTAssertEqual(Format.delta(-0.002).tone, .flat)
+    }
+
+    func testPlanNameIsCapitalized() {
+        XCTAssertEqual(Format.planName("max"), "Max")
+        XCTAssertEqual(Format.planName("ultra"), "Ultra")
+        XCTAssertEqual(Format.planName("Pro"), "Pro")
+    }
+
+    func testEmptyMeterMetaIsADash() {
+        let empty = PopoverPayload.Meter(label: "5h", used: 0, allowance: nil, percent: nil, multiple: nil, verdict: "not enough data yet", meta: ["0M", "resets Mon 12 PM"], hist: nil, note: nil, projectionPercent: nil)
+        XCTAssertEqual(MeterView.leadingMeta(empty), "—")
+        let live = PopoverPayload.Meter(label: "5h", used: 5, allowance: nil, percent: nil, multiple: nil, verdict: "on pace", meta: ["5M / 9M", "x"], hist: nil, note: nil, projectionPercent: nil)
+        XCTAssertEqual(MeterView.leadingMeta(live), "5M / 9M")
     }
 
     func testProjectColorsFallBackToGray() {

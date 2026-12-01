@@ -106,11 +106,13 @@ extension Format {
     }
 
     static func multiple(_ value: Double?) -> String {
-        value.map { String(format: "%.1f×", $0) } ?? "—"
+        guard let value, value.isFinite else { return "—" }
+        return String(format: "%.1f×", value)
     }
 
     static func percent(_ value: Double?) -> String {
-        value.map { "\(Int($0.rounded()))%" } ?? "—"
+        guard let value, value.isFinite else { return "—" }
+        return "\(Int(value.rounded()))%"
     }
 }
 

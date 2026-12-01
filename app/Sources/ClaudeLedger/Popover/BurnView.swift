@@ -59,6 +59,7 @@ struct BurnView: View {
         let color: Color = switch d.tone {
         case .down: Theme.cool
         case .up: Theme.warn
+        case .flat: Theme.ink
         case .none: Theme.ink3
         }
         return Text(d.text).fontWeight(.semibold).foregroundStyle(color)
@@ -103,7 +104,7 @@ struct BurnView: View {
                         switch phase {
                         case let .active(location):
                             let x: Double? = proxy.value(atX: location.x - plot.minX)
-                            hovered = x.map { min(max(Int($0.rounded()), 0), last) }
+                            hovered = x.flatMap { $0.isFinite ? min(max(Int($0.rounded()), 0), last) : nil }
                         case .ended:
                             hovered = nil
                         }
@@ -111,8 +112,7 @@ struct BurnView: View {
                 if let index = hovered, burn.points.indices.contains(index) {
                     HoverTip(
                         text: Format.burnTooltip(burn.points[index], target: burn.targetPerHour),
-                        anchor: Format.tooltipAnchor(index: index, count: burn.points.count),
-                        centerX: proxy.position(forX: index) ?? 0,
+                        centerX: plot.minX + (proxy.position(forX: index) ?? 0),
                         width: geo.size.width
                     )
                     .offset(y: -Self.height / 2 - Theme.s3)

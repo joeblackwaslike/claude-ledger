@@ -4,21 +4,15 @@ extension Format {
     enum DeltaTone: Equatable {
         case down
         case up
+        case flat
         case none
     }
 
-    enum TipAnchor: Equatable {
-        case leading
-        case center
-        case trailing
-    }
-
-    static let tipEdgeBars = 4
-
     /// A burn-rate change as `↓ 85%` or `↑ 40%`, or a dash when there is no baseline.
     static func delta(_ value: Double?) -> (text: String, tone: DeltaTone) {
-        guard let value else { return ("—", .none) }
+        guard let value, value.isFinite else { return ("—", .none) }
         let percent = Int((abs(value) * 100).rounded())
+        if percent == 0 { return ("0%", .flat) }
         return (value < 0 ? "↓ \(percent)%" : "↑ \(percent)%", value < 0 ? .down : .up)
     }
 
@@ -55,22 +49,34 @@ extension Format {
     /// A project's value: tokens like `53.5M`, or a share like `73%` and `<1%`.
     static func projectValue(tokens value: Double, share: Double, asPercent: Bool) -> String {
         guard asPercent else { return tokens(value) }
+        guard share.isFinite else { return "—" }
         if share > 0, share < 0.005 { return "<1%" }
         return "\(Int((share * 100).rounded()))%"
     }
 
-    /// Keeps a tooltip inside the popover: left-anchored over the first bars, right-anchored over the last.
-    static func tooltipAnchor(index: Int, count: Int) -> TipAnchor {
-        if index < tipEdgeBars { return .leading }
-        if index >= count - tipEdgeBars { return .trailing }
-        return .center
+    /// The x offset that centers a tooltip on `centerX` while keeping it inside `0...containerWidth`.
+    static func tooltipOrigin(centerX: Double, tipWidth: Double, containerWidth: Double) -> Double {
+        max(0, min(centerX - tipWidth / 2, containerWidth - tipWidth))
     }
 
+    /// A plan name for display: `max` becomes `Max`.
+    static func planName(_ raw: String) -> String {
+        raw.prefix(1).uppercased() + raw.dropFirst()
+    }
+
+    private static let formatterLock = NSLock()
+    private nonisolated(unsafe) static var formatters: [String: DateFormatter] = [:]
+
     private static func clockFormatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        let key = "\(format)|\(timeZone.identifier)"
+        if let cached = formatters[key] { return cached }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = format
+        formatters[key] = formatter
         return formatter
     }
 }

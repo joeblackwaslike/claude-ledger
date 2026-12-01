@@ -10,6 +10,11 @@ struct MeterView: View {
     let kind: Kind
     let showHistogram: Bool
 
+    /// The left meta line, or a dash while the meter has no data yet.
+    static func leadingMeta(_ meter: PopoverPayload.Meter) -> String {
+        meter.used == 0 && meter.verdict == "not enough data yet" ? "—" : (meter.meta.first ?? "")
+    }
+
     private var value: String {
         kind == .week ? Format.percent(meter.percent) : Format.multiple(meter.multiple)
     }
@@ -40,7 +45,7 @@ struct MeterView: View {
             )
             .padding(.top, Theme.s2)
             HStack {
-                Text(meter.meta.first ?? "").foregroundStyle(Theme.ink2)
+                Text(Self.leadingMeta(meter)).foregroundStyle(Theme.ink2)
                 Spacer()
                 Text(meter.meta.last ?? "").foregroundStyle(Theme.ink3)
             }
@@ -120,7 +125,6 @@ struct Histogram: View {
                     let slot = geo.size.width / CGFloat(buckets.count)
                     HoverTip(
                         text: Format.bucketTooltip(buckets[index]),
-                        anchor: Format.tooltipAnchor(index: index, count: buckets.count),
                         centerX: slot * (CGFloat(index) + 0.5),
                         width: geo.size.width
                     )
