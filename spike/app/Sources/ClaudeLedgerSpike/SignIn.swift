@@ -6,6 +6,7 @@ final class SignIn: ObservableObject {
     @Published var output = ""
     @Published var needsCode = false
     private var running = false
+    private var generation = 0
     private var plain: Process?
     private var masterFD: Int32 = -1
 
@@ -14,32 +15,35 @@ final class SignIn: ObservableObject {
         return ["paste code", "paste the code", "enter code", "enter the code", "authorization code"].contains { t.contains($0) }
     }
 
-    func start() {
+    func start(executable: String = "/bin/zsh", arguments: [String] = ["-lc", "claude auth login"]) {
         guard !running else { return }
         running = true
+        generation += 1
+        let mine = generation
         output = "Running claude auth login...\n"
         needsCode = false
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", "claude auth login"]
+        p.executableURL = URL(fileURLWithPath: executable)
+        p.arguments = arguments
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
         p.standardInput = FileHandle.nullDevice
         var collected = ""
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let s = String(decoding: h.availableData, as: UTF8.self)
-            guard !s.isEmpty else { return }
+            let data = h.availableData
+            if data.isEmpty { h.readabilityHandler = nil; return }
+            let s = String(decoding: data, as: UTF8.self)
             Task { @MainActor in
-                guard let self, self.plain === p else { return }
+                guard let self, self.generation == mine else { return }
                 collected += s
                 self.output += s
-                if Self.needsPastedCode(collected) { self.rerunUnderPTY() }
+                if self.plain === p, Self.needsPastedCode(collected) { self.rerunUnderPTY() }
             }
         }
         p.terminationHandler = { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.plain === p, self.masterFD < 0 else { return }
+                guard let self, self.generation == mine, self.plain === p else { return }
                 self.plain = nil
                 self.running = false
             }
@@ -80,15 +84,16 @@ final class SignIn: ObservableObject {
                 Task { @MainActor in self?.output += s }
                 return
             }
+            if n < 0, errno == EINTR || errno == EAGAIN { return }
             source.cancel()
         }
         source.setCancelHandler { [weak self] in
             var status: Int32 = 0
             waitpid(child.pid, &status, 0)
-            close(child.master)
             Task { @MainActor in
+                if let self, self.masterFD == child.master { self.masterFD = -1 }
+                close(child.master)
                 guard let self else { return }
-                self.masterFD = -1
                 self.needsCode = false
                 self.running = false
                 self.output += "\n[login process exited]\n"

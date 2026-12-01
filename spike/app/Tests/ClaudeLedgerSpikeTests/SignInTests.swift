@@ -30,4 +30,14 @@ final class SignInTests: XCTestCase {
         XCTAssertFalse(SignIn.needsPastedCode("Opening browser to sign in...\nLogin successful"))
         XCTAssertFalse(SignIn.needsPastedCode(""))
     }
+
+    @MainActor
+    func testFinalLineSurvivesImmediateExit() async throws {
+        let signIn = SignIn()
+        signIn.start(executable: "/bin/sh", arguments: ["-c", "echo done"])
+        for _ in 0..<30 where !signIn.output.contains("done\n") {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertTrue(signIn.output.contains("done\n"), signIn.output)
+    }
 }

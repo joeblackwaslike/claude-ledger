@@ -11,6 +11,8 @@ enum PTY {
         var slave: Int32 = -1
         guard openpty(&master, &slave, nil, nil, nil) == 0 else { throw ServiceError(description: "openpty failed: \(errno)") }
         defer { close(slave) }
+        _ = fcntl(slave, F_SETFD, FD_CLOEXEC)
+        _ = fcntl(master, F_SETFD, FD_CLOEXEC)
         guard let name = ptsname(master) else { close(master); throw ServiceError(description: "ptsname failed") }
 
         var actions: posix_spawn_file_actions_t? = nil
