@@ -9,9 +9,12 @@ profile="claude-ledger-notary"
 sign_only=0
 [[ "${1:-}" == "--sign-only" ]] && sign_only=1
 
-[[ -n "${DIST_DIR:-}" ]] || CL_RELEASE=1 bash "$root/scripts/build-app.sh" >/dev/null
+[[ -n "${DIST_DIR:-}" ]] || CL_RELEASE=1 bash "$root/scripts/build-app.sh" >&2
 
 [[ -d "$app" ]] || { echo "missing $app" >&2; exit 1; }
+
+bundle_id="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
+[[ "$bundle_id" == com.joeblackwaslike.ClaudeLedger ]] || { echo "$app is not a release bundle (CFBundleIdentifier=$bundle_id); build with CL_RELEASE=1" >&2; exit 1; }
 
 if (( ! sign_only )) && ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
   echo "notarytool keychain profile '$profile' is missing. Run:" >&2

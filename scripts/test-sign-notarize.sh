@@ -26,8 +26,20 @@ esac
 exit 0
 SH
 chmod +x "$stubs"/*
+info="$work/dist/Claude Ledger.app/Contents/Info.plist"
+set_bundle_id() { printf '{"CFBundleIdentifier":"%s"}' "$1" | plutil -convert xml1 -o "$info" -; }
+set_bundle_id com.joeblackwaslike.ClaudeLedger
 
 run() { DIST_DIR="$work/dist" PATH="$stubs:$PATH" "$root/scripts/sign-notarize.sh" 2>&1; }
+
+set_bundle_id com.joeblackwaslike.ClaudeLedger.dev
+rc=0
+out="$(STUB_STATUS=Accepted run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: dev bundle should be refused, got $rc"; echo "$out"; exit 1; }
+grep -q 'STAPLE_CALLED' <<<"$out" && { echo "FAIL: dev bundle was stapled"; exit 1; }
+grep -q 'not a release bundle' <<<"$out" || { echo "FAIL: no refusal message"; echo "$out"; exit 1; }
+echo "PASS: development bundle is refused"
+set_bundle_id com.joeblackwaslike.ClaudeLedger
 
 rc=0
 out="$(STUB_STATUS=Invalid run)" || rc=$?
