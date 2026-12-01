@@ -1,15 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Ledger } from "./ledger";
-import { cachedPr, type PrLookup, refreshPr } from "./pr";
-import { projectOf, repoRootOf } from "./project";
+import { projectOf } from "./project";
 import { type LineCtx, type ParseResult, parseLine } from "./transcript";
 import { workKind } from "./work-kind";
 
 export type IngestOpts = {
-  prLookup: PrLookup;
   chunkBytes?: number;
-  now?: () => number;
 };
 
 type Usage = Extract<ParseResult, { kind: "usage" }>;
@@ -134,7 +131,6 @@ function place(
   res: Usage,
   counter: Counter,
   firstPrompt: string | null,
-  now: number,
   sessionProject: string | null,
 ): boolean {
   const u = res.usage;
@@ -152,7 +148,7 @@ function place(
   ledger.upsertUsage({
     ...u,
     project: sessionProject ?? repo,
-    pr: u.branch && repo ? cachedPr(ledger, u.branch, repo, now).pr : null,
+    pr: null,
     workKind: workKind(
       res.tools.map((t) => t.tool),
       firstPrompt,
@@ -173,7 +169,6 @@ export async function ingestFile(
   file: string,
   opts: IngestOpts,
 ): Promise<{ rows: number; unknown: number }> {
-  const now = opts.now ?? Date.now;
   const chunk = opts.chunkBytes ?? CHUNK_BYTES;
   const stat = statSync(file);
   const size = stat.size;
@@ -211,19 +206,6 @@ export async function ingestFile(
     for (const text of buf.subarray(0, end).toString("utf8").split("\n")) {
       if (text.trim()) results.push(parseLine(text, ctx));
     }
-    const pairs = new Map<string, { branch: string; repo: string; root: string }>();
-    for (const r of results) {
-      if (r.kind !== "usage" || !r.usage.branch || !r.usage.project) continue;
-      const repo = projectOf(r.usage.project);
-      pairs.set(`${repo}\0${r.usage.branch}`, {
-        branch: r.usage.branch,
-        repo,
-        root: repoRootOf(r.usage.project),
-      });
-    }
-    for (const p of pairs.values()) {
-      await refreshPr(ledger, opts.prLookup, p.branch, p.repo, p.root, now());
-    }
     if (firstPrompt === undefined && results.some((r) => r.kind === "usage")) {
       firstPrompt = await firstPromptOf(file, size);
     }
@@ -239,7 +221,7 @@ export async function ingestFile(
             ledger.countUnknown(r.shape);
             continue;
           }
-          if (!place(ledger, r, counter, firstPrompt ?? null, now(), sessionProject)) continue;
+          if (!place(ledger, r, counter, firstPrompt ?? null, sessionProject)) continue;
           rows++;
           unknown += r.unknownTools;
         }

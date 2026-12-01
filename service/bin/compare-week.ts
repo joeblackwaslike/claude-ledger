@@ -55,10 +55,9 @@ function candidateFiles(): string[] {
 const ledger = new Ledger(dbPath);
 if (!process.argv.includes("--skip-ingest")) {
   const files = candidateFiles();
-  const opts = { prLookup: async () => null };
   let i = 0;
   for (const f of files) {
-    await ingestFile(ledger, f, opts);
+    await ingestFile(ledger, f, {});
     if (++i % 200 === 0) console.error(`ingested ${i}/${files.length}`);
   }
   console.error(`ingested ${files.length} files`);

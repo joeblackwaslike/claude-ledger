@@ -157,7 +157,7 @@ describe("importStatuslineInbox", () => {
   });
 });
 
-const fetchOf = (res: () => Response, seen?: { url: unknown; init?: RequestInit }[]) =>
+const fetchOf = (res: () => Response, seen?: { url: unknown; init?: RequestInit | undefined }[]) =>
   (async (url: unknown, init?: RequestInit) => {
     seen?.push({ url, init });
     return res();
@@ -179,7 +179,7 @@ const captureStderr = async (fn: () => Promise<void>): Promise<string> => {
 
 describe("pollOnce extra", () => {
   test("request shape, and token never reaches stderr", async () => {
-    const seen: { url: unknown; init?: RequestInit }[] = [];
+    const seen: { url: unknown; init?: RequestInit | undefined }[] = [];
     const err = await captureStderr(() =>
       pollOnce(
         newLedger(),

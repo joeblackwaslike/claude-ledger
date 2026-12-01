@@ -94,10 +94,9 @@ describe("runCycle", () => {
     const files = [join(root, "a.jsonl"), join(root, "b.jsonl")];
     copyFileSync(join(import.meta.dir, "fixtures/session.jsonl"), files[0] as string);
     copyFileSync(join(import.meta.dir, "fixtures/subagent.jsonl"), files[1] as string);
-    const opts = { prLookup: async () => null };
 
     const reference = new Ledger(join(dir, "ref.db"));
-    for (const f of files) await ingestFile(reference, f, opts);
+    for (const f of files) await ingestFile(reference, f, {});
     const sum = (l: Ledger) =>
       l.db.query("SELECT count(*) AS n, sum(output) AS o FROM usage").get() as {
         n: number;
@@ -109,7 +108,7 @@ describe("runCycle", () => {
 
     const interrupted = stubs({
       transcripts: async (l) => {
-        await ingestFile(l, files[0] as string, opts);
+        await ingestFile(l, files[0] as string, {});
         throw new Error("killed");
       },
     });
@@ -119,7 +118,7 @@ describe("runCycle", () => {
     const second = stubs({
       transcripts: async (l) => {
         let n = 0;
-        for (const f of files) n += (await ingestFile(l, f, opts)).rows;
+        for (const f of files) n += (await ingestFile(l, f, {})).rows;
         return n;
       },
     });

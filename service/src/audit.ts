@@ -58,8 +58,8 @@ export const isExcluded = (file: string): boolean => SENSITIVE_PATH.test(file);
 
 const RG_PATTERN = [
   String.raw`claude(\.exe)?\s+(-p\b|--print\b|--output-format\b)`,
-  String.raw`--output-format`,
-  String.raw`['"](-p|--print)['"]`,
+  "--output-format",
+  "['\"](-p|--print)['\"]",
   "claude-agent-sdk",
   "claude_agent_sdk",
   "claude-code/sdk",

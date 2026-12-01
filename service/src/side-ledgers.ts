@@ -40,8 +40,12 @@ function readOnly(path: string): Database | null {
   }
 }
 
-function importFailed(ledger: Ledger, name: string, e: unknown): 0 {
-  console.error(`quota-ledger: ${name} import failed (${e instanceof Error ? e.name : "unknown"})`);
+type Log = (message: string) => void;
+
+const logToStderr: Log = (message) => console.error(message);
+
+function importFailed(ledger: Ledger, name: string, e: unknown, log: Log): 0 {
+  log(`quota-ledger: ${name} import failed (${e instanceof Error ? e.name : "unknown"})`);
   ledger.countUnknown(`import:${name}`);
   return 0;
 }
@@ -50,7 +54,7 @@ function importFailed(ledger: Ledger, name: string, e: unknown): 0 {
  * Estimate rows duplicate the exact transcript rows for claude-mem observer sessions; Phase 2 must
  * exclude source 'claude-mem' from sums (or drop this importer).
  */
-export function importClaudeMem(ledger: Ledger, dbPath: string): number {
+export function importClaudeMem(ledger: Ledger, dbPath: string, log: Log = logToStderr): number {
   const src = readOnly(dbPath);
   if (!src) return 0;
   try {
@@ -83,14 +87,14 @@ export function importClaudeMem(ledger: Ledger, dbPath: string): number {
     });
     return written;
   } catch (e) {
-    return importFailed(ledger, "claude-mem", e);
+    return importFailed(ledger, "claude-mem", e, log);
   } finally {
     src.close();
   }
 }
 
 /** Rows carry cost only; Phase 2 prefers `spawn:*` exact rows when both exist for the same period. */
-export function importModelCalls(ledger: Ledger, dbPath: string): number {
+export function importModelCalls(ledger: Ledger, dbPath: string, log: Log = logToStderr): number {
   const src = readOnly(dbPath);
   if (!src) return 0;
   try {
@@ -116,7 +120,7 @@ export function importModelCalls(ledger: Ledger, dbPath: string): number {
     });
     return found.length;
   } catch (e) {
-    return importFailed(ledger, "mistake-mining", e);
+    return importFailed(ledger, "mistake-mining", e, log);
   } finally {
     src.close();
   }

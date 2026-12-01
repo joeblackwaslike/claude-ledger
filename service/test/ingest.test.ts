@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { backfill, ingestFile, reattributeProjects, sessionCwdOf } from "../src/ingest";
 import { Ledger } from "../src/ledger";
-import { cachedPr, ghPrLookup, refreshPr } from "../src/pr";
 import { projectOf } from "../src/project";
 
 const line = (n: number, out: number, extra: object = {}) =>
@@ -26,23 +25,13 @@ const line = (n: number, out: number, extra: object = {}) =>
 let dir: string;
 let repo: string;
 let ledger: Ledger;
-let calls: number;
-const lookupRoots: string[] = [];
-const opts = {
-  prLookup: async (_b: string, root: string) => {
-    calls++;
-    lookupRoots.push(root);
-    return 42;
-  },
-};
+const opts = {};
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ql-ingest-"));
   ledger = new Ledger(join(dir, "l.db"));
   repo = join(dir, "agent-harness");
   mkdirSync(join(repo, ".git"), { recursive: true });
-  calls = 0;
-  lookupRoots.length = 0;
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -52,7 +41,7 @@ const rows = (where = "1=1") =>
   >;
 
 describe("ingestFile", () => {
-  test("sums distinct replies, fills project/pr/turn/kind, and resumes with zero new rows", async () => {
+  test("sums distinct replies, fills project/turn/kind, and resumes with zero new rows", async () => {
     const f = join(dir, "sess-1.jsonl");
     writeFileSync(f, `${[line(1, 10), line(2, 20), line(2, 20), line(3, 30)].join("\n")}\n`);
     expect((await ingestFile(ledger, f, opts)).rows).toBe(3);
@@ -60,9 +49,7 @@ describe("ingestFile", () => {
     expect(r.reduce((s, x) => s + (x.output as number), 0)).toBe(60);
     expect(r.map((x) => x.kind)).toEqual(["startup", "turn", "turn"]);
     expect(r.map((x) => x.turn_index)).toEqual([0, 1, 2]);
-    expect(r[0]).toMatchObject({ project: "agent-harness", pr: 42, work_kind: "coding" });
-    expect(calls).toBe(1);
-    expect(lookupRoots).toEqual([repo]);
+    expect(r[0]).toMatchObject({ project: "agent-harness", pr: null, work_kind: "coding" });
     expect((await ingestFile(ledger, f, opts)).rows).toBe(0);
     expect(rows().length).toBe(3);
   });
@@ -194,18 +181,6 @@ describe("ingestFile resume details", () => {
     };
     expect(c.count).toBe(1);
   });
-
-  test("failed lookups are negative-cached", async () => {
-    const f = join(dir, "fail.jsonl");
-    writeFileSync(f, `${line(1, 10)}\n`);
-    await ingestFile(ledger, f, {
-      prLookup: async () => {
-        throw new Error("gh down");
-      },
-    });
-    expect(rows()[0]?.pr).toBeNull();
-    expect(ledger.db.query("SELECT count(*) AS n FROM pr_cache").get()).toEqual({ n: 1 });
-  });
 });
 
 describe("multi-line replies", () => {
@@ -304,99 +279,6 @@ describe("turn counter", () => {
   });
 });
 
-describe("pr lookup skips and negative cache", () => {
-  const T0 = Date.parse("2026-11-08T00:00:00Z");
-  const counting = () => {
-    let n = 0;
-    return { count: () => n, lookup: async () => ++n };
-  };
-
-  test("empty branch and HEAD are skipped", async () => {
-    const c = counting();
-    await refreshPr(ledger, c.lookup, "", "r", repo, T0);
-    await refreshPr(ledger, c.lookup, "HEAD", "r", repo, T0);
-    expect(c.count()).toBe(0);
-  });
-
-  test("a repo root without .git is skipped, a .git file counts", async () => {
-    const c = counting();
-    const bare = join(dir, "bare");
-    mkdirSync(bare);
-    await refreshPr(ledger, c.lookup, "b", "r", bare, T0);
-    expect(c.count()).toBe(0);
-    const wt = join(dir, "wt");
-    mkdirSync(wt);
-    writeFileSync(join(wt, ".git"), "gitdir: x");
-    await refreshPr(ledger, c.lookup, "b", "r", wt, T0);
-    expect(c.count()).toBe(1);
-  });
-
-  test("failure is cached for an hour, success for a day", async () => {
-    let n = 0;
-    const lookup = async () => {
-      n++;
-      throw new Error("gh down");
-    };
-    await refreshPr(ledger, lookup, "b", "r", repo, T0);
-    await refreshPr(ledger, lookup, "b", "r", repo, T0 + 30 * 60_000);
-    expect(n).toBe(1);
-    expect(cachedPr(ledger, "b", "r", T0 + 30 * 60_000)).toEqual({ hit: true, pr: null });
-    await refreshPr(ledger, lookup, "b", "r", repo, T0 + 61 * 60_000);
-    expect(n).toBe(2);
-  });
-});
-
-describe("pr", () => {
-  const spawnOk = (stdout: string, exitCode = 0) => {
-    const seen: Array<{ cmd: string[]; cwd: string }> = [];
-    return {
-      seen,
-      spawn: async (cmd: string[], cwd: string) => {
-        seen.push({ cmd, cwd });
-        return { exitCode, stdout };
-      },
-    };
-  };
-
-  test("gh args, cwd, and JSON parse", async () => {
-    const s = spawnOk('[{"number":7}]');
-    expect(await ghPrLookup(s.spawn)("feat", "/x/repo")).toBe(7);
-    expect(s.seen[0]).toEqual({
-      cmd: [
-        "gh",
-        "pr",
-        "list",
-        "--head",
-        "feat",
-        "--state",
-        "all",
-        "--json",
-        "number",
-        "--limit",
-        "1",
-      ],
-      cwd: "/x/repo",
-    });
-  });
-
-  test("empty result is null, non-zero exit throws", async () => {
-    expect(await ghPrLookup(spawnOk("[]").spawn)("b", "/r")).toBeNull();
-    await expect(ghPrLookup(spawnOk("", 1).spawn)("b", "/r")).rejects.toThrow();
-  });
-
-  test("cache TTL expires via injected now", async () => {
-    let n = 0;
-    const lookup = async () => ++n;
-    const t0 = Date.parse("2026-11-08T00:00:00Z");
-    await refreshPr(ledger, lookup, "b", "r", repo, t0);
-    await refreshPr(ledger, lookup, "b", "r", repo, t0 + 23 * 3600_000);
-    expect(n).toBe(1);
-    expect(cachedPr(ledger, "b", "r", t0 + 23 * 3600_000)).toEqual({ hit: true, pr: 1 });
-    await refreshPr(ledger, lookup, "b", "r", repo, t0 + 25 * 3600_000);
-    expect(n).toBe(2);
-  });
-});
-
 describe("backfill", () => {
   test("ingests every jsonl under root", async () => {
     mkdirSync(join(dir, "root", "p"), { recursive: true });
@@ -480,18 +362,6 @@ describe("session project attribution", () => {
     writeFileSync(f, `${JSON.stringify({ type: "user", cwd: repo })}\n${elsewhere(1)}\n`);
     await ingestFile(ledger, f, opts);
     expect(rows().map((r) => r.project)).toEqual(["agent-harness"]);
-  });
-
-  test("looks up the PR in the row's own repo, where its branch lives", async () => {
-    const other = join(dir, "other-repo");
-    mkdirSync(join(other, ".git"), { recursive: true });
-    writeMain("sess-15", repo);
-    mkdirSync(join(dir, "sess-15", "subagents"), { recursive: true });
-    const f = join(dir, "sess-15", "subagents", "agent-abc.jsonl");
-    writeFileSync(f, `${JSON.stringify({ ...JSON.parse(line(1, 10)), cwd: other })}\n`);
-    await ingestFile(ledger, f, opts);
-    expect(lookupRoots).toEqual([other]);
-    expect(rows()[0]).toMatchObject({ project: "agent-harness", pr: 42 });
   });
 
   test("reattributeProjects leaves correct rows, other sessions, non-transcript rows and sessions without a cwd alone", async () => {

@@ -145,7 +145,7 @@ describe("transcriptPass", () => {
     const pass = transcriptPass(dir, {
       ingest: async (l, f) => {
         seen.push(f);
-        return (await ingestFile(l, f, { prLookup: async () => null })).rows;
+        return (await ingestFile(l, f, {})).rows;
       },
       log,
       watchFn: (() => new EventEmitter()) as never,

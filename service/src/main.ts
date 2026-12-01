@@ -9,7 +9,6 @@ import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox, pollOnce } from "./meter";
 import { macNotifier, type Notifier } from "./notify";
-import { ghPrLookup } from "./pr";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
@@ -76,10 +75,9 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   }
   setPriority(process.pid, 10);
   const ledger = new Ledger(config.ledgerPath);
-  const prLookup = ghPrLookup();
   const log = (m: string) => console.error(m);
   const pass = transcriptPass(config.transcriptsRoot, {
-    ingest: async (l, f) => (await ingestFile(l, f, { prLookup })).rows,
+    ingest: async (l, f) => (await ingestFile(l, f, {})).rows,
     log,
   });
   let server: ReturnType<typeof startServer> = null;
@@ -108,7 +106,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     ingestBatch: async (files) => {
       for (const f of files) {
         try {
-          await ingestFile(ledger, f, { prLookup });
+          await ingestFile(ledger, f, {});
         } catch (e) {
           if ((e as { code?: string })?.code !== "ENOENT")
             log(`quota-ledger: ingest failed (${e instanceof Error ? e.name : "unknown"})`);

@@ -181,8 +181,9 @@ test("a bad epoch is skipped and counted; schema drift is counted", () => {
   expect(shape("import:claude-mem:bad-epoch")).toEqual({ count: 1 });
   const bad = join(dir, "x.db");
   new Database(bad).exec("CREATE TABLE other (a)");
-  expect(importClaudeMem(l, bad)).toBe(0);
-  expect(importModelCalls(l, bad)).toBe(0);
+  const quiet = () => {};
+  expect(importClaudeMem(l, bad, quiet)).toBe(0);
+  expect(importModelCalls(l, bad, quiet)).toBe(0);
   expect(shape("import:claude-mem")).toEqual({ count: 1 });
   expect(shape("import:mistake-mining")).toEqual({ count: 1 });
 });

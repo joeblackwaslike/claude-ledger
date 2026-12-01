@@ -41,7 +41,7 @@ He also wants it to work like the timeline prototype. It opens on the most recen
 
 ## Constraints
 
-- **Runtime.** Bun service in `ops/quota-ledger` (`Bun.serve`, `bun:sqlite`, zod). Tests run with `bun test`. Lint and types run with `pnpm check` (biome and `tsc --noEmit`).
+- **Runtime.** Bun service in `service/` (`Bun.serve`, `bun:sqlite`, zod). Tests run with `bun test`. Lint and types run with `pnpm check` (biome and `tsc --noEmit`).
 - **Repo rules** (`AGENTS.md`). Work in `.worktrees/startup-tab`, with no PR: rebase on `origin/main`, fast-forward `main`, push, then `wt-reap`. The launchd plist is loaded only from the main checkout.
 - **The server stays loopback-only** and keeps its existing Host-header check (`api.ts:143-149`).
 - **Counting a breakdown** calls `POST https://api.anthropic.com/v1/messages/count_tokens` with the OAuth token from `readToken()` (`src/token.ts`, Keychain item `quota-ledger-oauth`). Rate limits (429) are expected and retried with backoff.
@@ -64,7 +64,7 @@ Option 1 wins because the list needs live data and the breakdown needs on-demand
 
 | Route | Returns |
 |---|---|
-| `GET /` and `GET /assets/*` | The page and its static files, from `ops/quota-ledger/web/`. |
+| `GET /` and `GET /assets/*` | The page and its static files, from `service/web/`. |
 | `GET /api/timeline?from&to&project` | The data the timeline tab needs: what `timeline.ts` computes today (15-minute buckets, per-session and per-agent aggregates), read live. |
 | `GET /api/startup?from&to&project&kind=session\|subagent` | One row per session or subagent: id, project, start time, agent type (subagents), model, startup size, its cache-read share, and whether a cached breakdown exists. |
 | `GET /api/startup/:sessionId[/:agentId]` | The breakdown. Returns the cached one, or computes it, caches it and returns it. |
@@ -85,7 +85,7 @@ Option 1 wins because the list needs live data and the breakdown needs on-demand
 
 ### Breakdown
 
-Ported from the throwaway scripts into `ops/quota-ledger/src/startup/`:
+Ported from the throwaway scripts into `service/src/startup/`:
 
 1. **Rebuild the first request** from the transcript's `api-request`, `api-request-shape` and `api-request-blob` lines (the logic in `.superpowers/startup-views/count-startup.ts`). For subagents, the transcript is `<session>/subagents/agent-<id>.jsonl`.
 2. **Measure each piece by removal**: count the whole request, remove one piece, recount, and take the difference. The pieces are system prompt blocks, each tool definition, and each block of the first user message. The prototype counted against `count_tokens` with the Keychain OAuth token as `Authorization: Bearer`, headers `anthropic-version: 2023-06-01` and `anthropic-beta: oauth-2025-04-20`, and model `claude-sonnet-5-5`. That worked for every November measurement. It sends the rebuilt `system`, `tools` and `messages` as they appear in the transcript. Request framing is whatever the pieces don't account for. It is reported as its own line, not spread across the pieces.
@@ -108,7 +108,7 @@ Ported from the throwaway scripts into `ops/quota-ledger/src/startup/`:
 
 ### Page
 
-- **Plain HTML, CSS and JS in `ops/quota-ledger/web/`**, with no build step and no framework. That matches the prototypes and keeps the service one process. The timeline client (`timeline-client.js`) moves here and reads `/api/timeline` instead of inlined JSON.
+- **Plain HTML, CSS and JS in `service/web/`**, with no build step and no framework. That matches the prototypes and keeps the service one process. The timeline client (`timeline-client.js`) moves here and reads `/api/timeline` instead of inlined JSON.
 - **Visual language.** Keep the prototypes' dark OKLCH tokens. One token block is shared by both tabs.
 - **State in the URL hash**, as the prototype does: tab, range, project, kind, sort, filters and selected row. A reload or a shared link restores the view.
 - **Layout.** The controls bar is on top and shared by both tabs. Below it, the Startup tab is a list on the left and the selected breakdown on the right. On a narrow window, the breakdown stacks below the list.
