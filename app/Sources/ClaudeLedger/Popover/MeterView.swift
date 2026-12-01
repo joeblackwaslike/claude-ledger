@@ -92,32 +92,42 @@ struct MeterBar: View {
 struct Histogram: View {
     let buckets: [PopoverPayload.HistBucket]
 
+    @State private var hovered: Int?
+
     private static let height: CGFloat = 14
-
-    private static let clock: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "h:mm a"
-        return f
-    }()
-
-    private func tip(_ b: PopoverPayload.HistBucket) -> String {
-        let start = Format.parseISO(b.t0).map { Self.clock.string(from: $0) } ?? b.t0
-        let end = Format.parseISO(b.t1).map { Self.clock.string(from: $0) } ?? b.t1
-        return "\(start) – \(end) · \(Format.tokens(b.tokens))"
-    }
+    private static let gap: CGFloat = 1
 
     var body: some View {
         let peak = max(buckets.map(\.tokens).max() ?? 0, 1)
-        HStack(alignment: .bottom, spacing: 1) {
-            ForEach(Array(buckets.enumerated()), id: \.offset) { _, b in
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(b.tokens > 0 ? Theme.fill.opacity(0.7) : Theme.track)
-                    .frame(height: b.tokens > 0 ? max(1, Self.height * b.tokens / peak) : 1)
+        GeometryReader { geo in
+            HStack(alignment: .bottom, spacing: Self.gap) {
+                ForEach(Array(buckets.enumerated()), id: \.offset) { index, b in
+                    ZStack(alignment: .bottom) {
+                        Color.clear
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(b.tokens > 0 ? Theme.fill.opacity(0.7) : Theme.track)
+                            .frame(height: b.tokens > 0 ? max(1, Self.height * b.tokens / peak) : 1)
+                    }
                     .frame(maxWidth: .infinity)
-                    .help(tip(b))
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside { hovered = index } else if hovered == index { hovered = nil }
+                    }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let index = hovered, buckets.indices.contains(index) {
+                    let slot = geo.size.width / CGFloat(buckets.count)
+                    HoverTip(
+                        text: Format.bucketTooltip(buckets[index]),
+                        anchor: Format.tooltipAnchor(index: index, count: buckets.count),
+                        centerX: slot * (CGFloat(index) + 0.5),
+                        width: geo.size.width
+                    )
+                    .offset(y: -Self.height - Theme.s2)
+                }
             }
         }
-        .frame(height: Self.height, alignment: .bottom)
+        .frame(height: Self.height)
     }
 }

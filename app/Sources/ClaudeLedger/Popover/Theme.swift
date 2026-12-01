@@ -63,9 +63,68 @@ enum Theme {
         "not enough data yet": ink3,
     ]
 
+    static let projectColors = [0xD4599B, 0x7DA127, 0xA072E6, 0xC3773E, 0x13A5B2, 0x6B6CD0].map { Color(hex: UInt32($0)) }
+
+    /// Project dot and sparkline color for a palette index; `nil` or out of range is gray.
+    static func projectColor(_ index: Int?) -> Color {
+        guard let index, projectColors.indices.contains(index) else { return ink3 }
+        return projectColors[index]
+    }
+
     /// Quiet verdict color: green when on target, blue when light, amber when over, gray otherwise.
     static func verdict(_ text: String) -> Color {
         verdictColors[text] ?? ink3
+    }
+}
+
+struct SegmentedControl<Value: Hashable>: View {
+    let options: [(label: String, value: Value)]
+    @Binding var selection: Value
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                Text(option.label)
+                    .font(Theme.xs.weight(.medium))
+                    .foregroundStyle(option.value == selection ? Theme.ink : Theme.ink3)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(option.value == selection ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 4))
+                    .contentShape(Rectangle())
+                    .onTapGesture { selection = option.value }
+            }
+        }
+        .padding(1)
+        .background(Theme.track, in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+struct HoverTip: View {
+    let text: String
+    let anchor: Format.TipAnchor
+    let centerX: CGFloat
+    let width: CGFloat
+
+    private var alignment: Alignment {
+        switch anchor {
+        case .leading: .leading
+        case .trailing: .trailing
+        case .center: .center
+        }
+    }
+
+    var body: some View {
+        Text(text)
+            .font(Theme.xs)
+            .foregroundStyle(Theme.ink)
+            .fixedSize()
+            .padding(.horizontal, Theme.s2)
+            .padding(.vertical, 3)
+            .background(Theme.tooltip, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.rule, lineWidth: 1))
+            .frame(width: width, alignment: alignment)
+            .offset(x: anchor == .center ? centerX - width / 2 : 0)
+            .allowsHitTesting(false)
     }
 }
 

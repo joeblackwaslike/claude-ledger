@@ -21,9 +21,14 @@ struct PopoverView: View {
                 PopoverSection { notice }
             }
             if let payload = popover.payload {
+                if !payload.insights.isEmpty {
+                    PopoverSection { InsightsView(insights: payload.insights) }
+                }
+                PopoverSection { BurnView(burn: payload.burn, hours: $popover.burnHours) }
                 PopoverSection { MeterView(meter: payload.week, kind: .week, showHistogram: false) }
                 PopoverSection { MeterView(meter: payload.today, kind: .pace, showHistogram: showHistograms) }
                 PopoverSection { MeterView(meter: payload.short, kind: .pace, showHistogram: showHistograms) }
+                PopoverSection { ProjectsView(projects: payload.projects, range: $popover.range) }
             }
             PopoverSection { footer }
         }
