@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Startup views, side by side</title>
+<style>
+:root{--bg:oklch(19% 0.012 270);--panel:oklch(23% 0.015 270);--rule:oklch(32% 0.015 270);--ink:oklch(94% 0.005 270);--ink-3:oklch(62% 0.012 270);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.45 var(--font)}
+header{padding:12px 18px 8px}h1{font-size:16px;margin:0}p{margin:2px 0 0;color:var(--ink-3);font-size:12px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px 12px;height:calc(100% - 64px);box-sizing:border-box}
+.col{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.col h2{font-size:13px;margin:0;padding:8px 12px;border-bottom:1px solid var(--rule)}.col h2 span{color:var(--ink-3);font-weight:400}
+iframe{flex:1;border:0;width:100%;background:var(--bg)}
+</style></head><body>
+<header><h1>Startup views, side by side</h1><p>Left: the single-session profile we used earlier (Nov 23). Right: the new before/after view. Each side scrolls on its own.</p></header>
+<div class="split">
+<div class="col"><h2>Earlier view <span>· startup profile, one session (fed9a4e3, Nov 23)</span></h2><iframe src="./startup-fed9a4e3.html"></iframe></div>
+<div class="col"><h2>New view <span>· after the cleanup, before vs now, session + subagent</span></h2><iframe src="./startup-after-cleanup.html"></iframe></div>
+</div>
+</body></html>

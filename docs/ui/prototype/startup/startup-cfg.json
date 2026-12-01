@@ -1,0 +1,22 @@
+{
+  "heading": "Startup cost after the cleanup · Nov 24",
+  "sub": "A fresh agent-harness session started after every change landed (7e1c3a56, 22:52), compared with the Nov 23 profile. Every number is a count_tokens figure.",
+  "panels": [
+    {
+      "title": "Main session",
+      "note": "Now: 7e1c3a56, prompt \"hi\". Before: fed9a4e3, \"new session\", Nov 23, the profile you saw earlier. Not from the cleanup: Tool definitions fell 13.5K mostly because the firecrawl MCP needed a fresh sign-in, so its 11,669 tokens of tools did not load, and -p mode leaves out AskUserQuestion. The cleanup itself shows in the Skill listing row.",
+      "after": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/fresh-main.json",
+      "before": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/before-main.json",
+      "afterListing": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/ls-main.json",
+      "beforeListing": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/ls-fed9.json"
+    },
+    {
+      "title": "Subagent (general-purpose, Sonnet)",
+      "note": "Now: the subagent that session dispatched. Before: a general-purpose Sonnet subagent from Nov 23 in ai-listings (no agent-harness subagent from before the changes has request data), so its project instruction files differ.",
+      "after": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/fresh-sub.json",
+      "before": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/before-sub.json",
+      "afterListing": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/ls-sub.json",
+      "beforeListing": "/private/tmp/claude-501/-Users-joe-github-joeblackwaslike-agent-harness/1bc009c3-3985-4833-9a58-0881b20730d5/scratchpad/ls-bsub.json"
+    }
+  ]
+}

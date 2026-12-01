@@ -1,0 +1,178 @@
+{
+ "file": "/Users/joe/.claude/projects/-Users-joe-github-joeblackwaslike-agent-harness/7e1c3a56-a17d-4759-a562-e9d7fc365253/subagents/agent-aab8c220512fe14b4.jsonl",
+ "model": "claude-sonnet-5-5",
+ "reported_usage": {
+  "cache_write": 58541,
+  "cache_read": 0,
+  "input": 2
+ },
+ "dropped_betas": [
+  "tool-provenance-2026-10-26"
+ ],
+ "stripped_fields": [],
+ "count_tokens_full": 58543,
+ "itemized": 58246,
+ "framing": 297,
+ "rows": [
+  {
+   "group": "System prompt",
+   "name": "block 0: You are a Claude agent, built on Anthropic's Claude Agent SD",
+   "tokens": 27
+  },
+  {
+   "group": "System prompt",
+   "name": "block 1: You are an agent for Claude Code, Anthropic's official CLI f",
+   "tokens": 798
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Agent",
+   "tokens": 1963
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Bash",
+   "tokens": 1332
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Edit",
+   "tokens": 348
+  },
+  {
+   "group": "Tool definitions",
+   "name": "ListAgents",
+   "tokens": 405
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Read",
+   "tokens": 712
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Skill",
+   "tokens": 623
+  },
+  {
+   "group": "Tool definitions",
+   "name": "ToolSearch",
+   "tokens": 535
+  },
+  {
+   "group": "Tool definitions",
+   "name": "DeferredToolPlaceholder",
+   "tokens": 93
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Write",
+   "tokens": 236
+  },
+  {
+   "group": "user message",
+   "name": "<system-reminder> Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written. ",
+   "tokens": 75
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/.claude/CLAUDE.md (user's private global instructions for all projects):  @AGENTS.md  # Claude Code Extensions  > Claude-Code-specific tool wiring. Codex and Gemini read `AGENTS.md` directly and do not > see this file",
+   "tokens": 128
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/dist/AGENTS.md (user's private global instructions for all projects):  # Agent Operating Standards  > Canonical cross-tool instructions, symlinked into Claude Code, Codex, and Gemi",
+   "tokens": 15203
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/coding-style.md (user's private global instructions for all projects):  # Coding style  The `engineering-principles` skill and its references are my full style gui",
+   "tokens": 254
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/git-workflow.md (user's private global instructions for all projects):  # Git workflow  Use the router in `git-github-workflows` skill for all git workflows. It ho",
+   "tokens": 124
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/testing.md (user's private global instructions for all projects):  # Testing  - Follow `testing-principles/references/test-driven-development.md`: RED, GREEN, refa",
+   "tokens": 231
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/performance.md (user's private global instructions for all projects):  # Performance  - Read narrowly: use offset and limit, filter Bash output, and delegate file-",
+   "tokens": 260
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/patterns.md (user's private global instructions for all projects):  # Patterns  - No interface with one implementation, no factory for one product, no config for a",
+   "tokens": 506
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/hooks.md (user's private global instructions for all projects):  # Hooks ",
+   "tokens": 62
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/code-review.md (user's private global instructions for all projects):  # Code review  - Run `/self-review` on every branch before opening a PR, then `/pr-loop`. - ",
+   "tokens": 214
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/agents.md (user's private global instructions for all projects):  # Agents  - Name a `model` on every dispatch: Haiku to explore, Sonnet to implement and review ea",
+   "tokens": 238
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/security.md (user's private global instructions for all projects):  # Security  - Never hardcode secrets. Use environment variables or a secret manager, and check ",
+   "tokens": 166
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/CLAUDE.md (project instructions, checked into the codebase):  @AGENTS.md ",
+   "tokens": 60
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/AGENTS.md (project instructions, checked into the codebase):  # agent-harness  > Agent configuration repo for Claude Code, Codex CLI, and Gemini CLI. This file holds > project-loca",
+   "tokens": 1389
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/.claude/projects/-Users-joe-github-joeblackwaslike-agent-harness/memory/MEMORY.md (user's auto-memory, persists across conversations):  # Memory Index - [Decision log](feedback_decision-log.md) — judgment calls Joe an",
+   "tokens": 123
+  },
+  {
+   "group": "user message",
+   "name": "<system-reminder> As you answer the user's questions, you can use the following context: # gitStatus This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conver",
+   "tokens": 384
+  },
+  {
+   "group": "user message",
+   "name": "Reply with just the word hi.",
+   "tokens": 9
+  },
+  {
+   "group": "system message",
+   "name": "SubagentStart hook additional context: PONYTAIL MODE ACTIVE — level: lite  # Ponytail  You are a lazy senior developer. Lazy means efficient, not careless. You have seen every over-engineered codebase and been paged at 3am for one. The best",
+   "tokens": 1849
+  },
+  {
+   "group": "system message",
+   "name": "The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calli",
+   "tokens": 3097
+  },
+  {
+   "group": "system message",
+   "name": "You have been invoked in the following environment:   - Primary working directory: /Users/joe/github/joeblackwaslike/agent-harness  - Is a git repository: true  - Additional working directories:   - /Users/joe/.claude   - /Users/joe/github/",
+   "tokens": 381
+  },
+  {
+   "group": "system message",
+   "name": "The following skills are available for use with the Skill tool:  - accessibility - agent-architecture-audit - agent-browser: Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages",
+   "tokens": 26421
+  }
+ ]
+}

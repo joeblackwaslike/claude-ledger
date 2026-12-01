@@ -1,0 +1,102 @@
+{
+ "file": "/Users/joe/.claude/projects/-Users-joe-github-joeblackwaslike-agent-harness/fed9a4e3-154c-4706-ae8a-b2227c217727.jsonl",
+ "entries": 550,
+ "listing_tokens": 61546,
+ "groups": [
+  {
+   "group": "ECC skills (with descriptions)",
+   "entries": 264,
+   "tokens": 30374
+  },
+  {
+   "group": "plugin · agent-skills",
+   "entries": 55,
+   "tokens": 9100
+  },
+  {
+   "group": "built into Claude Code",
+   "entries": 33,
+   "tokens": 5075
+  },
+  {
+   "group": "your skills (~/.claude/skills)",
+   "entries": 27,
+   "tokens": 3039
+  },
+  {
+   "group": "plugin · claude-mem",
+   "entries": 30,
+   "tokens": 2943
+  },
+  {
+   "group": "ECC commands",
+   "entries": 50,
+   "tokens": 2756
+  },
+  {
+   "group": "plugin · firecrawl",
+   "entries": 19,
+   "tokens": 2657
+  },
+  {
+   "group": "plugin · personal-agent-skills",
+   "entries": 5,
+   "tokens": 1042
+  },
+  {
+   "group": "plugin · ponytail",
+   "entries": 6,
+   "tokens": 990
+  },
+  {
+   "group": "plugin · superpowers",
+   "entries": 15,
+   "tokens": 871
+  },
+  {
+   "group": "plugin · lessons",
+   "entries": 12,
+   "tokens": 759
+  },
+  {
+   "group": "your commands (~/.claude/commands)",
+   "entries": 13,
+   "tokens": 429
+  },
+  {
+   "group": "plugin · spinup-ts",
+   "entries": 3,
+   "tokens": 404
+  },
+  {
+   "group": "plugin · cc-recall",
+   "entries": 7,
+   "tokens": 316
+  },
+  {
+   "group": "plugin · codex",
+   "entries": 5,
+   "tokens": 228
+  },
+  {
+   "group": "plugin · exa",
+   "entries": 2,
+   "tokens": 187
+  },
+  {
+   "group": "plugin · mcp-exec",
+   "entries": 2,
+   "tokens": 137
+  },
+  {
+   "group": "agent-harness skills",
+   "entries": 1,
+   "tokens": 134
+  },
+  {
+   "group": "plugin · playground",
+   "entries": 1,
+   "tokens": 88
+  }
+ ]
+}

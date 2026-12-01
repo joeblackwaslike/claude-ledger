@@ -1,6 +1,6 @@
 # Quota ledger: timeline page with a Startup tab
 
-Status: draft, awaiting Joe's approval
+Status: approved by Joe 2026-12-01, not built. Building waits until the whole app is specced, since this is one view of the larger menu bar app. Mockups and prototype code: [docs/quota-ledger/ui](../../quota-ledger/ui/README.md).
 
 ## Why
 

@@ -1,0 +1,180 @@
+{
+ "file": "/Users/joe/.claude/projects/-Users-joe-github-joeblackwaslike-ai-listings/9f179873-f11c-494a-be56-418195453392/subagents/agent-ae680f520b123284a.jsonl",
+ "model": "claude-sonnet-5-5",
+ "reported_usage": {
+  "cache_write": 70186,
+  "cache_read": 0,
+  "input": 2
+ },
+ "dropped_betas": [
+  "tool-provenance-2026-10-26"
+ ],
+ "stripped_fields": [
+  "ownership_metadata"
+ ],
+ "count_tokens_full": 70188,
+ "itemized": 69891,
+ "framing": 297,
+ "rows": [
+  {
+   "group": "System prompt",
+   "name": "block 0: You are Claude Code, Anthropic's official CLI for Claude, ru",
+   "tokens": 36
+  },
+  {
+   "group": "System prompt",
+   "name": "block 1: You are an agent for Claude Code, Anthropic's official CLI f",
+   "tokens": 798
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Agent",
+   "tokens": 1811
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Artifact",
+   "tokens": 19161
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Bash",
+   "tokens": 1321
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Edit",
+   "tokens": 348
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Read",
+   "tokens": 712
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Skill",
+   "tokens": 621
+  },
+  {
+   "group": "Tool definitions",
+   "name": "ToolSearch",
+   "tokens": 531
+  },
+  {
+   "group": "Tool definitions",
+   "name": "Write",
+   "tokens": 236
+  },
+  {
+   "group": "Tool definitions",
+   "name": "mcp__firecrawl__firecrawl_scrape",
+   "tokens": 1797
+  },
+  {
+   "group": "Tool definitions",
+   "name": "DeferredToolPlaceholder",
+   "tokens": 93
+  },
+  {
+   "group": "Tool definitions",
+   "name": "mcp__firecrawl__firecrawl_search",
+   "tokens": 3584
+  },
+  {
+   "group": "user message",
+   "name": "<system-reminder> Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written. ",
+   "tokens": 75
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/.claude/CLAUDE.md (user's private global instructions for all projects):  @AGENTS.md  # Claude Code Extensions  > Claude-Code-specific tool wiring. Codex and Gemini read `AGENTS.md` directly and do not > see this file",
+   "tokens": 128
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/dist/AGENTS.md (user's private global instructions for all projects):  # Agent Operating Standards  > Canonical cross-tool instructions, symlinked into Claude Code, Codex, and Gemi",
+   "tokens": 14907
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/coding-style.md (user's private global instructions for all projects):  # Coding style  The `engineering-principles` skill and its references are my full style gui",
+   "tokens": 254
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/git-workflow.md (user's private global instructions for all projects):  # Git workflow  Use the router in `git-github-workflows` for all git workflows. It holds my",
+   "tokens": 122
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/testing.md (user's private global instructions for all projects):  # Testing  - Follow `testing-principles/references/test-driven-development.md`: RED, GREEN, refa",
+   "tokens": 231
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/performance.md (user's private global instructions for all projects):  # Performance  - Read narrowly: use offset and limit, filter Bash output, and delegate file-",
+   "tokens": 260
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/patterns.md (user's private global instructions for all projects):  # Patterns  - No interface with one implementation, no factory for one product, no config for a",
+   "tokens": 368
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/hooks.md (user's private global instructions for all projects):  # Hooks  - Never pass `--dangerously-skip-permissions`. Add `permissions.allow` rules to settings.",
+   "tokens": 174
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/code-review.md (user's private global instructions for all projects):  # Code review  - Run `/self-review` on every branch before opening a PR, then `/pr-loop`. - ",
+   "tokens": 214
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/agents.md (user's private global instructions for all projects):  # Agents  - Name a `model` on every dispatch: Haiku to explore, Sonnet to implement and review ea",
+   "tokens": 238
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/github/joeblackwaslike/agent-harness/rules/ecc/common/security.md (user's private global instructions for all projects):  # Security  - Never hardcode secrets. Use environment variables or a secret manager, and check ",
+   "tokens": 166
+  },
+  {
+   "group": "user message",
+   "name": "Contents of /Users/joe/.claude/projects/-Users-joe-github-joeblackwaslike-ai-listings/memory/MEMORY.md (user's auto-memory, persists across conversations):  - [no-mistakes must run before every git push](feedback_no_mistakes_gate.md) — test",
+   "tokens": 4060
+  },
+  {
+   "group": "user message",
+   "name": "<system-reminder> As you answer the user's questions, you can use the following context: # gitStatus This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conver",
+   "tokens": 381
+  },
+  {
+   "group": "user message",
+   "name": "You are fixing PR review findings. Work ONLY in the git worktree /Users/joe/github/joeblackwaslike/ai-listings/.worktrees/newrelic-dashboards (branch feat/newrelic-dashboards-alerts). Commit locally with explicit `git add <paths>`; do NOT p",
+   "tokens": 2015
+  },
+  {
+   "group": "system message",
+   "name": "SubagentStart hook additional context: PONYTAIL MODE ACTIVE — level: lite  # Ponytail  You are a lazy senior developer. Lazy means efficient, not careless. You have seen every over-engineered codebase and been paged at 3am for one. The best",
+   "tokens": 1849
+  },
+  {
+   "group": "system message",
+   "name": "The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:<name>[,<name>...]\" to load tool schemas before calli",
+   "tokens": 934
+  },
+  {
+   "group": "system message",
+   "name": "You have been invoked in the following environment:   - Primary working directory: /Users/joe/github/joeblackwaslike/ai-listings/.worktrees/newrelic-dashboards  - This is a git worktree — an isolated copy of the repository. Run all commands",
+   "tokens": 892
+  },
+  {
+   "group": "system message",
+   "name": "The following skills are available for use with the Skill tool:  - accessibility - agent-architecture-audit - agent-browser: Browser automation CLI for AI agents. Use when the user needs to interact with websites, including navigating pages",
+   "tokens": 11574
+  }
+ ]
+}
