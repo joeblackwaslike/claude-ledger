@@ -49,7 +49,7 @@ export const readAccessToken = (run: Run = defaultRun): TokenRead => {
   const { exitCode, stdout, timedOut } = run(SECURITY_CMD, KEYCHAIN_TIMEOUT_MS);
   if (timedOut) return unavailable("keychain read timed out");
   if (exitCode === ITEM_NOT_FOUND) return { ok: false, state: "no-credentials" };
-  if (exitCode !== 0) return unavailable(`security exit ${exitCode}`);
+  if (exitCode !== 0) return unavailable(`security exit ${exitCode ?? "unknown"}`);
   try {
     const token = JSON.parse(stdout).claudeAiOauth?.accessToken;
     if (typeof token === "string" && token) return { ok: true, token };
@@ -57,42 +57,59 @@ export const readAccessToken = (run: Run = defaultRun): TokenRead => {
   return unavailable("credentials unreadable");
 };
 
-type RawWindow = { utilization: number; resets_at: string } | null | undefined;
+class UnexpectedResponse extends Error {}
 
 const toEpochS = (iso: string): number => {
   const truncated = iso.replace(/(\.\d{3})\d+/, "$1");
   return Math.floor(Date.parse(truncated) / 1000);
 };
 
-const toWindow = (w: RawWindow): Window | null => {
-  if (!w) return null;
-  const resetsAt = toEpochS(w.resets_at);
-  return Number.isFinite(resetsAt) ? { usedPct: w.utilization, resetsAt } : null;
+const toWindow = (w: unknown): Window | null => {
+  if (w === null || w === undefined) return null;
+  const { utilization, resets_at } = w as { utilization?: unknown; resets_at?: unknown };
+  if (typeof utilization !== "number" || !Number.isFinite(utilization))
+    throw new UnexpectedResponse();
+  if (typeof resets_at !== "string") throw new UnexpectedResponse();
+  const resetsAt = toEpochS(resets_at);
+  if (!Number.isFinite(resetsAt)) throw new UnexpectedResponse();
+  return { usedPct: utilization, resetsAt };
 };
 
 const retryAfter = (res: Response): number | null => {
-  const n = Number(res.headers.get("retry-after"));
-  return res.headers.has("retry-after") && Number.isFinite(n) ? n : null;
+  const raw = res.headers.get("retry-after");
+  if (raw === null || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+const parseUsage = (body: unknown): UsageResult => {
+  const b = (body ?? {}) as { five_hour?: unknown; seven_day?: unknown };
+  const fiveHour = toWindow(b.five_hour);
+  const weekly = toWindow(b.seven_day);
+  if (!weekly) return { kind: "unavailable", reason: "no weekly window in response" };
+  return { kind: "ok", fiveHour, weekly };
 };
 
 export const fetchUsage = async (
   token: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<UsageResult> => {
+  let res: Response;
   try {
-    const res = await fetchFn(USAGE_URL, {
+    res = await fetchFn(USAGE_URL, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (res.status === 401) return { kind: "expired" };
-    if (res.status === 429) return { kind: "rate-limited", retryAfterS: retryAfter(res) };
-    if (!res.ok) return { kind: "unavailable", reason: `HTTP ${res.status}` };
-    const body = (await res.json()) as { five_hour?: RawWindow; seven_day?: RawWindow };
-    const weekly = toWindow(body.seven_day);
-    if (!weekly) return { kind: "unavailable", reason: "no weekly window in response" };
-    return { kind: "ok", fiveHour: toWindow(body.five_hour), weekly };
   } catch {
     return { kind: "unavailable", reason: "network error" };
+  }
+  if (res.status === 401) return { kind: "expired" };
+  if (res.status === 429) return { kind: "rate-limited", retryAfterS: retryAfter(res) };
+  if (!res.ok) return { kind: "unavailable", reason: `HTTP ${res.status}` };
+  try {
+    return parseUsage(await res.json());
+  } catch {
+    return { kind: "unavailable", reason: "unexpected response" };
   }
 };

@@ -2,9 +2,61 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "../src/ledger";
-import { parseHeaderEntries } from "../src/meter";
+import type { MeterRow } from "../src/types";
 
 const PREFIX = "anthropic-ratelimit-unified-";
+
+const num = (v: string | undefined): number | null => {
+  if (v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function parseHeaderEntries(raw: string): {
+  rows: (ts: string) => MeterRow[];
+  extras: Record<string, string>;
+} {
+  const all: Record<string, string> = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const i = line.indexOf(":");
+    if (i < 0) continue;
+    const k = line.slice(0, i).trim().toLowerCase();
+    if (k.startsWith(PREFIX)) all[k.slice(PREFIX.length)] = line.slice(i + 1).trim();
+  }
+  const windows = Object.keys(all)
+    .filter((k) => k.endsWith("-utilization"))
+    .map((k) => k.slice(0, -"-utilization".length));
+  const used = new Set<string>();
+  for (const w of windows)
+    for (const s of ["utilization", "reset", "status"]) used.add(`${w}-${s}`);
+  const hasOverall = "status" in all || "reset" in all;
+  if (hasOverall) {
+    used.add("status");
+    used.add("reset");
+  }
+  const extras = Object.fromEntries(Object.entries(all).filter(([k]) => !used.has(k)));
+  const rows = (ts: string): MeterRow[] => {
+    const out: MeterRow[] = windows.map((w) => ({
+      ts,
+      source: "poll",
+      window: w,
+      utilization: num(all[`${w}-utilization`]),
+      resetsAt: num(all[`${w}-reset`]),
+      status: all[`${w}-status`] ?? null,
+    }));
+    if (hasOverall)
+      out.push({
+        ts,
+        source: "poll",
+        window: "overall",
+        utilization: null,
+        resetsAt: num(all.reset),
+        status: all.status ?? null,
+      });
+    return out;
+  };
+  return { rows, extras };
+}
 
 type LegacyLine = { ts?: unknown; http?: unknown; error?: unknown; h?: unknown };
 

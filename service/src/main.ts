@@ -7,8 +7,9 @@ import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
 import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
-import { importStatuslineInbox, pollOnce } from "./meter";
+import { importStatuslineInbox } from "./meter";
 import { macNotifier, type Notifier } from "./notify";
+import { QuotaPoller } from "./poller";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
@@ -47,8 +48,13 @@ export function defaultDeps(
   transcripts: (l: Ledger) => Promise<number>,
   notifier: Notifier = macNotifier(),
 ): CycleDeps {
+  let poller: QuotaPoller | undefined;
   return {
-    poll: (l) => pollOnce(l).then(() => undefined),
+    poll: async (l) => {
+      poller ??= new QuotaPoller({ ledger: l, log: (m) => console.error(`quota-ledger: ${m}`) });
+      await poller.pollIfDue();
+      return undefined;
+    },
     statusline: (l) => importStatuslineInbox(l, config.statuslinePath),
     inbox: (l) => importInbox(l, config.inboxPath),
     claudeMem: (l) => importClaudeMem(l, config.claudeMemDb),

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { fetchUsage, type Run, readAccessToken } from "../src/quota";
+import {
+  FETCH_TIMEOUT_MS,
+  fetchUsage,
+  KEYCHAIN_TIMEOUT_MS,
+  type Run,
+  readAccessToken,
+} from "../src/quota";
 import max from "./fixtures/usage-max.json";
 import ultra from "./fixtures/usage-ultra.json";
 
@@ -14,8 +20,6 @@ const jsonFetch = (body: unknown, status = 200) =>
 
 const statusFetch = (status: number, headers: Record<string, string> = {}) =>
   (async () => new Response("", { status, headers })) as unknown as typeof fetch;
-
-const results: unknown[] = [];
 
 describe("readAccessToken", () => {
   test("reads the access token from the Claude Code item", () => {
@@ -42,19 +46,31 @@ describe("readAccessToken", () => {
   test("exit 44 means no credentials", () => {
     const result = readAccessToken(fakeRun(44, ""));
     expect(result).toEqual({ ok: false, state: "no-credentials" });
-    results.push(result);
+  });
+
+  test("a null exit code without a timeout is security exit unknown", () => {
+    const result = readAccessToken(fakeRun(null, ""));
+    expect(result).toEqual({ ok: false, state: "unavailable", reason: "security exit unknown" });
+  });
+
+  test("the default runner is given the 5 second keychain timeout", () => {
+    const calls: number[] = [];
+    readAccessToken((_cmd, timeoutMs) => {
+      calls.push(timeoutMs);
+      return { exitCode: 44, stdout: "", timedOut: false };
+    });
+    expect(calls).toEqual([5000]);
+    expect(KEYCHAIN_TIMEOUT_MS).toBe(5000);
   });
 
   test("any other exit is unavailable with the exit code", () => {
     const result = readAccessToken(fakeRun(51, `secret ${SECRET}`));
     expect(result).toEqual({ ok: false, state: "unavailable", reason: "security exit 51" });
-    results.push(result);
   });
 
   test("a timed-out read is unavailable", () => {
     const result = readAccessToken(fakeRun(null, "", true));
     expect(result).toEqual({ ok: false, state: "unavailable", reason: "keychain read timed out" });
-    results.push(result);
   });
 
   test("malformed JSON or missing token is unavailable", () => {
@@ -66,7 +82,6 @@ describe("readAccessToken", () => {
     ]) {
       const result = readAccessToken(fakeRun(0, out));
       expect(result).toEqual({ ok: false, state: "unavailable", reason: "credentials unreadable" });
-      results.push(result);
     }
   });
 });
@@ -79,19 +94,16 @@ describe("fetchUsage", () => {
     expect(result.fiveHour?.usedPct).toBe(11);
     expect(result.weekly.usedPct).toBe(21);
     expect(result.weekly.resetsAt).toBe((Date.parse("2026-12-01T19:00:00.395+00:00") / 1000) | 0);
-    results.push(result);
   });
 
   test("Ultra has no five-hour window", async () => {
     const result = await fetchUsage(SECRET, jsonFetch(ultra));
     expect(result).toMatchObject({ kind: "ok", fiveHour: null });
-    results.push(result);
   });
 
   test("401 is expired", async () => {
     const result = await fetchUsage(SECRET, statusFetch(401));
     expect(result).toEqual({ kind: "expired" });
-    results.push(result);
   });
 
   test("429 carries Retry-After", async () => {
@@ -99,7 +111,6 @@ describe("fetchUsage", () => {
     expect(withHeader).toEqual({ kind: "rate-limited", retryAfterS: 120 });
     const without = await fetchUsage(SECRET, statusFetch(429));
     expect(without).toEqual({ kind: "rate-limited", retryAfterS: null });
-    results.push(withHeader, without);
   });
 
   test("other HTTP errors and network errors are unavailable", async () => {
@@ -109,7 +120,6 @@ describe("fetchUsage", () => {
       throw new TypeError(`fetch failed for ${SECRET}`);
     }) as unknown as typeof fetch);
     expect(net).toEqual({ kind: "unavailable", reason: "network error" });
-    results.push(http, net);
   });
 
   test("sends only the documented request", async () => {
@@ -130,9 +140,64 @@ describe("fetchUsage", () => {
     expect(init?.body).toBeUndefined();
   });
 
-  test("never puts the token in a result or reason", () => {
-    expect(results.length).toBeGreaterThan(0);
-    for (const r of results) expect(JSON.stringify(r)).not.toContain(`"${SECRET}"`);
-    for (const r of results) expect(JSON.stringify(r)).not.toContain(SECRET);
+  test("unparseable bodies and invalid windows are an unexpected response", async () => {
+    const garbled = (async () =>
+      new Response("<html>", { status: 200 })) as unknown as typeof fetch;
+    expect(await fetchUsage(SECRET, garbled)).toEqual({
+      kind: "unavailable",
+      reason: "unexpected response",
+    });
+    const bad = [
+      { seven_day: { resets_at: "2026-12-01T19:00:00+00:00" } },
+      { seven_day: { utilization: "21", resets_at: "2026-12-01T19:00:00+00:00" } },
+      { seven_day: { utilization: 21 } },
+      { seven_day: { utilization: 21, resets_at: "garbage" } },
+      {
+        five_hour: { utilization: 1 },
+        seven_day: { utilization: 21, resets_at: "2026-12-01T19:00:00+00:00" },
+      },
+    ];
+    for (const body of bad)
+      expect(await fetchUsage(SECRET, jsonFetch(body))).toEqual({
+        kind: "unavailable",
+        reason: "unexpected response",
+      });
+  });
+
+  test("Retry-After that is empty, non-numeric or not positive is null", async () => {
+    for (const v of ["", "soon", "0", "-5"])
+      expect(await fetchUsage(SECRET, statusFetch(429, { "retry-after": v }))).toEqual({
+        kind: "rate-limited",
+        retryAfterS: null,
+      });
+  });
+
+  test("passes an abort signal to fetch", async () => {
+    let signal: AbortSignal | null | undefined;
+    const f = (async (_u: string, i?: RequestInit) => {
+      signal = i?.signal;
+      return Response.json(max);
+    }) as unknown as typeof fetch;
+    await fetchUsage(SECRET, f);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(FETCH_TIMEOUT_MS).toBe(20000);
+  });
+
+  test("never puts the token in a result or reason", async () => {
+    const outcomes: unknown[] = [
+      readAccessToken(fakeRun(51, `secret ${SECRET}`)),
+      readAccessToken(fakeRun(0, `not json ${SECRET}`)),
+      await fetchUsage(SECRET, statusFetch(401)),
+      await fetchUsage(SECRET, statusFetch(429, { "retry-after": "9" })),
+      await fetchUsage(SECRET, statusFetch(500)),
+      await fetchUsage(SECRET, (async () => {
+        throw new TypeError(`fetch failed for ${SECRET}`);
+      }) as unknown as typeof fetch),
+      await fetchUsage(
+        SECRET,
+        (async () => new Response(`bad ${SECRET}`)) as unknown as typeof fetch,
+      ),
+    ];
+    for (const r of outcomes) expect(JSON.stringify(r)).not.toContain(SECRET);
   });
 });
