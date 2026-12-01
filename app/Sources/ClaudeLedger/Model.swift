@@ -1,0 +1,252 @@
+import Foundation
+import SwiftUI
+import os
+
+let log = Logger(subsystem: "com.joeblackwaslike.ClaudeLedger", category: "app")
+
+enum ServiceState: Equatable {
+    case running
+    case notRegistered
+    case requiresApproval
+    case unreachable
+
+    static func resolve(reachable: Bool, requiresApproval: Bool, enabled: Bool) -> ServiceState {
+        if reachable { return .running }
+        if requiresApproval { return .requiresApproval }
+        return enabled ? .unreachable : .notRegistered
+    }
+}
+
+struct Title: Decodable, Equatable {
+    enum Level: String, Decodable {
+        case normal, amber, red, none
+    }
+
+    enum Window: String, Decodable {
+        case fiveHour = "5h"
+        case week = "wk"
+    }
+
+    let text: String
+    let window: Window?
+    let leftPct: Double?
+    let level: Level
+    let badge: Int
+
+    static let placeholder = Title(text: "…", window: nil, leftPct: nil, level: .none, badge: 0)
+    static let offline = Title(text: "—", window: nil, leftPct: nil, level: .none, badge: 0)
+}
+
+extension Title.Level {
+    var color: Color {
+        switch self {
+        case .amber: .orange
+        case .red: .red
+        case .normal, .none: .primary
+        }
+    }
+}
+
+struct QuotaWindow: Decodable, Equatable {
+    let usedPct: Double
+    let resetsAt: Double
+}
+
+struct QuotaSnapshot: Decodable, Equatable {
+    let state: String
+    let reason: String?
+    let fetchedAt: String?
+    let stale: Bool
+    let fiveHour: QuotaWindow?
+    let weekly: QuotaWindow?
+    let nextPollAt: String
+}
+
+struct Status: Decodable, Equatable {
+    struct Week: Decodable, Equatable {
+        let percent: Double?
+        let resetsAt: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case percent
+            case resetsAt = "resets_at"
+        }
+    }
+
+    struct FiveHour: Decodable, Equatable {
+        let percent: Double
+        let resetsAt: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case percent
+            case resetsAt = "resets_at"
+        }
+    }
+
+    struct Projection: Decodable, Equatable {
+        let percentAtReset6h: Double?
+        let percentAtReset24h: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case percentAtReset6h = "percent_at_reset_6h"
+            case percentAtReset24h = "percent_at_reset_24h"
+        }
+    }
+
+    struct Today: Decodable, Equatable {
+        let allowance: Double?
+        let used: Double
+        let left: Double?
+        let pace: String
+    }
+
+    let asOf: String
+    let sampleAgeS: Double?
+    let week: Week
+    let fiveHour: FiveHour?
+    let projection: Projection
+    let today: Today
+    let quota: QuotaSnapshot
+    let title: Title
+
+    enum CodingKeys: String, CodingKey {
+        case asOf = "as_of"
+        case sampleAgeS = "sample_age_s"
+        case week
+        case fiveHour = "five_hour"
+        case projection, today, quota, title
+    }
+}
+
+enum Format {
+    static func stateLine(_ quota: QuotaSnapshot?, now: Date) -> String {
+        guard let quota else { return "Waiting for the service" }
+        switch quota.state {
+        case "expired": return "Sign-in expired"
+        case "no-credentials": return "Not signed in"
+        case "rate-limited": return "Anthropic is limiting requests; showing last reading"
+        case "starting": return "Starting…"
+        case "ok": return quota.stale ? "Last reading \(minutesAgo(quota.fetchedAt, now: now)) min ago" : "Live"
+        default: return "Quota unavailable"
+        }
+    }
+
+    static func minutesAgo(_ iso: String?, now: Date) -> Int {
+        guard let iso, let at = parseISO(iso) else { return 0 }
+        return max(0, Int(now.timeIntervalSince(at) / 60))
+    }
+
+    static func parseISO(_ iso: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    }
+
+    static func meter(percentUsed: Double, resetsAt: Double?, timeZone: TimeZone = .current) -> String {
+        let left = Int((100 - percentUsed).clamped(to: 0...100).rounded(.down))
+        guard let resetsAt else { return "\(left)% left" }
+        return "\(left)% left · resets \(resetText(resetsAt, timeZone: timeZone))"
+    }
+
+    static func resetText(_ epochSeconds: Double, timeZone: TimeZone = .current) -> String {
+        let date = Date(timeIntervalSince1970: epochSeconds)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let onTheHour = calendar.component(.minute, from: date) == 0
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = onTheHour ? "EEE h a" : "EEE h:mm a"
+        return formatter.string(from: date)
+    }
+
+    static func tokens(_ value: Double) -> String {
+        switch abs(value) {
+        case 1_000_000...: return String(format: "%.1fM", value / 1_000_000)
+        case 1_000...: return String(format: "%.0fK", value / 1_000)
+        default: return String(format: "%.0f", value)
+        }
+    }
+
+    static func today(_ t: Status.Today) -> String {
+        let usage = t.allowance.map { "\(tokens(t.used)) of \(tokens($0))" } ?? "\(tokens(t.used)) used"
+        switch t.pace {
+        case "under": return "\(usage) · under pace"
+        case "on": return "\(usage) · on pace"
+        case "over": return "\(usage) · over pace"
+        default: return usage
+        }
+    }
+}
+
+extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
+    }
+}
+
+@MainActor
+final class Model: ObservableObject {
+    @Published var title = Title.placeholder
+    @Published var quota: QuotaSnapshot?
+    @Published var status: Status?
+    @Published var serviceState = ServiceState.unreachable
+    @Published var registerLines: [String] = []
+
+    let client: ServiceClient
+    let signIn = SignIn()
+
+    init(client: ServiceClient = ServiceClient()) {
+        self.client = client
+        signIn.onComplete = { [weak self] ok in
+            guard ok else { return }
+            Task { await self?.refreshAfterSignIn() }
+        }
+    }
+
+    private var polling = false
+
+    func startPolling() {
+        guard !polling else { return }
+        polling = true
+        Task {
+            while true {
+                await refresh()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
+    }
+
+    func refresh() async {
+        do {
+            let data = try await client.get("/status")
+            let decoded = try JSONDecoder().decode(Status.self, from: data)
+            status = decoded
+            quota = decoded.quota
+            title = decoded.title
+            serviceState = .running
+        } catch is DecodingError {
+            status = nil
+            quota = nil
+            title = .offline
+            serviceState = .running
+            log.error("status decode failed")
+        } catch {
+            status = nil
+            quota = nil
+            title = .offline
+            serviceState = LoginItems.serviceState(reachable: false)
+        }
+    }
+
+    func refreshAfterSignIn() async {
+        _ = try? await client.post("/quota/refresh", json: Data("{}".utf8))
+        await refresh()
+    }
+
+    func register() {
+        registerLines = LoginItems.register()
+        registerLines.forEach { log.notice("smappservice \($0, privacy: .public)") }
+        Task { await refresh() }
+    }
+}
