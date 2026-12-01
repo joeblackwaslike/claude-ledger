@@ -132,6 +132,7 @@ export class QuotaPoller {
     const startMs = this.now().getTime();
     const token = this.readToken();
     if (!token.ok) {
+      this.latestPlan = null;
       this.state = token.state;
       this.reason = token.state === "unavailable" ? token.reason : null;
       this.nextPollMs = startMs + POLL_MS;

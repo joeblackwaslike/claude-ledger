@@ -9,7 +9,7 @@ import {
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import { burnVerdict, incidents, insights } from "./insights";
 import type { Ledger } from "./ledger";
-import { mutedUntil, pauseFor, resumeAlerts } from "./mute";
+import { ALLOWED_MINUTES, mutedUntil, pauseFor, resumeAlerts } from "./mute";
 import { burnSeries, targetRatePerHour } from "./pace";
 import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
@@ -141,7 +141,6 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 
 const RANGES = ["6h", "today", "week"] as const;
 const BURN_HOURS = { "6": 6, "24": 24 } as const;
-const PAUSE_MINUTES = [15, 60, 360, 1440];
 
 const titleFor = (ledger: Ledger, poller: QuotaPoller, at: Date) =>
   menuTitle(
@@ -212,7 +211,7 @@ async function pauseBody(ledger: Ledger, req: Request, at: Date): Promise<Respon
   }
   if (body?.forever === true)
     return reply({ paused_until: pauseFor(ledger, at, { forever: true }) });
-  if (typeof body?.minutes === "number" && PAUSE_MINUTES.includes(body.minutes))
+  if (typeof body?.minutes === "number" && (ALLOWED_MINUTES as readonly number[]).includes(body.minutes))
     return reply({ paused_until: pauseFor(ledger, at, { minutes: body.minutes }) });
   return reply({ error: "expected minutes 15|60|360|1440, forever or resume" }, 400);
 }

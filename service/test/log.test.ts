@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LOG_CAP_BYTES, openLog } from "../src/log";
@@ -55,5 +55,25 @@ describe("openLog", () => {
     writeFileSync(path, "x".repeat(LOG_CAP_BYTES));
     openLog(dir)("claude-ledger: more");
     expect(existsSync(`${path}.1`)).toBe(false);
+  });
+
+  test("still appends when rotation fails, and does not retry the rename every write", () => {
+    const path = join(dir, "service.log");
+    mkdirSync(`${path}.1`);
+    writeFileSync(`${path}.1/keep`, "x");
+    const write = openLog(dir, 100);
+    for (let i = 0; i < 10; i++) write("0123456789abcdef");
+    const lines = readFileSync(path, "utf8").trim().split("\n");
+    expect(lines).toHaveLength(10);
+    expect(statSync(`${path}.1`).isDirectory()).toBe(true);
+  });
+
+  test("a failed rotation at open does not stop later appends", () => {
+    const path = join(dir, "service.log");
+    writeFileSync(path, "x".repeat(LOG_CAP_BYTES + 1));
+    mkdirSync(`${path}.1`);
+    writeFileSync(`${path}.1/keep`, "x");
+    openLog(dir)("claude-ledger: after failed rotation");
+    expect(readFileSync(path, "utf8")).toContain("claude-ledger: after failed rotation");
   });
 });

@@ -39,6 +39,7 @@ export function latestSample(ledger: Ledger, window: string): Sample | null {
     .get(window) as Sample | null;
 }
 
+/** The newest known reset time (epoch seconds) for a window, skipping samples that did not carry one. */
 export function latestResetsAt(ledger: Ledger, window: string): number | null {
   const r = ledger.db
     .query(
@@ -55,9 +56,9 @@ export function latestFitUnits(ledger: Ledger): { tpp: number; weighting: Weight
   const r = ledger.db
     .query("SELECT tpp, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
     .get() as { tpp: number | null; weighting: string | null } | null;
-  if (r?.tpp == null) return { tpp: DEFAULT_TPP, weighting: "cost" };
-  const w = WEIGHTINGS.find((x) => x === r.weighting) ?? "cost";
-  return { tpp: r.tpp, weighting: w };
+  const w = WEIGHTINGS.find((x) => x === r?.weighting) ?? "cost";
+  const tpp = r?.tpp;
+  return { tpp: tpp != null && Number.isFinite(tpp) && tpp > 0 ? tpp : DEFAULT_TPP, weighting: w };
 }
 
 export function burnProjections(

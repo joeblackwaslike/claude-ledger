@@ -2,7 +2,8 @@ import type { Ledger } from "./ledger";
 
 const KEY = "alerts.muted_until";
 const MIN = 6e4;
-const ALLOWED_MINUTES = [15, 60, 360, 1440] as const;
+/** Pause lengths, in minutes, the alert mute accepts. */
+export const ALLOWED_MINUTES = [15, 60, 360, 1440] as const;
 
 export type Pause = { minutes: number } | { forever: true };
 

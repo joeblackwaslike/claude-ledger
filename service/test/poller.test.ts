@@ -64,6 +64,23 @@ describe("QuotaPoller", () => {
     );
   });
 
+  test("forgets the plan once the token read fails", async () => {
+    let token: TokenRead = { ok: true, token: "tok", plan: "max" };
+    let clock = T0;
+    const poller = new QuotaPoller({
+      ledger: newLedger(),
+      readToken: () => token,
+      fetchUsage: async () => okResult(),
+      now: () => new Date(clock),
+    });
+    await poller.pollIfDue();
+    expect(poller.plan()).toBe("max");
+    token = { ok: false, state: "no-credentials" };
+    clock += 5 * MIN;
+    await poller.pollIfDue();
+    expect(poller.plan()).toBeNull();
+  });
+
   test("snapshot before any poll is starting", () => {
     const { poller } = rig([okResult()]);
     expect(poller.snapshot()).toMatchObject({

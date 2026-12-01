@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { activeAlerts, type Condition, evaluateConditions, reconcileAlerts } from "../src/alerts";
+import {
+  activeAlerts,
+  type Condition,
+  evaluateConditions,
+  latestFitUnits,
+  reconcileAlerts,
+} from "../src/alerts";
+import { DEFAULT_TPP } from "../src/fit";
 import { Ledger } from "../src/ledger";
 import type { UsageRow } from "../src/types";
 import fixture from "./fixtures/runaway-session.json";
@@ -379,5 +386,15 @@ describe("replay", () => {
   test("the calm fixture fires nothing", () => {
     const calm = fixture.rows.filter((r) => r.session !== "s1");
     expect(evaluateConditions(load(calm), now)).toEqual([]);
+  });
+});
+
+describe("latestFitUnits", () => {
+  test("falls back to the default tpp when the stored one is zero", () => {
+    const l = new Ledger(":memory:");
+    l.db.exec(
+      "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES ('2026-11-10T00:00:00Z', NULL, 0, 'fresh', 0.05, 12, 'fitted')",
+    );
+    expect(latestFitUnits(l)).toEqual({ tpp: DEFAULT_TPP, weighting: "fresh" });
   });
 });
