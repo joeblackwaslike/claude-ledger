@@ -34,3 +34,13 @@ The spike answers one question: can a signed Swift menu bar app, with a compiled
 - In `test-user` the app ran from an App Translocation path (`/private/var/folders/.../AppTranslocation/...`) because the quarantined bundle was opened in place, not moved by Finder. The login agent still registered and ran. Phase 1 checks that the agent survives logout and reboot when registered from a translocated launch, and has the app ask the user to move itself to Applications when it detects translocation.
 - Developer-only prompts seen on Joe's account: the codesign key-access dialog (answered Always Allow) and two `sfltool` admin dialogs caused by an agent command, since banned. Neither appears for users.
 - Testing a token refresh never needs a real expiry wait (about 7.5 hours). Set `expiresAt` to 0 in the test account's Keychain item and run `claude -p`, as `refresh-now.sh` does.
+
+## Review findings parked for phase 1
+
+- The startup spec still points at old `ops/quota-ledger` paths.
+- The mistake-mining service tests print noise to stderr.
+- Quota fetch has no timeout. A `security` exit other than 44 should map to "unavailable". Use a fixed error reason string and add tests for each status.
+- Socket startup removes a stale socket with a check-then-unlink race (spike only, but do not copy it).
+- Sign in: output chunks can arrive out of order, and `waitUntilExit` runs on the main actor.
+- The sign-and-notarize script has no test for the Accepted path, and its test needs a built app.
+- Full final review: 0 Critical, 5 Important (all fixed in this doc), 7 Minor. The minors are the ones listed above.
