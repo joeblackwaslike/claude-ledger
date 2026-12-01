@@ -80,12 +80,12 @@ export function menuTitle(
   now: Date,
 ): Title {
   if (s.state === "expired") return textOnly("Sign-in expired");
+  if (s.state === "no-credentials") return textOnly("Sign in");
   const chosen = pick(
     candidate("5h", s.fiveHour, rates.fiveHour, now),
     candidate("wk", s.weekly, rates.weekly, now),
   );
   if (!chosen) {
-    if (s.state === "no-credentials") return textOnly("Sign in");
     if (s.state === "starting") return textOnly("…");
     return textOnly("—");
   }

@@ -90,6 +90,15 @@ describe("menuTitle", () => {
     });
   });
 
+  test("no-credentials says Sign in even when numbers remain", () => {
+    const t = menuTitle(
+      snap({ state: "no-credentials", weekly: { usedPct: 38, resetsAt: inHours(100) } }),
+      noRates,
+      NOW,
+    );
+    expect(t).toEqual({ text: "Sign in", window: null, leftPct: null, level: "none", badge: 0 });
+  });
+
   test("a rate-limited snapshot with numbers still shows them", () => {
     const t = menuTitle(
       snap({ state: "rate-limited", weekly: { usedPct: 38, resetsAt: inHours(100) } }),
