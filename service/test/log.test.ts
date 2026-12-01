@@ -41,6 +41,15 @@ describe("openLog", () => {
     expect(statSync(path).size).toBeLessThan(200);
   });
 
+  test("rotates once the file passes the cap while running", () => {
+    const write = openLog(dir, 200);
+    for (let i = 0; i < 30; i++) write("0123456789abcdef");
+    const path = join(dir, "service.log");
+    expect(existsSync(`${path}.1`)).toBe(true);
+    expect(statSync(path).size).toBeLessThan(200 + 60);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
   test("keeps a log at or under 1 MB", () => {
     const path = join(dir, "service.log");
     writeFileSync(path, "x".repeat(LOG_CAP_BYTES));

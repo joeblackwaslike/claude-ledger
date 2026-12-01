@@ -78,7 +78,7 @@ export function defaultDeps(
       } catch (e) {
         log(`claude-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
-      reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined);
+      reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined, log);
       return activeAlerts(l).length;
     },
   };

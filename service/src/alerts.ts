@@ -299,6 +299,7 @@ export function reconcileAlerts(
   conditions: Condition[],
   now: Date,
   notify: Notifier,
+  log: (message: string) => void = console.error,
 ): void {
   const ts = now.toISOString();
   const active = ledger.db
@@ -344,7 +345,7 @@ export function reconcileAlerts(
     try {
       notify(title, body);
     } catch (e) {
-      console.error(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
+      log(`notifier threw: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 }

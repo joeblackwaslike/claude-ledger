@@ -227,6 +227,17 @@ describe("lifecycle", () => {
     expect(sent).toHaveLength(1);
   });
 
+  test("routes notifier failures to the supplied log", () => {
+    const { l } = setup();
+    const lines: string[] = [];
+    const boom = () => {
+      throw new Error("boom");
+    };
+    reconcileAlerts(l, [cond], NOW, boom, (m) => void lines.push(m));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("notifier threw");
+  });
+
   test("an active condition on the next cycle updates last_ts and does not notify", () => {
     const { l, sent, notify } = setup();
     reconcileAlerts(l, [cond], NOW, notify);
