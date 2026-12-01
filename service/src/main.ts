@@ -1,20 +1,24 @@
 import { homedir, setPriority } from "node:os";
 import { join } from "node:path";
+import pkg from "../package.json";
 import { activeAlerts, evaluateConditions, reconcileAlerts } from "./alerts";
-import { startServer } from "./api";
+import { apiHandler } from "./api";
 import { runFit } from "./fit";
 import { backfillBatches, ingestFile } from "./ingest";
 import { Ledger } from "./ledger";
 import { acquireLock } from "./lock";
 import { type CycleDeps, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
-import { macNotifier, type Notifier } from "./notify";
 import { QuotaPoller } from "./poller";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
+import { startSocketServer } from "./socket";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
 
 export type Config = {
+  dataDir: string;
+  socketDir: string;
+  legacyLedgerPath: string;
   ledgerPath: string;
   statuslinePath: string;
   inboxPath: string;
@@ -28,14 +32,19 @@ export type Config = {
 export function defaultConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const home = homedir();
   const ql = join(home, ".claude", "quota-ledger");
+  const dataDir =
+    env.CLAUDE_LEDGER_DIR || join(home, "Library", "Application Support", "Claude Ledger");
   return {
-    ledgerPath: join(ql, "ledger.db"),
+    dataDir,
+    socketDir: dataDir,
+    legacyLedgerPath: join(ql, "ledger.db"),
+    ledgerPath: join(dataDir, "ledger.db"),
     statuslinePath: join(ql, "statusline.jsonl"),
     inboxPath: env.QL_INBOX || join(ql, "inbox.jsonl"),
     claudeMemDb: join(home, ".claude-mem", "claude-mem.db"),
     modelCallsDb: join(env.MISTAKE_MINING_HOME || join(home, ".mistake-mining"), "metrics.db"),
     transcriptsRoot: join(home, ".claude", "projects"),
-    lockPath: env.QL_LOCK || join(ql, "service.lock"),
+    lockPath: join(dataDir, "service.lock"),
     batchPauseMs: 5,
   };
 }
@@ -46,13 +55,10 @@ const CYCLE_MS = 5 * 60_000;
 export function defaultDeps(
   config: Config,
   transcripts: (l: Ledger) => Promise<number>,
-  notifier: Notifier = macNotifier(),
-  sharedPoller?: QuotaPoller,
+  poller: QuotaPoller,
 ): CycleDeps {
-  let poller = sharedPoller;
   return {
-    poll: async (l) => {
-      poller ??= new QuotaPoller({ ledger: l, log: (m) => console.error(`quota-ledger: ${m}`) });
+    poll: async () => {
       await poller.pollIfDue();
       return undefined;
     },
@@ -68,7 +74,7 @@ export function defaultDeps(
       } catch (e) {
         console.error(`quota-ledger: fit failed (${e instanceof Error ? e.name : "unknown"})`);
       }
-      reconcileAlerts(l, evaluateConditions(l, now), now, notifier);
+      reconcileAlerts(l, evaluateConditions(l, now), now, () => undefined);
       return activeAlerts(l).length;
     },
   };
@@ -78,7 +84,7 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   const lock = acquireLock(config.lockPath);
   if (!lock.acquired) {
     console.error(`quota-ledger: already running (pid ${lock.pid})`);
-    process.exit(0);
+    return;
   }
   setPriority(process.pid, 10);
   const ledger = new Ledger(config.ledgerPath);
@@ -87,9 +93,13 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     ingest: async (l, f) => (await ingestFile(l, f, {})).rows,
     log,
   });
-  let server: ReturnType<typeof startServer> = null;
+  const poller = new QuotaPoller({ ledger, log: (m) => log(`quota-ledger: ${m}`) });
+  const server = await startSocketServer(
+    config.socketDir,
+    apiHandler({ ledger, poller, version: pkg.version }),
+  );
   const shutdown = () => {
-    server?.stop();
+    server.stop();
     pass.stop();
     lock.release();
     ledger.db.close();
@@ -105,10 +115,9 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   } catch (e) {
     log(`quota-ledger: backfill walk failed (${e instanceof Error ? e.name : "unknown"})`);
   }
-  const poller = new QuotaPoller({ ledger, log: (m) => log(`quota-ledger: ${m}`) });
   startLoop({
     ledger,
-    deps: defaultDeps(config, (l) => pass.run(l), macNotifier(), poller),
+    deps: defaultDeps(config, (l) => pass.run(l), poller),
     pollQuota: () => poller.pollIfDue(),
     pass,
     batches,
@@ -128,7 +137,6 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
     tickMs: TICK_MS,
     log,
   });
-  server = startServer(ledger, { port: Number(process.env.QL_PORT ?? 47470), log });
 }
 
 if (import.meta.main) await main();

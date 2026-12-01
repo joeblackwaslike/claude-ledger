@@ -1,6 +1,8 @@
 import { activeAlerts, burnProjections, latestFitUnits, latestSample, type Sample } from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import type { Ledger } from "./ledger";
+import type { QuotaPoller } from "./poller";
+import { burnRatePerHour, menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
 type Pace = "under" | "on" | "over" | "unknown";
@@ -132,33 +134,49 @@ export function buildStatus(ledger: Ledger, now: Date): Status {
   };
 }
 
-export function startServer(
-  ledger: Ledger,
-  opts: { port: number; now?: () => Date; log?: (m: string) => void },
-): { stop: () => void; port: number } | null {
-  const now = opts.now ?? (() => new Date());
-  const log = opts.log ?? console.error;
-  try {
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: opts.port,
-      fetch(req) {
-        const host = req.headers.get("host");
-        const port = server.port;
-        if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
-          return new Response("forbidden", { status: 403 });
-        if (new URL(req.url).pathname !== "/api/status")
-          return new Response("not found", { status: 404 });
-        if (req.method !== "GET")
-          return new Response("method not allowed", { status: 405, headers: { allow: "GET" } });
-        return new Response(JSON.stringify(buildStatus(ledger, now())), {
-          headers: { "content-type": "application/json", "cache-control": "no-store" },
+const reply = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
+  Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+
+export function apiHandler(deps: {
+  ledger: Ledger;
+  poller: QuotaPoller;
+  now?: () => Date;
+  version: string;
+}): (r: Request) => Promise<Response> {
+  const now = deps.now ?? (() => new Date());
+  const routes: Record<string, { method: string; run: () => Response | Promise<Response> }> = {
+    "/health": { method: "GET", run: () => reply({ ok: true, version: deps.version }) },
+    "/status": {
+      method: "GET",
+      run: () => {
+        const at = now();
+        const rates = {
+          fiveHour: burnRatePerHour(deps.ledger, "5h", at),
+          weekly: burnRatePerHour(deps.ledger, "7d", at),
+        };
+        const quota = deps.poller.snapshot();
+        return reply({
+          ...buildStatus(deps.ledger, at),
+          quota,
+          title: menuTitle(quota, rates, at),
         });
       },
-    });
-    return { stop: () => void server.stop(true), port: server.port ?? opts.port };
-  } catch (e) {
-    log(`status endpoint disabled: ${e instanceof Error ? e.message : String(e)}`);
-    return null;
-  }
+    },
+    "/quota/refresh": {
+      method: "POST",
+      run: async () => {
+        const r = await deps.poller.refreshNow();
+        return r.accepted
+          ? reply({ snapshot: r.snapshot }, 202)
+          : reply({ retryInS: r.retryInS, snapshot: r.snapshot }, 429);
+      },
+    },
+  };
+  return async (req) => {
+    const route = routes[new URL(req.url).pathname];
+    if (!route) return reply({ error: "not found" }, 404);
+    if (req.method !== route.method)
+      return reply({ error: "method not allowed" }, 405, { allow: route.method });
+    return route.run();
+  };
 }

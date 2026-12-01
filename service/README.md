@@ -20,7 +20,7 @@ service (`src/main.ts`) ingests transcripts incrementally and polls the unified 
 Reads: `~/.claude/projects/**/*.jsonl`, `~/.claude/quota-ledger/statusline.jsonl`,
 `~/.claude/quota-ledger/inbox.jsonl` (`QL_INBOX` overrides), `~/.claude-mem/claude-mem.db`,
 `~/.mistake-mining/metrics.db` (`MISTAKE_MINING_HOME`).
-Writes: `~/.claude/quota-ledger/ledger.db` and service logs in the same directory.
+Writes: `ledger.db`, `service.lock` and `ledger.sock` in the data folder, `~/Library/Application Support/Claude Ledger` (`CLAUDE_LEDGER_DIR` overrides).
 
 All paths come from `defaultConfig()` in `src/main.ts`.
 
@@ -33,21 +33,19 @@ in the last 2 days.
 `launchd/com.joeblack.quota-ledger.plist` is not loaded by anything here. Cutover (bootstrap from the
 main checkout, never a worktree) is a separate step. Before bootstrapping, run
 `pnpm install --frozen-lockfile` in `ops/quota-ledger` of the main checkout. A second instance logs
-"already running (pid N)" and exits 0 (lock file `~/.claude/quota-ledger/service.lock`, `QL_LOCK`
-overrides).
+"already running (pid N)" and exits 0 (lock file `service.lock` in the data folder).
 
 ## Budget and alerts
 
 Each cycle's `budget` step (last) refits tokens-per-percent (`fit_runs`), then evaluates alert
 conditions and reconciles the `alerts` table. Fit and alert evaluation fail independently.
 
-- Endpoint: `GET http://127.0.0.1:47470/api/status` (set `QL_PORT` to change the port). Loopback
-  only; requests with any other `Host` header get 403. If the port is taken the service logs
-  "status endpoint disabled" and keeps running.
+- API: HTTP over the Unix socket `ledger.sock` (folder 0700, socket 0600), no TCP listener.
+  `GET /health`, `GET /status` (ledger status plus `quota` and `title`), `POST /quota/refresh`
+  (202, or 429 with `retryInS`).
 - Alert kinds: `pace`, `five_hour`, `runaway_rate`, `fan_out`, `repeat_tool`, `source_spike`.
   `five_hour` is absent on plans without a 5-hour window.
-- Notifications: one macOS notification when an alert is raised, repeated every
-  `T.renotifyMs` while it stays active; resolved alerts are marked `resolved`, not re-notified.
+- The service sends no notifications; alerts are computed and served in `/status`.
 - If the fit switches weighting between runs, headline figures jump; the weighting is reported in `/api/status` (`week.weighting`).
 - Thresholds live in `src/thresholds.ts` (`T`).
 - `bun bin/status.ts` also prints the latest fit line and active alerts.

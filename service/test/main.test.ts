@@ -1,12 +1,15 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatStatus } from "../bin/status";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
-import { type CycleDeps, defaultConfig, defaultDeps, runCycle } from "../src/main";
+import { acquireLock } from "../src/lock";
+import { type CycleDeps, defaultConfig, defaultDeps, main, runCycle } from "../src/main";
+import { QuotaPoller } from "../src/poller";
+import { startSocketServer } from "../src/socket";
 
 let dir: string;
 let ledger: Ledger;
@@ -128,9 +131,49 @@ describe("runCycle", () => {
   });
 });
 
+describe("defaultConfig", () => {
+  test("defaultConfig honors CLAUDE_LEDGER_DIR", () => {
+    const c = defaultConfig({ CLAUDE_LEDGER_DIR: "/tmp/cl" });
+    expect(c.dataDir).toBe("/tmp/cl");
+    expect(c.ledgerPath).toBe("/tmp/cl/ledger.db");
+    expect(c.lockPath).toBe("/tmp/cl/service.lock");
+  });
+
+  test("defaultConfig falls back to the app data folder and keeps read locations", () => {
+    const c = defaultConfig({});
+    const home = homedir();
+    expect(c.dataDir).toBe(`${home}/Library/Application Support/Claude Ledger`);
+    expect(c.legacyLedgerPath).toBe(`${home}/.claude/quota-ledger/ledger.db`);
+    expect(c.transcriptsRoot).toBe(`${home}/.claude/projects`);
+  });
+});
+
+describe("main", () => {
+  test("a second service exits without touching the live socket", async () => {
+    const holder = Bun.spawn(["bun", "-e", "setTimeout(() => {}, 30000)", "quota-ledger"]);
+    const config = defaultConfig({ CLAUDE_LEDGER_DIR: dir });
+    const lock = acquireLock(config.lockPath, holder.pid);
+    expect(lock.acquired).toBe(true);
+    const first = await startSocketServer(config.socketDir, () => Response.json({ ok: true }));
+    const logs: string[] = [];
+    const original = console.error;
+    console.error = (m: string) => void logs.push(m);
+    try {
+      await main(config);
+    } finally {
+      console.error = original;
+      holder.kill();
+    }
+    expect(logs.some((l) => l.includes("already running"))).toBe(true);
+    const res = await fetch("http://x/health", { unix: first.path });
+    expect(await res.json()).toEqual({ ok: true });
+    first.stop();
+  });
+});
+
 describe("defaultDeps", () => {
   test("defaultDeps includes budget, which fits and reconciles without error", async () => {
-    const deps = defaultDeps(defaultConfig(), none);
+    const deps = defaultDeps(defaultConfig(), none, new QuotaPoller({ ledger }));
     expect(typeof deps.budget).toBe("function");
     expect(await deps.budget(ledger)).toBe(0);
   });

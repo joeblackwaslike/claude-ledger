@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { buildStatus, startServer } from "../src/api";
+import { apiHandler, buildStatus } from "../src/api";
 import { Ledger } from "../src/ledger";
+import { QuotaPoller } from "../src/poller";
 import type { UsageRow } from "../src/types";
 
 const NOW = new Date("2026-11-13T17:00:00Z");
@@ -195,92 +196,78 @@ describe("buildStatus", () => {
   });
 });
 
-describe("server", () => {
-  const start = (l = new Ledger(":memory:"), port = 0) => {
-    const logs: string[] = [];
-    const h = startServer(l, { port, now: () => NOW, log: (m) => logs.push(m) });
-    return { h, logs };
+describe("apiHandler", () => {
+  const rig = () => {
+    let clock = NOW.getTime();
+    const ledger = new Ledger(":memory:");
+    const poller = new QuotaPoller({
+      ledger,
+      readToken: () => ({ ok: true, token: "tok" }),
+      fetchUsage: async () => ({
+        kind: "ok",
+        fiveHour: { usedPct: 40, resetsAt: RESET },
+        weekly: { usedPct: 20, resetsAt: RESET },
+      }),
+      now: () => new Date(clock),
+    });
+    const handle = apiHandler({ ledger, poller, now: () => new Date(clock), version: "9.9.9" });
+    const call = (path: string, method = "GET") =>
+      handle(new Request(`http://x${path}`, { method }));
+    return {
+      call,
+      advance: (ms: number) => {
+        clock += ms;
+      },
+    };
   };
 
-  test("server returns the status JSON for the right Host", async () => {
-    const { h } = start();
-    try {
-      const port = h?.port as number;
-      for (const host of [`127.0.0.1:${port}`, `localhost:${port}`]) {
-        const r = await fetch(`http://127.0.0.1:${port}/api/status`, { headers: { host } });
-        expect(r.status).toBe(200);
-        expect(r.headers.get("content-type")).toContain("application/json");
-        expect(r.headers.get("cache-control")).toBe("no-store");
-        expect(((await r.json()) as { as_of: string }).as_of).toBe(NOW.toISOString());
-      }
-    } finally {
-      h?.stop();
-    }
+  test("health reports ok and the version", async () => {
+    const r = await rig().call("/health");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, version: "9.9.9" });
   });
 
-  test("server returns 403 for a foreign Host", async () => {
-    const { h } = start();
-    try {
-      const r = await fetch(`http://127.0.0.1:${h?.port}/api/status`, {
-        headers: { host: "evil.example:80" },
-      });
-      expect(r.status).toBe(403);
-    } finally {
-      h?.stop();
-    }
+  test("status includes quota and title", async () => {
+    const { call } = rig();
+    await call("/quota/refresh", "POST");
+    const r = await call("/status");
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    const body = (await r.json()) as {
+      as_of: string;
+      quota: { state: string };
+      title: { text: string };
+    };
+    expect(body.as_of).toBe(NOW.toISOString());
+    expect(body.quota.state).toBe("ok");
+    expect(body.title.text).toMatch(/^(5h|wk) \d+%$/);
   });
 
-  test("server returns 403 for missing, wrong-port and uppercase Hosts", async () => {
-    const { h } = start();
-    try {
-      const port = h?.port as number;
-      for (const host of [`localhost:${port + 1}`, `LOCALHOST:${port}`, ""]) {
-        const r = await fetch(`http://127.0.0.1:${port}/api/status`, { headers: { host } });
-        expect(r.status).toBe(403);
-      }
-      const raw = await new Promise<string>((resolve) => {
-        let out = "";
-        Bun.connect({
-          hostname: "127.0.0.1",
-          port,
-          socket: {
-            open(sock) {
-              sock.write("GET /api/status HTTP/1.0\r\n\r\n");
-            },
-            data(_s, d) {
-              out += d.toString();
-            },
-            close() {
-              resolve(out);
-            },
-          },
-        });
-      });
-      expect(raw.startsWith("HTTP/1.1 403")).toBe(true);
-    } finally {
-      h?.stop();
-    }
+  test("refresh returns 202 then 429 within 60 seconds", async () => {
+    const { call, advance } = rig();
+    const first = await call("/quota/refresh", "POST");
+    expect(first.status).toBe(202);
+    expect(((await first.json()) as { snapshot: { state: string } }).snapshot.state).toBe("ok");
+    advance(10_000);
+    const second = await call("/quota/refresh", "POST");
+    expect(second.status).toBe(429);
+    const body = (await second.json()) as { retryInS: number; snapshot: unknown };
+    expect(body.retryInS).toBe(50);
+    expect(body.snapshot).toBeDefined();
   });
 
-  test("server returns 404 for any other path and 405 for POST", async () => {
-    const { h } = start();
-    try {
-      const base = `http://127.0.0.1:${h?.port}`;
-      expect((await fetch(`${base}/`)).status).toBe(404);
-      expect((await fetch(`${base}/api/status`, { method: "POST" })).status).toBe(405);
-    } finally {
-      h?.stop();
-    }
+  test("unknown path 404", async () => {
+    expect((await rig().call("/api/status")).status).toBe(404);
   });
 
-  test("server returns null and logs when the port is in use", () => {
-    const first = start();
-    try {
-      const second = start(new Ledger(":memory:"), first.h?.port);
-      expect(second.h).toBeNull();
-      expect(second.logs.length).toBe(1);
-    } finally {
-      first.h?.stop();
-    }
+  test("GET on refresh 405 with allow: POST", async () => {
+    const r = await rig().call("/quota/refresh");
+    expect(r.status).toBe(405);
+    expect(r.headers.get("allow")).toBe("POST");
+  });
+
+  test("POST on status 405 with allow: GET", async () => {
+    const r = await rig().call("/status", "POST");
+    expect(r.status).toBe(405);
+    expect(r.headers.get("allow")).toBe("GET");
   });
 });
