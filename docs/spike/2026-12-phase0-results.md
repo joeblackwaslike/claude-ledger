@@ -1,6 +1,6 @@
 # Phase 0 spike results
 
-Verdict: **pending** one check (Keychain read after a token refresh). Every other check passed.
+Verdict: **GO.** Every go/no-go check passed with no password or Keychain dialog. Approach 1 (Swift app with the compiled Bun service inside) proceeds to phase 1. Two install checks, start at login and the Login Items approval screen, were not tested and move to phase 1.
 
 The spike answers one question: can a signed Swift menu bar app, with a compiled Bun service inside it, ship to a clean Mac without tripping any security prompt? The checks come from "Spike first" in `docs/specs/2026-12-01-claude-ledger-design.md`.
 
@@ -8,7 +8,7 @@ The spike answers one question: can a signed Swift menu bar app, with a compiled
 
 - Developer machine: Joe's account, macOS 26.5.2, Bun 1.4.4.
 - Clean machine: a fresh second macOS account (`test-user`) on the same Mac. Claude Code 2.1.333 was installed by its official installer and signed in through the browser. The app was installed from the notarized zip with a `com.apple.quarantine` attribute, as a browser download would leave it. A VM was not used because the disk had 18 GiB free.
-- Test driver: `check.sh`, run by Joe in the `test-user` GUI session. Raw output: `results-20261201-072058.txt`.
+- Test driver: `check.sh`, run by Joe in the `test-user` GUI session. Raw output: `results-20261201-072058.txt` and `refresh-now-20261201-084100.txt`.
 
 ## Results
 
@@ -24,7 +24,7 @@ The spike answers one question: can a signed Swift menu bar app, with a compiled
 | `fetch()` to the custom scheme, GET and JSON POST | Pass | Dashboard showed "GET ok" and "POST ok". The `WKScriptMessageHandler` fallback is not needed. |
 | Missing credentials are reported, not crashed on | Pass | After `claude auth logout`, `/quota` returned `{"state":"no-credentials"}`. |
 | Sign in button completes `claude auth login` | Pass | `claude auth status` exit 0 afterwards. `/quota` recovered with the same service process (no restart). No dialog. Which path completed it was not recorded: the plain child process, or the pseudo-terminal fallback with a pasted code. The fallback's trigger matches "Paste code here if prompted", which may appear in normal output, so it may fire every time. Phase 1 logs the path before deciding whether to ship the fallback. |
-| Keychain read after Claude Code refreshes the token | Pending | `refresh-now.sh` marks the stored token expired, runs `claude -p` so Claude Code refreshes it, then reads `/quota` twice. How to read the result: `no-credentials` means the service's Keychain read failed (NO-GO). `ok`, `expired` or `unavailable: HTTP 429` mean the read worked, since the service only reaches the endpoint after reading a token. No answer after the full 10 seconds means a dialog blocked the read (NO-GO). The script also reads the item itself through `/usr/bin/security`, the same caller as the service, so a "yes" to the dialog question is NO-GO whichever process raised it. The script must also report that Claude Code changed the token; if it did not, the check is inconclusive. |
+| Keychain read after Claude Code refreshes the token | Pass | `refresh-now.sh` set the stored expiry to 0 and ran `claude -p`; Claude Code wrote a new access token. `/quota` then returned `ok` (5h 2%, weekly 23%) in 0 s, and again 35 s later in 1 s. Joe saw no dialog. |
 
 ## Findings to carry into phase 1
 
