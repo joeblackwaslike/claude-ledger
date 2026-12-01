@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatStatus } from "../bin/status";
@@ -166,6 +174,32 @@ describe("main", () => {
       console.error = original;
     }
     expect(statSync(dataDir).mode & 0o777).toBe(0o700);
+  });
+
+  test("a failed legacy import leaves a marker and a usable fresh ledger", async () => {
+    const dataDir = join(dir, "data");
+    const legacy = join(dir, "legacy.db");
+    writeFileSync(legacy, "garbage");
+    const blocker = join(dir, "blocker");
+    writeFileSync(blocker, "");
+    const config = {
+      ...defaultConfig({ CLAUDE_LEDGER_DIR: dataDir }),
+      socketDir: join(blocker, "s"),
+      legacyLedgerPath: legacy,
+    };
+    const original = console.error;
+    const logs: string[] = [];
+    console.error = (m: string) => void logs.push(m);
+    try {
+      await expect(main(config)).rejects.toThrow();
+    } finally {
+      console.error = original;
+    }
+    expect(existsSync(join(dataDir, "import-pending"))).toBe(true);
+    expect(logs.some((l) => l.startsWith("claude-ledger: legacy import failed ("))).toBe(true);
+    const fresh = new Ledger(config.ledgerPath);
+    expect(fresh.getOffset("x")).toBeNull();
+    fresh.db.close();
   });
 
   test("a second service exits without touching the live socket", async () => {

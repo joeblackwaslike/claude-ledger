@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,7 +93,8 @@ test("a failed copy leaves no partial dest", () => {
   const dest = join(dir, "ro", "ledger.db");
   const r = importLegacyLedger(src, dest);
   chmodSync(join(dir, "ro"), 0o700);
-  expect(r).toEqual({ copied: false, reason: "failed" });
+  expect(r.reason).toBe("failed");
+  expect(r.copied).toBe(false);
   expect(readdirSync(join(dir, "ro"))).toEqual([]);
 });
 
@@ -106,4 +108,53 @@ test("the import keeps ingest offsets", () => {
   expect((l.db.query("SELECT count(*) AS c FROM ingest_state").get() as { c: number }).c).toBe(7);
   expect(l.getOffset("/t/3.jsonl")).toEqual({ offset: 103, mtime: 1003 });
   l.db.close();
+});
+
+test("a failed import reports the error and leaves a marker", () => {
+  const src = join(dir, "src.db");
+  writeFileSync(src, "not a database, just text");
+  mkdirSync(join(dir, "data"));
+  const r = importLegacyLedger(src, join(dir, "data", "ledger.db"));
+  expect(r.reason).toBe("failed");
+  expect(r.error).toMatch(/\w+Error|\w+: /);
+  expect(r.error).not.toContain("just text");
+  expect(existsSync(join(dir, "data", "import-pending"))).toBe(true);
+  expect(existsSync(join(dir, "data", "ledger.db"))).toBe(false);
+});
+
+test("the next start replaces a fresh ledger with the imported copy and clears the marker", () => {
+  const src = join(dir, "src.db");
+  writer = seed(src, 40, 4);
+  const data = join(dir, "data");
+  mkdirSync(data);
+  writeFileSync(join(data, "import-pending"), "");
+  const fresh = new Ledger(join(data, "ledger.db"));
+  fresh.db.close();
+  const r = importLegacyLedger(src, join(data, "ledger.db"));
+  expect(r.reason).toBe("copied");
+  expect(existsSync(join(data, "import-pending"))).toBe(false);
+  const l = new Ledger(join(data, "ledger.db"));
+  expect((l.db.query("SELECT count(*) AS c FROM seed_rows").get() as { c: number }).c).toBe(40);
+  l.db.close();
+});
+
+test("a marker with no source keeps waiting", () => {
+  const data = join(dir, "data");
+  mkdirSync(data);
+  writeFileSync(join(data, "import-pending"), "");
+  expect(importLegacyLedger(join(dir, "gone.db"), join(data, "ledger.db")).reason).toBe(
+    "no-source",
+  );
+  expect(existsSync(join(data, "import-pending"))).toBe(true);
+});
+
+test("a stale temp file with the same pid does not cause failure", () => {
+  const src = join(dir, "src.db");
+  writer = seed(src, 10);
+  const data = join(dir, "data");
+  mkdirSync(data);
+  writeFileSync(join(data, `.import-${process.pid}.tmp`), "stale");
+  writeFileSync(join(data, ".import-99999.tmp"), "stale");
+  expect(importLegacyLedger(src, join(data, "ledger.db")).reason).toBe("copied");
+  expect(readdirSync(data).filter((n) => n.endsWith(".tmp"))).toEqual([]);
 });

@@ -92,7 +92,9 @@ export async function main(config: Config = defaultConfig()): Promise<void> {
   }
   setPriority(process.pid, 10);
   const imported = importLegacyLedger(config.legacyLedgerPath, config.ledgerPath);
-  console.error(`claude-ledger: legacy import ${imported.reason}`);
+  console.error(
+    `claude-ledger: legacy import ${imported.reason}${imported.error ? ` (${imported.error})` : ""}`,
+  );
   const ledger = new Ledger(config.ledgerPath);
   const log = (m: string) => console.error(m);
   const pass = transcriptPass(config.transcriptsRoot, {
