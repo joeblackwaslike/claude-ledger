@@ -14,7 +14,7 @@ A later phase will add a token-count call. This version does not make it.
 - `~/.claude/quota-ledger/`: the legacy `ledger.db`, read once and read-only so your old history carries over, plus `statusline.jsonl` and `inbox.jsonl`.
 - `~/.claude-mem/claude-mem.db`, if it exists.
 - The mistake-mining `metrics.db`, if it exists.
-- The Keychain item "Claude Code-credentials", through `/usr/bin/security`. Claude Ledger reads the token to call Anthropic and never writes it anywhere.
+- The Keychain item "Claude Code-credentials", through `/usr/bin/security`. Claude Ledger reads the token to call Anthropic and never writes it anywhere. From the same item it also reads your plan name (for example "max") to label the account in the menu. The plan name is kept in memory only.
 
 ## What it stores
 
