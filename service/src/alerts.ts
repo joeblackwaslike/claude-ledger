@@ -1,6 +1,7 @@
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import { DEFAULT_TPP } from "./fit";
 import type { Ledger } from "./ledger";
+import { mutedUntil } from "./mute";
 import type { Notifier } from "./notify";
 import { T } from "./thresholds";
 import {
@@ -349,6 +350,7 @@ export function reconcileAlerts(
       if (due) pending.push(c);
     }
   });
+  if (mutedUntil(ledger, now)) return;
   for (const c of pending) {
     const { title, body } = alertMessage(c);
     try {

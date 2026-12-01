@@ -59,6 +59,7 @@ export class QuotaPoller {
   private readonly fetchUsage: (token: string) => Promise<UsageResult>;
   private readonly now: () => Date;
   private readonly log: (message: string) => void;
+  private latestPlan: string | null = null;
   private state: QuotaState = "starting";
   private reason: string | null = null;
   private fetchedAtMs: number | null = null;
@@ -92,6 +93,11 @@ export class QuotaPoller {
       weekly: this.weekly,
       nextPollAt: new Date(this.nextPollMs).toISOString(),
     };
+  }
+
+  /** Subscription plan from the latest credentials read; memory only, never stored or logged. */
+  plan(): string | null {
+    return this.latestPlan;
   }
 
   pollIfDue(): Promise<QuotaSnapshot> {
@@ -132,6 +138,7 @@ export class QuotaPoller {
       this.log(`quota poll skipped: ${this.reason ?? token.state}`);
       return this.snapshot();
     }
+    this.latestPlan = token.plan ?? null;
     this.lastFetchMs = startMs;
     const result = await this.fetchUsage(token.token);
     this.apply(result, startMs, this.now().getTime());

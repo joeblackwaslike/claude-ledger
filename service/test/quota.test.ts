@@ -22,6 +22,16 @@ const statusFetch = (status: number, headers: Record<string, string> = {}) =>
   (async () => new Response("", { status, headers })) as unknown as typeof fetch;
 
 describe("readAccessToken", () => {
+  test("returns the subscription type as the plan", () => {
+    const out = `{"claudeAiOauth":{"accessToken":"${SECRET}","subscriptionType":"max"}}`;
+    expect(readAccessToken(fakeRun(0, out))).toEqual({ ok: true, token: SECRET, plan: "max" });
+  });
+
+  test("a non-string subscription type gives a null plan", () => {
+    const out = `{"claudeAiOauth":{"accessToken":"${SECRET}","subscriptionType":7}}`;
+    expect(readAccessToken(fakeRun(0, out))).toEqual({ ok: true, token: SECRET, plan: null });
+  });
+
   test("reads the access token from the Claude Code item", () => {
     let seen: string[] = [];
     const run: Run = (cmd) => {
@@ -33,7 +43,7 @@ describe("readAccessToken", () => {
       };
     };
     const result = readAccessToken(run);
-    expect(result).toEqual({ ok: true, token: SECRET });
+    expect(result).toEqual({ ok: true, token: SECRET, plan: null });
     expect(seen).toEqual([
       "/usr/bin/security",
       "find-generic-password",

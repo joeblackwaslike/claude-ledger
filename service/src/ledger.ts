@@ -95,6 +95,10 @@ CREATE TABLE IF NOT EXISTS project_colors (
   project TEXT PRIMARY KEY,
   idx INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);
 `;
 
 const USAGE_COLS = [

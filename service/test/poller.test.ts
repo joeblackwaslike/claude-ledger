@@ -53,6 +53,17 @@ const rig = (
 };
 
 describe("QuotaPoller", () => {
+  test("keeps the plan from the latest token read in memory only", async () => {
+    const { poller, ledger } = rig([okResult()], { ok: true, token: "tok", plan: "max" });
+    expect(poller.plan()).toBeNull();
+    await poller.pollIfDue();
+    expect(poller.plan()).toBe("max");
+    expect(JSON.stringify(poller.snapshot())).not.toContain("max");
+    expect(JSON.stringify(ledger.db.query("SELECT * FROM meter_samples").all())).not.toContain(
+      "max",
+    );
+  });
+
   test("snapshot before any poll is starting", () => {
     const { poller } = rig([okResult()]);
     expect(poller.snapshot()).toMatchObject({

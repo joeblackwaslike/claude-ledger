@@ -7,6 +7,13 @@ import type { UsageRow } from "../src/types";
 const NOW = new Date("2026-11-13T17:00:00Z");
 const RESET = Date.parse("2026-11-16T17:00:00Z") / 1000;
 const HOUR = 36e5;
+const post = async (
+  call: (path: string, method?: string, body?: unknown) => Promise<Response>,
+  body: unknown,
+) => {
+  const r = await call("/alerts/pause", "POST", body);
+  return { status: r.status, body: await r.json() };
+};
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 
 let seq = 0;
@@ -202,7 +209,7 @@ describe("apiHandler", () => {
     const ledger = new Ledger(":memory:");
     const poller = new QuotaPoller({
       ledger,
-      readToken: () => ({ ok: true, token: "tok" }),
+      readToken: () => ({ ok: true, token: "tok", plan: "max" }),
       fetchUsage: async () => ({
         kind: "ok",
         fiveHour: { usedPct: 40, resetsAt: RESET },
@@ -211,8 +218,13 @@ describe("apiHandler", () => {
       now: () => new Date(clock),
     });
     const handle = apiHandler({ ledger, poller, now: () => new Date(clock), version: "9.9.9" });
-    const call = (path: string, method = "GET") =>
-      handle(new Request(`http://x${path}`, { method }));
+    const call = (path: string, method = "GET", body?: unknown) =>
+      handle(
+        new Request(`http://x${path}`, {
+          method,
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
     return {
       call,
       advance: (ms: number) => {
@@ -253,6 +265,84 @@ describe("apiHandler", () => {
     const body = (await second.json()) as { retryInS: number; snapshot: unknown };
     expect(body.retryInS).toBe(50);
     expect(body.snapshot).toBeDefined();
+  });
+
+  test("popover on an empty ledger returns every key with finite numbers", async () => {
+    const r = await rig().call("/popover");
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as Record<string, unknown>;
+    for (const k of [
+      "as_of",
+      "quota_state",
+      "title",
+      "account",
+      "incidents",
+      "insights",
+      "burn",
+      "week",
+      "today",
+      "short",
+      "projects",
+      "paused_until",
+    ])
+      expect(k in body).toBe(true);
+    expect(body.account).toEqual({ name: "main", plan: null });
+    expect(body.incidents).toEqual({ open: 0, worst: null, summary: null });
+    expect(body.insights).toEqual([]);
+    expect(body.paused_until).toBeNull();
+    const burn = body.burn as { ratePerHour: number; points: unknown[]; verdict: string };
+    expect(burn.points).toHaveLength(24);
+    expect(burn.verdict).toBe("not enough data yet");
+    const walk = (v: unknown): void => {
+      if (typeof v === "number") expect(Number.isFinite(v)).toBe(true);
+      else if (v && typeof v === "object") Object.values(v).forEach(walk);
+    };
+    walk(body);
+    expect(Number.isFinite(burn.ratePerHour)).toBe(true);
+  });
+
+  test("popover reports the plan and quota state once the poller has run", async () => {
+    const { call } = rig();
+    await call("/quota/refresh", "POST");
+    const body = (await (await call("/popover?range=today&burn=24")).json()) as {
+      quota_state: string;
+      account: { plan: string | null };
+      burn: { points: unknown[] };
+    };
+    expect(body.quota_state).toBe("ok");
+    expect(body.account.plan).toBe("max");
+    expect(body.burn.points).toHaveLength(96);
+  });
+
+  test("popover rejects bad range and burn values with 400", async () => {
+    const { call } = rig();
+    expect((await call("/popover?range=year")).status).toBe(400);
+    expect((await call("/popover?burn=12")).status).toBe(400);
+  });
+
+  test("popover rejects a wrong method with 405", async () => {
+    const r = await rig().call("/popover", "POST");
+    expect(r.status).toBe(405);
+    expect(r.headers.get("allow")).toBe("GET");
+  });
+
+  test("pause stores the mute and popover reports it, resume clears it", async () => {
+    const { call } = rig();
+    const until = new Date(NOW.getTime() + 15 * 60_000).toISOString();
+    expect(await post(call, { minutes: 15 })).toEqual({
+      status: 200,
+      body: { paused_until: until },
+    });
+    const popover = (await (await call("/popover")).json()) as { paused_until: string };
+    expect(popover.paused_until).toBe(until);
+    expect((await post(call, { forever: true })).body).toEqual({ paused_until: "forever" });
+    expect((await post(call, { resume: true })).body).toEqual({ paused_until: null });
+  });
+
+  test("pause rejects bad bodies with 400", async () => {
+    const { call } = rig();
+    for (const b of [{ minutes: 7 }, {}, { minutes: "15" }, { forever: false }])
+      expect((await post(call, b)).status).toBe(400);
   });
 
   test("unknown path 404", async () => {

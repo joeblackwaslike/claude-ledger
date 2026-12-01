@@ -152,7 +152,11 @@ function weekIsOver(ledger: Ledger, now: Date, c: WeekContext): boolean {
 }
 
 /** Today's usage against the day's allowance, with 24 hourly buckets since New York midnight. */
-export function todayMeter(ledger: Ledger, now: Date): Meter {
+export function todayMeter(
+  ledger: Ledger,
+  now: Date,
+  shares: () => number[] = () => weekdayShares(ledger, now),
+): Meter {
   const dayStart = nyDayStart(now);
   const c = weekContext(ledger);
   const weighting = c?.weighting ?? latestFitUnits(ledger).weighting;
@@ -165,7 +169,7 @@ export function todayMeter(ledger: Ledger, now: Date): Meter {
     resetsAt: c.resetsAt,
     tpp: c.tpp,
     used,
-    shares: weekdayShares(ledger, now),
+    shares: shares(),
   });
   const multiple = day.allowanceToday > 0 ? used / day.allowanceToday : null;
   return {
@@ -207,7 +211,11 @@ function fiveHourMeter(ledger: Ledger, now: Date, c: WeekContext | null): Meter 
 }
 
 /** The short-window meter: the 5-hour quota window when sampled, otherwise a rolling 6-hour view. */
-export function shortMeter(ledger: Ledger, now: Date): Meter {
+export function shortMeter(
+  ledger: Ledger,
+  now: Date,
+  shares: () => number[] = () => weekdayShares(ledger, now),
+): Meter {
   const c = weekContext(ledger);
   const five = fiveHourMeter(ledger, now, c);
   if (five) return five;
@@ -221,7 +229,7 @@ export function shortMeter(ledger: Ledger, now: Date): Meter {
     resetsAt: c.resetsAt,
     tpp: c.tpp,
     used,
-    shares: weekdayShares(ledger, now),
+    shares: shares(),
     sliceHours: 6,
   });
   const multiple = slice.allowanceToday > 0 ? used / slice.allowanceToday : null;

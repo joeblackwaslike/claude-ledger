@@ -4,7 +4,7 @@ export type Run = (
 ) => { exitCode: number | null; stdout: string; timedOut: boolean };
 
 export type TokenRead =
-  | { ok: true; token: string }
+  | { ok: true; token: string; plan?: string | null }
   | { ok: false; state: "no-credentials" }
   | { ok: false; state: "unavailable"; reason: string };
 
@@ -51,8 +51,14 @@ export const readAccessToken = (run: Run = defaultRun): TokenRead => {
   if (exitCode === ITEM_NOT_FOUND) return { ok: false, state: "no-credentials" };
   if (exitCode !== 0) return unavailable(`security exit ${exitCode ?? "unknown"}`);
   try {
-    const token = JSON.parse(stdout).claudeAiOauth?.accessToken;
-    if (typeof token === "string" && token) return { ok: true, token };
+    const oauth = JSON.parse(stdout).claudeAiOauth;
+    const token = oauth?.accessToken;
+    if (typeof token === "string" && token)
+      return {
+        ok: true,
+        token,
+        plan: typeof oauth.subscriptionType === "string" ? oauth.subscriptionType : null,
+      };
   } catch {}
   return unavailable("credentials unreadable");
 };

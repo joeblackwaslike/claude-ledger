@@ -7,8 +7,12 @@ import {
   type Sample,
 } from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
+import { burnVerdict, incidents, insights } from "./insights";
 import type { Ledger } from "./ledger";
+import { mutedUntil, pauseFor, resumeAlerts } from "./mute";
+import { burnSeries, targetRatePerHour } from "./pace";
 import type { QuotaPoller } from "./poller";
+import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
 import { burnRatePerHour, menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
@@ -135,6 +139,84 @@ export function buildStatus(ledger: Ledger, now: Date): Status {
 const reply = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 
+const RANGES = ["6h", "today", "week"] as const;
+const BURN_HOURS = { "6": 6, "24": 24 } as const;
+const PAUSE_MINUTES = [15, 60, 360, 1440];
+
+const titleFor = (ledger: Ledger, poller: QuotaPoller, at: Date) =>
+  menuTitle(
+    poller.snapshot(),
+    { fiveHour: burnRatePerHour(ledger, "5h", at), weekly: burnRatePerHour(ledger, "7d", at) },
+    at,
+  );
+
+function burnView(ledger: Ledger, at: Date, hours: 6 | 24) {
+  const series = burnSeries(ledger, at, hours);
+  const sample = latestSample(ledger, "7d");
+  const resetsAt = sample ? (sample.resetsAt ?? latestResetsAt(ledger, "7d")) : null;
+  const targetPerHour =
+    sample && resetsAt
+      ? targetRatePerHour({
+          percentUsed: sample.utilization * 100,
+          resetsAt: new Date(resetsAt * 1000),
+          tpp: latestFitUnits(ledger).tpp,
+          now: at,
+        })
+      : null;
+  return { ...series, targetPerHour, verdict: burnVerdict(series.ratePerHour, targetPerHour) };
+}
+
+const SHARES_TTL_MS = 10 * 60_000;
+
+function sharesCache(ledger: Ledger): (at: Date) => () => number[] {
+  let cached: { day: number; until: number; value: number[] } | null = null;
+  return (at) => () => {
+    const day = nyDayStart(at).getTime();
+    if (cached && cached.day === day && at.getTime() < cached.until) return cached.value;
+    const value = weekdayShares(ledger, at);
+    cached = { day, until: at.getTime() + SHARES_TTL_MS, value };
+    return value;
+  };
+}
+
+function popoverBody(
+  deps: { ledger: Ledger; poller: QuotaPoller },
+  shares: () => number[],
+  at: Date,
+  range: (typeof RANGES)[number],
+  hours: 6 | 24,
+) {
+  const { ledger, poller } = deps;
+  const today = todayMeter(ledger, at, shares);
+  return {
+    as_of: at.toISOString(),
+    quota_state: poller.snapshot().state,
+    title: titleFor(ledger, poller, at),
+    account: { name: "main", plan: poller.plan() },
+    incidents: incidents(ledger, at),
+    insights: insights(ledger, at, today.allowance),
+    burn: burnView(ledger, at, hours),
+    week: weekMeter(ledger, at),
+    today,
+    short: shortMeter(ledger, at, shares),
+    projects: projects(ledger, at, range),
+    paused_until: mutedUntil(ledger, at),
+  };
+}
+
+async function pauseBody(ledger: Ledger, req: Request, at: Date): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (body?.resume === true) {
+    resumeAlerts(ledger);
+    return reply({ paused_until: null });
+  }
+  if (body?.forever === true)
+    return reply({ paused_until: pauseFor(ledger, at, { forever: true }) });
+  if (typeof body?.minutes === "number" && PAUSE_MINUTES.includes(body.minutes))
+    return reply({ paused_until: pauseFor(ledger, at, { minutes: body.minutes }) });
+  return reply({ error: "expected minutes 15|60|360|1440, forever or resume" }, 400);
+}
+
 export function apiHandler(deps: {
   ledger: Ledger;
   poller: QuotaPoller;
@@ -142,23 +224,45 @@ export function apiHandler(deps: {
   version: string;
 }): (r: Request) => Promise<Response> {
   const now = deps.now ?? (() => new Date());
-  const routes: Record<string, { method: string; run: () => Response | Promise<Response> }> = {
+  const sharesFor = sharesCache(deps.ledger);
+  const routes: Record<
+    string,
+    { method: string; run: (req: Request, url: URL) => Response | Promise<Response> }
+  > = {
     "/health": { method: "GET", run: () => reply({ ok: true, version: deps.version }) },
     "/status": {
       method: "GET",
       run: () => {
         const at = now();
-        const rates = {
-          fiveHour: burnRatePerHour(deps.ledger, "5h", at),
-          weekly: burnRatePerHour(deps.ledger, "7d", at),
-        };
-        const quota = deps.poller.snapshot();
         return reply({
           ...buildStatus(deps.ledger, at),
-          quota,
-          title: menuTitle(quota, rates, at),
+          quota: deps.poller.snapshot(),
+          title: titleFor(deps.ledger, deps.poller, at),
         });
       },
+    },
+    "/popover": {
+      method: "GET",
+      run: (_req, url) => {
+        const at = now();
+        const range = url.searchParams.get("range") ?? "6h";
+        const burn = url.searchParams.get("burn") ?? "6";
+        if (!(RANGES as readonly string[]).includes(range) || !Object.hasOwn(BURN_HOURS, burn))
+          return reply({ error: "range must be 6h|today|week and burn 6|24" }, 400);
+        return reply(
+          popoverBody(
+            deps,
+            sharesFor(at),
+            at,
+            range as (typeof RANGES)[number],
+            BURN_HOURS[burn as keyof typeof BURN_HOURS],
+          ),
+        );
+      },
+    },
+    "/alerts/pause": {
+      method: "POST",
+      run: (req) => pauseBody(deps.ledger, req, now()),
     },
     "/quota/refresh": {
       method: "POST",
@@ -175,6 +279,6 @@ export function apiHandler(deps: {
     if (!route) return reply({ error: "not found" }, 404);
     if (req.method !== route.method)
       return reply({ error: "method not allowed" }, 405, { allow: route.method });
-    return route.run();
+    return route.run(req, new URL(req.url));
   };
 }
