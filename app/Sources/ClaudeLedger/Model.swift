@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import os
 
-let logger = Logger(subsystem: "com.joeblackwaslike.ClaudeLedger", category: "app")
+let logger = Logger(subsystem: LoginItems.bundleID, category: "app")
 
 enum ServiceState: Equatable {
     case running

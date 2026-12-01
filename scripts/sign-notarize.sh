@@ -9,7 +9,9 @@ profile="claude-ledger-notary"
 sign_only=0
 [[ "${1:-}" == "--sign-only" ]] && sign_only=1
 
-[[ -d "$app" ]] || { echo "missing $app, run scripts/build-app.sh first" >&2; exit 1; }
+[[ -n "${DIST_DIR:-}" ]] || CL_RELEASE=1 bash "$root/scripts/build-app.sh" >/dev/null
+
+[[ -d "$app" ]] || { echo "missing $app" >&2; exit 1; }
 
 if (( ! sign_only )) && ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
   echo "notarytool keychain profile '$profile' is missing. Run:" >&2

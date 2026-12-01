@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+source "$root/scripts/lib/bundle-ids.sh"
 dist="$root/dist"
 app="$dist/Claude Ledger.app"
 
@@ -13,7 +14,6 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchAgents"
 cp "$bin" "$app/Contents/MacOS/ClaudeLedger"
 cp "$dist/claude-ledger-service" "$app/Contents/MacOS/claude-ledger-service"
-cp "$root/app/Info.plist" "$app/Contents/Info.plist"
 cp "$root/app/Resources/PRIVACY.md" "$app/Contents/Resources/PRIVACY.md"
-cp "$root/app/LaunchAgents/com.joeblackwaslike.ClaudeLedger.service.plist" "$app/Contents/Library/LaunchAgents/"
+write_bundle_plists "$root" "$app/Contents" "$([[ "${CL_RELEASE:-}" == 1 ]] && echo release || echo dev)"
 echo "$app"

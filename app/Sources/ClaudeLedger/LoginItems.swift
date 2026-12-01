@@ -1,7 +1,14 @@
 import ServiceManagement
 
 enum LoginItems {
-    static let agentPlist = "com.joeblackwaslike.ClaudeLedger.service.plist"
+    static let releaseBundleID = "com.joeblackwaslike.ClaudeLedger"
+
+    static var bundleID: String { Bundle.main.bundleIdentifier ?? releaseBundleID }
+
+    static var agentPlist: String { servicePlistName(bundleID: bundleID) }
+
+    /// The LaunchAgent plist file name that ships in a bundle with the given identifier.
+    static func servicePlistName(bundleID: String) -> String { "\(bundleID).service.plist" }
 
     static func text(_ s: SMAppService.Status) -> String {
         switch s {
