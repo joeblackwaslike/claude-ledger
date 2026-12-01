@@ -91,6 +91,10 @@ CREATE TABLE IF NOT EXISTS pr_cache (
   fetched_at TEXT NOT NULL,
   PRIMARY KEY (branch, repo)
 );
+CREATE TABLE IF NOT EXISTS project_colors (
+  project TEXT PRIMARY KEY,
+  idx INTEGER NOT NULL
+);
 `;
 
 const USAGE_COLS = [

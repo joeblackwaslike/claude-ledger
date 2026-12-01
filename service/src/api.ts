@@ -1,4 +1,11 @@
-import { activeAlerts, burnProjections, latestFitUnits, latestSample, type Sample } from "./alerts";
+import {
+  activeAlerts,
+  burnProjections,
+  latestFitUnits,
+  latestResetsAt,
+  latestSample,
+  type Sample,
+} from "./alerts";
 import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import type { Ledger } from "./ledger";
 import type { QuotaPoller } from "./poller";
@@ -46,15 +53,6 @@ function latestFit(ledger: Ledger) {
     label: r?.label ?? "estimate",
     error: r?.error ?? null,
   };
-}
-
-function latestResetsAt(ledger: Ledger, window: string): number | null {
-  const r = ledger.db
-    .query(
-      "SELECT resets_at AS resetsAt FROM meter_samples WHERE window = ? AND utilization IS NOT NULL AND resets_at IS NOT NULL ORDER BY ts DESC LIMIT 1",
-    )
-    .get(window) as { resetsAt: number } | null;
-  return r?.resetsAt ?? null;
 }
 
 export function buildStatus(ledger: Ledger, now: Date): Status {

@@ -38,6 +38,15 @@ export function latestSample(ledger: Ledger, window: string): Sample | null {
     .get(window) as Sample | null;
 }
 
+export function latestResetsAt(ledger: Ledger, window: string): number | null {
+  const r = ledger.db
+    .query(
+      "SELECT resets_at AS resetsAt FROM meter_samples WHERE window = ? AND utilization IS NOT NULL AND resets_at IS NOT NULL ORDER BY ts DESC LIMIT 1",
+    )
+    .get(window) as { resetsAt: number } | null;
+  return r?.resetsAt ?? null;
+}
+
 const isFresh = (s: Sample, now: Date): boolean =>
   now.getTime() - Date.parse(`${norm19(s.ts)}Z`) <= T.staleSampleMs;
 
