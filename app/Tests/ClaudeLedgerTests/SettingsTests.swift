@@ -43,6 +43,18 @@ final class SettingsTests: XCTestCase {
         XCTAssertNil(SettingsWindowController.shared.window)
     }
 
+    func testSettingsWindowOpensTallEnoughToShowItsSections() {
+        let poster = FakePoster(state: .authorized)
+        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), codeProvider: { nil }, poster: poster)
+        let settings = SettingsModel(
+            login: LoginProvider(status: { .notRegistered }, register: {}, unregister: {}),
+            poster: poster
+        )
+        let window = SettingsWindowController.makeWindow(model: model, settings: settings)
+        XCTAssertGreaterThan(window.contentLayoutRect.height, 300)
+        XCTAssertEqual(window.contentLayoutRect.width, 460, accuracy: 1)
+    }
+
     func testFailedPauseRefreshesAndReportsUntilNextSuccessfulRefresh() async {
         let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"))
         await model.pause(.minutes(15))

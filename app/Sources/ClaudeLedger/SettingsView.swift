@@ -144,17 +144,20 @@ final class SettingsWindowController {
 
     /// Shows the Settings window, creating it on first call and reusing it afterwards, with the login status re-read each time.
     func show(model: Model) {
-        let window = window ?? makeWindow(model: model)
+        let window = window ?? Self.makeWindow(model: model, settings: settings)
         self.window = window
         settings.reload()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
-    private func makeWindow(model: Model) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model, settings: settings)))
+    /// Builds the Settings window around a hosted `SettingsView`; internal so tests can check its size.
+    static func makeWindow(model: Model, settings: SettingsModel) -> NSWindow {
+        let hosting = NSHostingController(rootView: SettingsView(model: model, settings: settings))
+        let window = NSWindow(contentViewController: hosting)
         window.title = "Claude Ledger Settings"
         window.styleMask = [.titled, .closable]
+        window.setContentSize(hosting.view.fittingSize)
         window.isReleasedWhenClosed = false
         window.center()
         return window
