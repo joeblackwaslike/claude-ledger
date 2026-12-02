@@ -169,6 +169,15 @@ describe("shortMeter", () => {
     expect(m.multiple).toBeNull();
     noNaN(m);
   });
+  test("a 5h sample with an unreadable timestamp is treated as stale", () => {
+    const l = ledgerWith([{ ts: "2026-11-11T15:00:00.000Z", input: 2_000_000 }], { week: true });
+    l.insertMeter([fiveSample("garbage", 0.6)]);
+    const m = shortMeter(l, NOW);
+    expect(m.label).toBe("5h");
+    expect(m.verdict).toBe("not enough data yet");
+    expect(m.percent).toBeNull();
+    expect(m.multiple).toBeNull();
+  });
   test("falls back to the 6h view with 24 buckets", () => {
     const l = ledgerWith([{ ts: "2026-11-11T15:00:00.000Z", input: 2_000_000 }], { week: true });
     const m = shortMeter(l, NOW);

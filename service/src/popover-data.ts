@@ -203,7 +203,7 @@ function fiveHourMeter(ledger: Ledger, now: Date, c: WeekContext | null): Meter 
   const weighting = c?.weighting ?? latestFitUnits(ledger).weighting;
   const used = usedSince(ledger, new Date(startMs), now, weighting);
   const elapsed = (now.getTime() - startMs) / (5 * HOUR);
-  const stale = now.getTime() - Date.parse(`${norm19(five.ts)}Z`) > FIVE_HOUR_STALE_MS;
+  const stale = !(now.getTime() - Date.parse(`${norm19(five.ts)}Z`) <= FIVE_HOUR_STALE_MS);
   const multiple =
     !stale && elapsed >= MIN_FIVE_HOUR_FRACTION ? five.utilization / Math.min(elapsed, 1) : null;
   return {

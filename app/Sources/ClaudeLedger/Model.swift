@@ -292,6 +292,7 @@ final class Model: ObservableObject {
             logger.error("notifications decode failed: \(String(describing: error), privacy: .public)")
             return
         }
+        posted.formIntersection(pending.items.map(\.id))
         guard !pending.items.isEmpty else { return }
         var authorization = await poster.authorization()
         if authorization == .notDetermined {
