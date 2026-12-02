@@ -20,7 +20,7 @@ A later phase will add a token-count call. This version does not make it.
 
 All of it is in `~/Library/Application Support/Claude Ledger/`:
 
-- `ledger.db`, the usage history
+- `ledger.db`, the usage history. It also keeps a short queue of alert notification text (title and body, no paths or tokens), deleted after 7 days.
 - a lock file
 - `ledger.sock`, the local socket the menu bar app uses to talk to the service
 - `service.log` (and `service.log.1`), the service's own log: state and error names only, never the OAuth token or Keychain output. It rotates at 1 MB.
