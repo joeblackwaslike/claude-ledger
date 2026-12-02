@@ -22,7 +22,8 @@ final class SlowServer {
         return heads
     }
 
-    init(delay: TimeInterval, body: String) throws {
+    /// With `failPosts`, every POST is answered with a 500.
+    init(delay: TimeInterval, body: String, failPosts: Bool = false) throws {
         unlink(path)
         fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()
@@ -35,6 +36,7 @@ final class SlowServer {
         }
         guard bound == 0, listen(fd, 8) == 0 else { throw NSError(domain: "SlowServer", code: Int(errno)) }
         let reply = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        let failure = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         let listener = fd
         Thread.detachNewThread { [self] in
             while true {
@@ -47,7 +49,8 @@ final class SlowServer {
                 heads.append(String(decoding: buf.prefix(max(0, count)), as: UTF8.self))
                 lock.unlock()
                 Thread.sleep(forTimeInterval: delay)
-                _ = reply.withCString { write(client, $0, strlen($0)) }
+                let isPost = String(decoding: buf.prefix(max(0, count)), as: UTF8.self).hasPrefix("POST")
+                _ = (failPosts && isPost ? failure : reply).withCString { write(client, $0, strlen($0)) }
                 close(client)
             }
         }

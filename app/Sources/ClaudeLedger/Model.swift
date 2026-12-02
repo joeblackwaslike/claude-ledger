@@ -274,25 +274,61 @@ final class Model: ObservableObject {
         }
     }
 
-    /// Posts the service's pending alert notifications, then acknowledges them all, including when posting is not allowed.
+    private var posted = Set<Int>()
+
+    /// Posts the service's pending alert notifications and acknowledges the ones that are done.
+    /// Done means posted, already posted on an earlier tick whose ack failed, or notifications are denied. Nothing is acked while permission is still undecided.
     func deliverNotifications() async {
-        guard let data = try? await client.get("/notifications"),
-              let pending = try? JSONDecoder().decode(PendingNotifications.self, from: data),
-              !pending.items.isEmpty
-        else { return }
-        if await poster.authorization() == .notDetermined { _ = await poster.requestAuthorization() }
-        if await poster.authorization() == .authorized {
-            for item in pending.items {
-                await poster.post(id: "claude-ledger-\(item.id)", title: item.title, body: item.body)
-            }
+        let data: Data
+        do {
+            data = try await client.get("/notifications")
+        } catch {
+            return
         }
+        let pending: PendingNotifications
+        do {
+            pending = try JSONDecoder().decode(PendingNotifications.self, from: data)
+        } catch {
+            logger.error("notifications decode failed: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard !pending.items.isEmpty else { return }
+        var authorization = await poster.authorization()
+        if authorization == .notDetermined {
+            _ = await poster.requestAuthorization()
+            authorization = await poster.authorization()
+        }
+        let done: [Int]
+        switch authorization {
+        case .notDetermined:
+            return
+        case .denied:
+            done = pending.items.map(\.id)
+        case .authorized:
+            done = await postAll(pending.items)
+        }
+        guard !done.isEmpty else { return }
         struct Ack: Encodable { let ids: [Int] }
-        guard let ack = try? JSONEncoder().encode(Ack(ids: pending.items.map(\.id))) else { return }
+        guard let ack = try? JSONEncoder().encode(Ack(ids: done)) else { return }
         do {
             _ = try await client.post("/notifications/ack", json: ack)
+            posted.subtract(done)
         } catch {
             logger.error("notification ack failed: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    private func postAll(_ items: [PendingNotification]) async -> [Int] {
+        var done: [Int] = []
+        for item in items {
+            if posted.contains(item.id) {
+                done.append(item.id)
+            } else if await poster.post(id: "claude-ledger-\(item.id)", title: item.title, body: item.body) {
+                posted.insert(item.id)
+                done.append(item.id)
+            }
+        }
+        return done
     }
 
     func refreshAfterSignIn() async {

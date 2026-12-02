@@ -167,13 +167,15 @@ final class PopoverModel: ObservableObject {
     func stop() {
         loop?.cancel()
         loop = nil
+        pending?.cancel()
+        pending = nil
     }
 
     func refresh() async {
         let (askedRange, askedBurn) = (range, burnHours)
         do {
             let data = try await client.get("/popover?range=\(askedRange.rawValue)&burn=\(askedBurn)")
-            guard askedRange == range, askedBurn == burnHours else { return }
+            guard !Task.isCancelled, askedRange == range, askedBurn == burnHours else { return }
             payload = try JSONDecoder().decode(PopoverPayload.self, from: data)
             fetchedAt = Date()
             pauseError = nil

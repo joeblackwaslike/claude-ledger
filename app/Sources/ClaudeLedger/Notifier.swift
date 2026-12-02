@@ -19,7 +19,8 @@ enum Authorization: Equatable {
 protocol NotificationPosting: Sendable {
     func authorization() async -> Authorization
     func requestAuthorization() async -> Bool
-    func post(id: String, title: String, body: String) async
+    /// Returns true when the system accepted the notification.
+    func post(id: String, title: String, body: String) async -> Bool
 }
 
 /// Posts through the system notification center, which it only touches when a method is called.
@@ -36,7 +37,7 @@ struct SystemNotificationPoster: NotificationPosting {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
-    func post(id: String, title: String, body: String) async {
+    func post(id: String, title: String, body: String) async -> Bool {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -44,8 +45,10 @@ struct SystemNotificationPoster: NotificationPosting {
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         do {
             try await UNUserNotificationCenter.current().add(request)
+            return true
         } catch {
             logger.error("posting a notification failed: \(String(describing: error), privacy: .public)")
+            return false
         }
     }
 }

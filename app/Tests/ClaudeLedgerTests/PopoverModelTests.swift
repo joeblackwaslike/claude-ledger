@@ -152,4 +152,15 @@ final class PopoverModelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertEqual(server.requests, 3)
     }
+
+    func testAReplyThatArrivesAfterStopIsDiscarded() async throws {
+        let body = String(decoding: try fixtureData(), as: UTF8.self)
+        let server = try SlowServer(delay: 0.5, body: body)
+        let model = PopoverModel(client: ServiceClient(socketPath: server.path))
+        model.start()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        model.stop()
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertNil(model.payload)
+    }
 }

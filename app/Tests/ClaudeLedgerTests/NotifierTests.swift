@@ -6,6 +6,8 @@ final class FakePoster: NotificationPosting, @unchecked Sendable {
     let grants: Bool
     private(set) var posted: [(id: String, title: String, body: String)] = []
     private(set) var requests = 0
+    var failing: Set<String> = []
+    var undecided = false
 
     init(state: Authorization, grants: Bool = true) {
         self.state = state
@@ -16,12 +18,13 @@ final class FakePoster: NotificationPosting, @unchecked Sendable {
 
     func requestAuthorization() async -> Bool {
         requests += 1
-        state = grants ? .authorized : .denied
+        if !undecided { state = grants ? .authorized : .denied }
         return grants
     }
 
-    func post(id: String, title: String, body: String) async {
+    func post(id: String, title: String, body: String) async -> Bool {
         posted.append((id, title, body))
+        return !failing.contains(id)
     }
 }
 
@@ -74,6 +77,36 @@ final class NotifierTests: XCTestCase {
         XCTAssertEqual(poster.requests, 1)
         XCTAssertTrue(poster.posted.isEmpty)
         XCTAssertEqual(server.received.count, 2)
+    }
+
+    func testAFailedPostIsNotAckedButTheOthersAre() async throws {
+        let server = try SlowServer(delay: 0, body: body)
+        let poster = FakePoster(state: .authorized)
+        poster.failing = ["claude-ledger-4"]
+        await model(server, poster).deliverNotifications()
+        XCTAssertTrue(try XCTUnwrap(server.received.last).hasSuffix(#"{"ids":[5]}"#))
+    }
+
+    func testStillUndecidedAfterTheRequestAcksNothing() async throws {
+        let server = try SlowServer(delay: 0, body: body)
+        let poster = FakePoster(state: .notDetermined)
+        poster.undecided = true
+        await model(server, poster).deliverNotifications()
+        XCTAssertEqual(poster.requests, 1)
+        XCTAssertTrue(poster.posted.isEmpty)
+        XCTAssertEqual(server.received.count, 1)
+    }
+
+    func testAFailedAckDoesNotRepostOnTheNextTick() async throws {
+        let server = try SlowServer(delay: 0, body: body, failPosts: true)
+        let poster = FakePoster(state: .authorized)
+        let model = model(server, poster)
+        await model.deliverNotifications()
+        await model.deliverNotifications()
+        XCTAssertEqual(poster.posted.count, 2)
+        let acks = server.received.filter { $0.hasPrefix("POST /notifications/ack") }
+        XCTAssertEqual(acks.count, 2)
+        XCTAssertTrue(try XCTUnwrap(acks.last).hasSuffix(#"{"ids":[4,5]}"#))
     }
 
     func testNoItemsMeansNoPromptAndNoAck() async throws {
@@ -141,5 +174,5 @@ final class HangingPoster: NotificationPosting, @unchecked Sendable {
         try? await Task.sleep(nanoseconds: 3_600_000_000_000)
         return false
     }
-    func post(id: String, title: String, body: String) async {}
+    func post(id: String, title: String, body: String) async -> Bool { true }
 }
