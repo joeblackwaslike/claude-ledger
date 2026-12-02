@@ -56,9 +56,10 @@ export function latestFitUnits(ledger: Ledger): { tpp: number; weighting: Weight
   const r = ledger.db
     .query("SELECT tpp, weighting FROM fit_runs ORDER BY ts DESC LIMIT 1")
     .get() as { tpp: number | null; weighting: string | null } | null;
-  const w = WEIGHTINGS.find((x) => x === r?.weighting) ?? "cost";
   const tpp = r?.tpp;
-  return { tpp: tpp != null && Number.isFinite(tpp) && tpp > 0 ? tpp : DEFAULT_TPP, weighting: w };
+  if (tpp == null || !Number.isFinite(tpp) || tpp <= 0)
+    return { tpp: DEFAULT_TPP, weighting: "cost" };
+  return { tpp, weighting: WEIGHTINGS.find((x) => x === r?.weighting) ?? "cost" };
 }
 
 export function burnProjections(
@@ -433,6 +434,16 @@ export function reconcileAlerts(
   }
 }
 
+/** Parses an alert's stored detail JSON, returning an empty object when it is missing, malformed or not an object. */
+export function parseDetail(detail: string | null): Record<string, unknown> {
+  try {
+    const parsed: unknown = detail ? JSON.parse(detail) : {};
+    return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function activeAlerts(
   ledger: Ledger,
 ): { kind: string; key: string; firstTs: string; detail: Record<string, unknown> }[] {
@@ -445,6 +456,6 @@ export function activeAlerts(
     kind: r.kind,
     key: r.key,
     firstTs: r.firstTs,
-    detail: r.detail ? JSON.parse(r.detail) : {},
+    detail: parseDetail(r.detail),
   }));
 }

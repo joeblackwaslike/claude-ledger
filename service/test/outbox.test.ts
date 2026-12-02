@@ -31,6 +31,14 @@ describe("notification outbox", () => {
     expect(pendingNotifications(l, NOW).map((p) => p.title)).toEqual(["b"]);
   });
 
+  test("queueing a notification prunes rows older than 7 days", () => {
+    const l = new Ledger(":memory:");
+    queueNotification(l, "pace", "ancient", "x", at(-8 * 24 * HOUR));
+    queueNotification(l, "pace", "fresh", "y", NOW);
+    const titles = l.db.query("SELECT title FROM notifications").all() as { title: string }[];
+    expect(titles.map((t) => t.title)).toEqual(["fresh"]);
+  });
+
   test("rows older than 24 hours are not returned", () => {
     const l = new Ledger(":memory:");
     queueNotification(l, "pace", "old", "old", NOW);

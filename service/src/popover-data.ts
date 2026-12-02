@@ -286,11 +286,12 @@ export function projects(ledger: Ledger, now: Date, range: "6h" | "today" | "wee
   const byName = new Map<string, Acc>();
   const tempNames = new Set<string>();
   for (const r of countedRows(ledger, from.toISOString(), now.toISOString())) {
-    const temp = r.project !== null && isTempFolder(r.project);
-    if (temp && r.project) tempNames.add(r.project);
-    const key = r.project === null ? UNATTRIBUTED : temp ? "\u0000temp" : r.project;
+    const project = r.project || null;
+    const temp = project !== null && isTempFolder(project);
+    if (temp && project) tempNames.add(project);
+    const key = project === null ? UNATTRIBUTED : temp ? "\u0000temp" : project;
     const acc = byName.get(key) ?? {
-      name: r.project ?? "unattributed",
+      name: project ?? "unattributed",
       tokens: 0,
       spark: new Array<number>(SPARK_BUCKETS).fill(0),
     };

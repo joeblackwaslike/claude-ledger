@@ -398,7 +398,36 @@ describe("latestFitUnits", () => {
     l.db.exec(
       "INSERT INTO fit_runs (ts, window_start, tpp, weighting, error, intervals, label) VALUES ('2026-11-10T00:00:00Z', NULL, 0, 'fresh', 0.05, 12, 'fitted')",
     );
-    expect(latestFitUnits(l)).toEqual({ tpp: DEFAULT_TPP, weighting: "fresh" });
+    expect(latestFitUnits(l)).toEqual({ tpp: DEFAULT_TPP, weighting: "cost" });
+  });
+});
+
+describe("activeAlerts", () => {
+  test("a corrupt detail yields an empty detail instead of throwing", () => {
+    const l = new Ledger(":memory:");
+    l.db.exec(
+      "INSERT INTO alerts (kind, key, state, first_ts, last_ts, detail) VALUES ('pace', '7d', 'active', '2026-11-13T16:00:00Z', '2026-11-13T16:00:00Z', '{bad')",
+    );
+    expect(activeAlerts(l)).toEqual([
+      { kind: "pace", key: "7d", firstTs: "2026-11-13T16:00:00Z", detail: {} },
+    ]);
+  });
+});
+
+describe("five hour condition", () => {
+  test("a sample with a malformed timestamp is treated as stale", () => {
+    const l = new Ledger(":memory:");
+    l.insertMeter([
+      {
+        ts: "garbage",
+        source: "poll",
+        window: "5h",
+        utilization: 0.99,
+        resetsAt: RESET_3D,
+        status: null,
+      },
+    ]);
+    expect(kinds(l)).not.toContain("five_hour");
   });
 });
 

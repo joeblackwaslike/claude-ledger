@@ -10,7 +10,7 @@ import { allowance, nyDayStart, usedSince, weekdayShares } from "./budget";
 import { burnVerdict, incidents, insights } from "./insights";
 import type { Ledger } from "./ledger";
 import { ALLOWED_MINUTES, mutedUntil, pauseFor, resumeAlerts } from "./mute";
-import { ackNotifications, pendingNotifications } from "./outbox";
+import { ackNotifications, dropPending, pendingNotifications } from "./outbox";
 import { burnSeries, targetRatePerHour } from "./pace";
 import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
@@ -210,21 +210,27 @@ async function pauseBody(ledger: Ledger, req: Request, at: Date): Promise<Respon
     resumeAlerts(ledger);
     return reply({ paused_until: null });
   }
-  if (body?.forever === true)
+  if (body?.forever === true) {
+    dropPending(ledger, at);
     return reply({ paused_until: pauseFor(ledger, at, { forever: true }) });
+  }
   if (
     typeof body?.minutes === "number" &&
     (ALLOWED_MINUTES as readonly number[]).includes(body.minutes)
-  )
+  ) {
+    dropPending(ledger, at);
     return reply({ paused_until: pauseFor(ledger, at, { minutes: body.minutes }) });
+  }
   return reply({ error: "expected minutes 15|60|360|1440, forever or resume" }, 400);
 }
+
+const MAX_ACK_IDS = 100;
 
 async function ackBody(ledger: Ledger, req: Request, at: Date): Promise<Response> {
   const body = (await req.json().catch(() => null)) as { ids?: unknown } | null;
   const ids = body?.ids;
-  if (!Array.isArray(ids) || !ids.every((id) => Number.isInteger(id)))
-    return reply({ error: "expected ids as a list of integers" }, 400);
+  if (!Array.isArray(ids) || ids.length > MAX_ACK_IDS || !ids.every((id) => Number.isInteger(id)))
+    return reply({ error: `expected up to ${MAX_ACK_IDS} ids as a list of integers` }, 400);
   return reply({ acked: ackNotifications(ledger, ids as number[], at) });
 }
 

@@ -341,6 +341,32 @@ describe("apiHandler", () => {
     expect((await post(call, { resume: true })).body).toEqual({ paused_until: null });
   });
 
+  test("pausing marks queued notifications delivered and resume does not bring them back", async () => {
+    const { call, ledger } = rig();
+    queueNotification(ledger, "pace", "Claude Ledger: spending fast", "Body", NOW);
+    expect(await post(call, { minutes: 15 })).toMatchObject({ status: 200 });
+    const listed = async () =>
+      ((await (await call("/notifications")).json()) as { items: unknown[] }).items;
+    expect(await listed()).toEqual([]);
+    await post(call, { resume: true });
+    expect(await listed()).toEqual([]);
+  });
+
+  test("notifications ack rejects more than 100 ids", async () => {
+    const { call } = rig();
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1);
+    expect((await call("/notifications/ack", "POST", { ids })).status).toBe(400);
+    expect((await call("/notifications/ack", "POST", { ids: ids.slice(0, 100) })).status).toBe(200);
+  });
+
+  test("a corrupt alert detail does not break status", async () => {
+    const { call, ledger } = rig();
+    ledger.db.exec(
+      "INSERT INTO alerts (kind, key, state, first_ts, last_ts, detail) VALUES ('pace', '7d', 'active', '2026-11-13T16:00:00Z', '2026-11-13T16:00:00Z', '{bad')",
+    );
+    expect((await call("/status")).status).toBe(200);
+  });
+
   test("pause rejects bad bodies with 400", async () => {
     const { call } = rig();
     for (const b of [{ minutes: 7 }, {}, { minutes: "15" }, { forever: false }])

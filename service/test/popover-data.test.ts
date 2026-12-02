@@ -193,6 +193,10 @@ describe("projects", () => {
     expect(p.rows[0]?.spark).toHaveLength(24);
     expect(p.active).toBe(0);
   });
+  test("an empty project name counts as unattributed", () => {
+    const l = ledgerWith([{ ts: at(10), input: 1000, project: "" }]);
+    expect(projects(l, NOW, "today").rows.map((r) => r.name)).toEqual(["unattributed"]);
+  });
   test("counts projects active in the last 2 hours", () => {
     const l = ledgerWith([
       { ts: "2026-11-11T15:10:00.000Z", input: 1000, project: "now" },

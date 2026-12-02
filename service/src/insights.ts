@@ -4,6 +4,7 @@ import {
   latestFitUnits,
   latestResetsAt,
   latestSample,
+  parseDetail,
 } from "./alerts";
 import type { Ledger } from "./ledger";
 import { burnSeries } from "./pace";
@@ -39,15 +40,6 @@ function sessionLabel(ledger: Ledger, sessionId: string): string {
     )
     .get(sessionId) as { project: string | null; branch: string | null } | null;
   return [r?.project, r?.branch].filter(Boolean).join(" · ") || "an unnamed session";
-}
-
-function parseDetail(detail: string | null): Record<string, unknown> {
-  try {
-    const parsed: unknown = detail ? JSON.parse(detail) : {};
-    return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
 }
 
 function fanoutInsights(ledger: Ledger, now: Date): Insight[] {
