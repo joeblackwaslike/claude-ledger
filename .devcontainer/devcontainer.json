@@ -129,9 +129,7 @@
     "source=${localEnv:HOME}/.openclaw,target=/home/vscode/.openclaw,type=bind,consistency=cached",
     // Bun + pnpm caches (read-write) -- shared with the host so installs are warm in the container
     "source=${localEnv:HOME}/.bun/install/cache,target=/home/vscode/.bun/install/cache,type=bind,consistency=cached",
-    "source=${localEnv:HOME}/Library/pnpm/store,target=/home/vscode/.local/share/pnpm/store,type=bind,consistency=cached",
-    // Docker socket (OrbStack on macOS)
-    "source=${localEnv:HOME}/.orbstack/run/docker.sock,target=/var/run/docker.sock,type=bind,consistency=cached"
+    "source=${localEnv:HOME}/Library/pnpm/store,target=/home/vscode/.local/share/pnpm/store,type=bind,consistency=cached"
   ],
   "remoteEnv": {
     // Registry auth for pnpm/bun (reference it from .npmrc as ${NPM_TOKEN})

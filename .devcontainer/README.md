@@ -194,7 +194,6 @@ All mounts are read-only unless Claude Code needs to write state to the path.
 | `~/.openclaw` | read-write | openclaw: credentials, settings, workspace, logs |
 | `~/.config/opencode` | read-write | opencode settings |
 | `~/.local/share/opencode` | read-write | opencode runtime data |
-| `~/.orbstack/run/docker.sock` | read-write | Docker socket (OrbStack) |
 
 ### MCP server path compatibility
 

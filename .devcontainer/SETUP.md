@@ -129,7 +129,6 @@ ls ~/.codex        # Codex CLI — created on first codex run
 ls ~/.openclaw     # openclaw — created on first run
 ls ~/.config/opencode
 ls ~/.local/share/opencode
-ls ~/.orbstack/run/docker.sock  # OrbStack Docker socket
 ```
 
 Directories that don't exist will cause the container to fail to start. Create missing ones:

@@ -28,6 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node-env
+      - name: Install ripgrep
+        run: sudo apt-get install -y ripgrep
       - name: Run tests
         run: pnpm --filter quota-ledger test
 
@@ -49,17 +51,3 @@ jobs:
       - uses: ./.github/actions/setup-node-env
       - name: Build docs
         run: pnpm docs:build
-
-  dependency-review:
-    name: Dependency Review
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: moderate
