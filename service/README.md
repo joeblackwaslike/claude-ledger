@@ -27,8 +27,10 @@ All paths come from `defaultConfig()` in `src/main.ts`.
 ## Service
 
 Backfills once (newest first), then runs every cycle step every 5 minutes and drains
-fs.watch-reported transcript changes every 30 seconds, with a 5-minute sweep of files modified
-in the last 2 days.
+fs.watch-reported transcript changes every 30 seconds. A sweep of files modified in the last 2 days
+backs up the watcher every 30 minutes; it skips startup because the backfill covers it. Walks open
+only `<project>/<session>/subagents` inside a session folder and yield to the event loop, so the
+socket keeps answering while they run.
 
 `launchd/com.joeblack.quota-ledger.plist` is not loaded by anything here. Cutover (bootstrap from the
 main checkout, never a worktree) is a separate step. Before bootstrapping, run

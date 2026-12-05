@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { Ledger } from "./ledger";
 import { projectOf } from "./project";
 import { type LineCtx, type ParseResult, parseLine } from "./transcript";
@@ -237,11 +237,16 @@ export async function ingestFile(
   return { rows, unknown };
 }
 
+const isGone = (e: unknown) => {
+  const code = (e as { code?: string })?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+};
 const entries = (dir: string, recursive = false): string[] => {
   try {
-    return readdirSync(dir, { recursive }) as string[];
-  } catch {
-    return [];
+    return readdirSync(dir, { recursive, encoding: "utf8" });
+  } catch (e) {
+    if (isGone(e)) return [];
+    throw e;
   }
 };
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -274,21 +279,35 @@ export async function transcriptFiles(root: string, yieldEvery = 200): Promise<s
   return out;
 }
 
-export function newestFirst(
+/** Pairs each file with its mtime, skipping files that vanished; yields every `yieldEvery` files. */
+export async function withMtimes(
   files: string[],
   stat: (f: string) => { mtimeMs: number } = statSync,
-): string[] {
+  yieldEvery = 500,
+): Promise<{ f: string; m: number }[]> {
   const out: { f: string; m: number }[] = [];
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
     try {
       out.push({ f, m: stat(f).mtimeMs });
-    } catch {}
+    } catch (e) {
+      if (!isGone(e)) throw e;
+    }
+    if ((i + 1) % yieldEvery === 0) await nextTurn();
   }
+  return out;
+}
+
+export async function newestFirst(
+  files: string[],
+  stat: (f: string) => { mtimeMs: number } = statSync,
+  yieldEvery = 500,
+): Promise<string[]> {
+  const out = await withMtimes(files, stat, yieldEvery);
   return out.sort((a, b) => b.m - a.m).map((x) => x.f);
 }
 
 export async function backfillBatches(root: string, size = 25): Promise<string[][]> {
-  const files = newestFirst(await transcriptFiles(root));
+  const files = await newestFirst(await transcriptFiles(root));
   const out: string[][] = [];
   for (let i = 0; i < files.length; i += size) out.push(files.slice(i, i + size));
   return out;
@@ -301,7 +320,7 @@ export async function backfillBatches(root: string, size = 25): Promise<string[]
 export async function reattributeProjects(ledger: Ledger, root: string): Promise<number> {
   const homes: Array<[string, string]> = [];
   for (const f of await transcriptFiles(root)) {
-    if (f.includes("/subagents/")) continue;
+    if (relative(root, f).split(sep).includes("subagents")) continue;
     const home = await sessionCwdOf(f);
     if (home) homes.push([basename(f, ".jsonl"), projectOf(home)]);
   }
@@ -322,7 +341,7 @@ export async function backfill(
 ): Promise<void> {
   const every = opts.yieldEvery ?? 5;
   let i = 0;
-  for (const f of newestFirst(await transcriptFiles(root))) {
+  for (const f of await newestFirst(await transcriptFiles(root))) {
     await ingestFile(ledger, f, opts);
     if (++i % every === 0) await Bun.sleep(0);
   }

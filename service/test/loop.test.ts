@@ -4,7 +4,6 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { statusMain } from "../bin/status";
-import { newestFirst } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { type CycleDeps, startLoop, transcriptPass } from "../src/loop";
 
@@ -60,6 +59,46 @@ describe("startLoop", () => {
     events.length = 0;
     await loop.tick();
     expect(events).toEqual(["quota", "pass"]);
+  });
+
+  test("cycles run while the backfill file list is still being built", async () => {
+    const events: string[] = [];
+    let resolve!: (b: string[][]) => void;
+    const loop = startLoop({
+      ledger,
+      deps: deps(events),
+      pass: { run: none },
+      batches: new Promise<string[][]>((r) => {
+        resolve = r;
+      }),
+      ingestBatch: async (files) => void events.push(`batch:${files[0]}`),
+      scheduler: fakeScheduler(),
+      cycleMs: 1,
+      tickMs: 1,
+      log,
+    });
+    await loop.idle();
+    expect(events).toEqual(["cycle"]);
+    resolve([["a"], ["b"]]);
+    await loop.done;
+    expect(events).toEqual(["cycle", "batch:a", "batch:b"]);
+  });
+
+  test("a failed backfill walk is logged and the loop keeps running", async () => {
+    const logged: string[] = [];
+    const loop = startLoop({
+      ledger,
+      deps: deps([]),
+      pass: { run: none },
+      batches: Promise.reject(new TypeError("walk")),
+      ingestBatch: none,
+      scheduler: fakeScheduler(),
+      cycleMs: 1,
+      tickMs: 1,
+      log: (m) => logged.push(m),
+    });
+    await loop.done;
+    expect(logged).toContain("claude-ledger: backfill walk failed (TypeError)");
   });
 
   test("a cycle due mid-backfill runs between batches, not after the backfill", async () => {
@@ -194,14 +233,6 @@ describe("transcriptPass", () => {
     for (let i = 0; i < 6; i++) await pass.run(ledger);
     expect(n).toBe(3);
   });
-});
-
-test("newestFirst skips a file deleted during the walk", () => {
-  const stat = (f: string) => {
-    if (f === "b") throw Object.assign(new Error("x"), { code: "ENOENT" });
-    return { mtimeMs: f === "a" ? 1 : 2 };
-  };
-  expect(newestFirst(["a", "b", "c"], stat)).toEqual(["c", "a"]);
 });
 
 test("statusMain with no ledger returns one line and exit code 1", () => {

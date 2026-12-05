@@ -1,6 +1,6 @@
-import { type FSWatcher, statSync, watch } from "node:fs";
+import { type FSWatcher, watch } from "node:fs";
 import { join } from "node:path";
-import { transcriptFiles } from "./ingest";
+import { transcriptFiles, withMtimes } from "./ingest";
 import type { Ledger } from "./ledger";
 
 const STEPS = [
@@ -60,7 +60,11 @@ export function transcriptPass(root: string, opts: PassOpts) {
       watcher = watchFn(root, { recursive: true }, (_ev, name) => {
         if (typeof name === "string" && name.endsWith(".jsonl")) dirty.add(join(root, name));
       });
-      watcher.on("error", (e) => opts.log(`claude-ledger: watcher error (${errName(e)})`));
+      watcher.on("error", (e) => {
+        opts.log(`claude-ledger: watcher error (${errName(e)})`);
+        watcher?.close();
+        watcher = null;
+      });
       warned = false;
     } catch (e) {
       watcher = null;
@@ -71,11 +75,8 @@ export function transcriptPass(root: string, opts: PassOpts) {
 
   const sweep = async (now: number) => {
     lastSweep = now;
-    if (!watcher) start();
-    for (const f of await transcriptFiles(root)) {
-      try {
-        if (now - statSync(f).mtimeMs < RECENT_MS) dirty.add(f);
-      } catch {}
+    for (const { f, m } of await withMtimes(await transcriptFiles(root))) {
+      if (now - m < RECENT_MS) dirty.add(f);
     }
   };
 
@@ -89,6 +90,7 @@ export function transcriptPass(root: string, opts: PassOpts) {
     },
     async run(ledger: Ledger): Promise<number> {
       const now = clock();
+      if (!watcher) start();
       if (now - lastSweep >= SWEEP_MS) await sweep(now);
       const batch = [...dirty];
       dirty.clear();
@@ -177,7 +179,14 @@ export function startLoop(o: LoopOpts) {
 
   let iter: Iterator<string[]> | undefined;
   const pump = async (): Promise<void> => {
-    iter ??= (await o.batches)[Symbol.iterator]();
+    if (!iter) {
+      try {
+        iter = (await o.batches)[Symbol.iterator]();
+      } catch (e) {
+        o.log(`claude-ledger: backfill walk failed (${errName(e)})`);
+        return;
+      }
+    }
     const next = iter.next();
     if (next.done) return;
     await serial(async () => {
