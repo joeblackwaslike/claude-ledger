@@ -1,0 +1,25 @@
+docs:
+  - site/**
+  - docs/**
+  - '**/*.md'
+
+ci:
+  - .github/**
+
+tests:
+  - src/service/test/**
+
+dependencies:
+  - package.json
+  - pnpm-lock.yaml
+  - src/service/package.json
+  - src/app/Package.swift
+
+service:
+  - src/service/**
+
+app:
+  - src/app/**
+
+scripts:
+  - scripts/**

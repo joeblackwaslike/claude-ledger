@@ -1,0 +1,23 @@
+name: Setup Node environment
+description: Install pnpm, Node.js, Bun and the workspace dependencies
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version-file: src/service/.bun-version
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

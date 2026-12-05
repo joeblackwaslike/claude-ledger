@@ -1,0 +1,4 @@
+project_name: claude_ledger
+languages:
+  - typescript
+  - swift
