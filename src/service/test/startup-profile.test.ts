@@ -206,6 +206,107 @@ describe("profilePass", () => {
   });
 });
 
+describe("profilePass error handling", () => {
+  async function breakTranscript(rel: string): Promise<{ file: string; content: string }> {
+    const file = await ingestFixture("session.jsonl", rel);
+    const content = await Bun.file(file).text();
+    return { file, content };
+  }
+
+  test("an error rebuild keeps the existing older-version profile", async () => {
+    const { file } = await breakTranscript("p/sess-k.jsonl");
+    await profilePass(ledger, { home, log });
+    ledger.db.query("UPDATE startup_profiles SET version = 0").run();
+    const before = row("sess-k");
+    rmSync(file);
+    mkdirSync(file);
+    await profilePass(ledger, { home, log });
+    expect(row("sess-k")).toMatchObject({
+      status: "ok",
+      version: 0,
+      profile: before?.profile,
+    });
+    expect(loadProfile(ledger, "sess-k", null)?.pieces.length).toBeGreaterThan(0);
+  });
+
+  test("an error row is retried after its backoff and stops after the attempt cap", async () => {
+    const { file, content } = await breakTranscript("p/sess-l.jsonl");
+    rmSync(file);
+    mkdirSync(file);
+    let t = 1_000_000;
+    const opts = { home, log, now: () => t };
+    expect(await profilePass(ledger, opts)).toBe(1);
+    expect(row("sess-l")?.status).toBe("error");
+    expect(await profilePass(ledger, opts)).toBe(0);
+    t += 3_600_000;
+    expect(await profilePass(ledger, opts)).toBe(1);
+    expect(row("sess-l")?.attempts).toBe(2);
+    t += 3_600_000;
+    expect(await profilePass(ledger, opts)).toBe(1);
+    t += 3_600_000;
+    expect(await profilePass(ledger, opts)).toBe(0);
+    expect(row("sess-l")?.status).toBe("error");
+    rmSync(file, { recursive: true });
+    writeFileSync(file, content);
+    t += 3_600_000;
+    expect(await profilePass(ledger, opts)).toBe(0);
+    expect(row("sess-l")?.status).toBe("error");
+  });
+
+  test("a retried error that now succeeds becomes a final ok profile", async () => {
+    const { file, content } = await breakTranscript("p/sess-m.jsonl");
+    rmSync(file);
+    mkdirSync(file);
+    let t = 1_000_000;
+    const opts = { home, log, now: () => t };
+    await profilePass(ledger, opts);
+    rmSync(file, { recursive: true });
+    writeFileSync(file, content);
+    t += 3_600_000;
+    expect(await profilePass(ledger, opts)).toBe(1);
+    expect(row("sess-m")).toMatchObject({ status: "ok", attempts: 0 });
+  });
+
+  test("an exhausted older-version profile is given up on until the next version", async () => {
+    const { file } = await breakTranscript("p/sess-n.jsonl");
+    await profilePass(ledger, { home, log });
+    ledger.db.query("UPDATE startup_profiles SET version = 0").run();
+    rmSync(file);
+    mkdirSync(file);
+    let t = 1_000_000;
+    const opts = { home, log, now: () => t };
+    let runs = 0;
+    for (let i = 0; i < 6; i++) {
+      runs += await profilePass(ledger, opts);
+      t += 3_600_000;
+    }
+    expect(runs).toBe(3);
+    expect(row("sess-n")).toMatchObject({ status: "ok", version: 0 });
+  });
+});
+
+describe("loadProfile recorded size", () => {
+  test("follows the ledger when a larger output replaces the startup usage row", async () => {
+    await ingestFixture("session.jsonl", "p/sess-o.jsonl");
+    await profilePass(ledger, { home, log });
+    expect(loadProfile(ledger, "sess-o", null)?.recorded).toBe(1005);
+    ledger.db
+      .query(
+        "UPDATE usage SET input = 7, cache_read = 100, output = output + 5 WHERE session_id = 'sess-o' AND kind = 'startup'",
+      )
+      .run();
+    expect(loadProfile(ledger, "sess-o", null)?.recorded).toBe(
+      (
+        ledger.db
+          .query(
+            "SELECT coalesce(input,0)+coalesce(cache_write_5m,0)+coalesce(cache_write_1h,0)+coalesce(cache_read,0) AS n FROM usage WHERE session_id = 'sess-o' AND kind = 'startup'",
+          )
+          .get() as { n: number }
+      ).n,
+    );
+  });
+});
+
 describe("buildProfile", () => {
   test("passes the session's cwd so project skills are classified", async () => {
     const project = join(dir, "proj");

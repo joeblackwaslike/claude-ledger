@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS startup_profiles (
   version INTEGER NOT NULL,
   built_at TEXT NOT NULL,
   checked_version INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER,
   PRIMARY KEY (session_id, agent_id)
 );
 CREATE TABLE IF NOT EXISTS block_counts (
@@ -181,6 +183,13 @@ export class Ledger {
       this.db.exec("ALTER TABLE project_colors ADD COLUMN last_seen TEXT");
     } catch (e) {
       if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
+    }
+    for (const column of ["attempts INTEGER NOT NULL DEFAULT 0", "retry_at INTEGER"]) {
+      try {
+        this.db.exec(`ALTER TABLE startup_profiles ADD COLUMN ${column}`);
+      } catch (e) {
+        if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
+      }
     }
   }
 

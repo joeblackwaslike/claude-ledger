@@ -50,6 +50,8 @@ const DEFAULT_LIMIT = 200;
 const YIELD_EVERY = 20;
 const DEFAULT_BUDGET_MS = 250;
 const MEMO_TTL_MS = 60_000;
+const MAX_ATTEMPTS = 3;
+const RETRY_BASE_MS = 60_000;
 
 let shared: { home: string; at: number; memo: ClassifyMemo } | null = null;
 
@@ -140,9 +142,12 @@ SELECT u.session_id, u.agent_id, u.model, u.ts,
 FROM usage u
 LEFT JOIN startup_profiles p ON p.session_id = u.session_id AND p.agent_id = coalesce(u.agent_id, '')
 WHERE u.source = 'transcript' AND u.kind = 'startup' AND u.session_id IS NOT NULL
-  AND (p.version IS NULL OR (p.version <> ? AND coalesce(p.checked_version, -1) <> ?))
+  AND (p.version IS NULL OR (
+    coalesce(p.checked_version, -1) <> ?1
+    AND (p.version <> ?1 OR p.status = 'error')
+    AND (p.retry_at IS NULL OR p.retry_at <= ?2)))
 ORDER BY u.ts DESC
-LIMIT ?`;
+LIMIT ?3`;
 
 const UPSERT = `
 INSERT OR REPLACE INTO startup_profiles
@@ -187,12 +192,61 @@ async function buildFor(
   }
 }
 
+function recordFailure(ledger: Ledger, r: Candidate, file: string | null, nowMs: number): void {
+  const agentId = r.agent_id ?? "";
+  const prior = ledger.db
+    .query("SELECT attempts FROM startup_profiles WHERE session_id = ? AND agent_id = ?")
+    .get(r.session_id, agentId) as { attempts: number } | null;
+  const attempts = (prior?.attempts ?? 0) + 1;
+  const exhausted = attempts >= MAX_ATTEMPTS;
+  const retryAt = exhausted ? null : nowMs + RETRY_BASE_MS * 4 ** (attempts - 1);
+  if (!prior) {
+    ledger.db
+      .query(
+        `INSERT INTO startup_profiles
+  (session_id, agent_id, file, status, model, recorded, ts, profile, version, built_at, checked_version, attempts, retry_at)
+VALUES (?, ?, ?, 'error', ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        r.session_id,
+        agentId,
+        file,
+        r.model,
+        r.recorded,
+        r.ts,
+        PROFILE_VERSION,
+        new Date(nowMs).toISOString(),
+        exhausted ? PROFILE_VERSION : null,
+        exhausted ? 0 : attempts,
+        retryAt,
+      );
+    return;
+  }
+  ledger.db
+    .query(
+      "UPDATE startup_profiles SET attempts = ?, retry_at = ?, checked_version = coalesce(?, checked_version) WHERE session_id = ? AND agent_id = ?",
+    )
+    .run(
+      exhausted ? 0 : attempts,
+      retryAt,
+      exhausted ? PROFILE_VERSION : null,
+      r.session_id,
+      agentId,
+    );
+}
+
 function storeProfile(
+  ledger: Ledger,
   upsert: ReturnType<Ledger["db"]["query"]>,
   r: Candidate,
   file: string | null,
   built: Built,
+  nowMs: number,
 ): void {
+  if (built.status === "error") {
+    recordFailure(ledger, r, file, nowMs);
+    return;
+  }
   upsert.run(
     r.session_id,
     r.agent_id ?? "",
@@ -225,10 +279,12 @@ ORDER BY u.ts LIMIT 1`,
   if (!r) return false;
   const file = transcriptIndex(ledger).get(key(sessionId, agentId ?? "")) ?? null;
   storeProfile(
+    ledger,
     ledger.db.query(UPSERT),
     r,
     file,
     await buildFor(file, o.home, o.log, sharedMemo(o.home, Date.now())),
+    Date.now(),
   );
   return true;
 }
@@ -238,7 +294,10 @@ const settledAt = new WeakMap<Ledger, number>();
 const NEW_STARTUP_ROW =
   "SELECT 1 FROM usage WHERE rowid > ? AND source = 'transcript' AND kind = 'startup' AND session_id IS NOT NULL LIMIT 1";
 
-/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Once a pass finds nothing to do it skips the candidate query until a new startup row arrives, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
+const RETRY_DUE =
+  "SELECT 1 FROM startup_profiles WHERE retry_at IS NOT NULL AND retry_at <= ? AND coalesce(checked_version, -1) <> ? LIMIT 1";
+
+/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Rows that failed with `error` keep their prior profile and are retried with backoff up to a few attempts. Once a pass finds nothing to do it skips the candidate query until a new startup row arrives or a retry falls due, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
 export async function profilePass(
   ledger: Ledger,
   o: {
@@ -255,13 +314,17 @@ export async function profilePass(
     ledger.db.query("SELECT coalesce(max(rowid), 0) AS id FROM usage").get() as { id: number }
   ).id;
   const settled = settledAt.get(ledger);
-  if (settled !== undefined && ledger.db.query(NEW_STARTUP_ROW).get(settled) === null) {
+  if (
+    settled !== undefined &&
+    ledger.db.query(NEW_STARTUP_ROW).get(settled) === null &&
+    ledger.db.query(RETRY_DUE).get(started, PROFILE_VERSION) === null
+  ) {
     settledAt.set(ledger, newest);
     return 0;
   }
   const rows = ledger.db
     .query(CANDIDATES)
-    .all(PROFILE_VERSION, PROFILE_VERSION, o.limit ?? DEFAULT_LIMIT) as Candidate[];
+    .all(PROFILE_VERSION, started, o.limit ?? DEFAULT_LIMIT) as Candidate[];
   if (rows.length === 0) {
     settledAt.set(ledger, newest);
     return 0;
@@ -286,14 +349,14 @@ export async function profilePass(
       markChecked.run(PROFILE_VERSION, r.session_id, agentId);
       continue;
     }
-    storeProfile(upsert, r, file, built);
+    storeProfile(ledger, upsert, r, file, built, started);
     written++;
     if (clock() - started >= (o.budgetMs ?? DEFAULT_BUDGET_MS)) break;
   }
   return written;
 }
 
-/** Reads a stored profile; rows without one (no request, deleted transcript, error) come back with empty pieces. */
+/** Reads a stored profile with the ledger's current recorded startup size (the stored copy only when the usage row is gone); rows without one (no request, deleted transcript, error) come back with empty pieces. */
 export function loadProfile(
   ledger: Ledger,
   sessionId: string,
@@ -312,6 +375,13 @@ export function loadProfile(
     profile: string | null;
   } | null;
   if (!r) return null;
+  const live = ledger.db
+    .query(
+      `SELECT ${RECORDED} AS recorded FROM usage u
+WHERE u.source = 'transcript' AND u.kind = 'startup' AND u.session_id = ? AND coalesce(u.agent_id, '') = ?
+ORDER BY u.ts LIMIT 1`,
+    )
+    .get(sessionId, agentId ?? "") as { recorded: number | null } | null;
   const stored: StoredProfile = r.profile
     ? JSON.parse(r.profile)
     : { pieces: [], heldBack: [], listing: null, configHash: "" };
@@ -319,7 +389,7 @@ export function loadProfile(
     ...stored,
     status: r.status,
     model: r.model,
-    recorded: r.recorded,
+    recorded: live ? live.recorded : r.recorded,
     file: r.file,
     ts: r.ts,
   };
