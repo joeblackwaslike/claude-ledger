@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { assemble, BreakdownJobs, neededHashes } from "../src/startup/breakdown";
+import { cachedCount } from "../src/startup/costs";
 import { CountFailed, type CountFn, type CountRequest, NoToken } from "../src/startup/count-tokens";
 import { type LoadedProfile, loadProfile, profilePass } from "../src/startup/profile";
 import type { Breakdown } from "../src/startup/types";
@@ -246,6 +247,29 @@ describe("BreakdownJobs", () => {
     expect(j.get("s3", null).state).toBe("running");
   });
 
+  test("an unexpected error reports internal error and logs only its name and code", async () => {
+    await ingestFixture("session.jsonl", "p/s3b.jsonl");
+    await profilePass(ledger, { home, log });
+    const j = jobs(() => async () => {
+      throw Object.assign(new Error("open /Users/someone/secret.jsonl failed"), { code: "ENOENT" });
+    });
+    expect(j.get("s3b", null).state).toBe("running");
+    expect(await settle(j, "s3b")).toEqual({ state: "failed", error: "internal error" });
+    expect(logs).toContain("claude-ledger: breakdown job failed (Error ENOENT: internal error)");
+    expect(logs.join("\n")).not.toContain("secret");
+  });
+
+  test("an unexpected error without a code logs just its name", async () => {
+    await ingestFixture("session.jsonl", "p/s3c.jsonl");
+    await profilePass(ledger, { home, log });
+    const j = jobs(() => async () => {
+      throw new TypeError("block text here");
+    });
+    j.get("s3c", null);
+    expect(await settle(j, "s3c")).toEqual({ state: "failed", error: "internal error" });
+    expect(logs).toContain("claude-ledger: breakdown job failed (TypeError: internal error)");
+  });
+
   test("fails with profile unavailable when the profile and its startup rows vanish mid-job", async () => {
     await ingestFixture("session.jsonl", "p/s9.jsonl");
     await profilePass(ledger, { home, log });
@@ -414,7 +438,7 @@ describe("needed hashes and drift", () => {
     }
   });
 
-  test("a profile that does not match the transcript ends in failed transcript changed, not an endless loop", async () => {
+  test("a profile that does not match the transcript is rebuilt and the job finishes done", async () => {
     await ingestFixture("session.jsonl", "p/s10.jsonl");
     await profilePass(ledger, { home, log });
     const real = loadProfile(ledger, "s10", null);
@@ -424,8 +448,90 @@ describe("needed hashes and drift", () => {
     ledger.db.query("UPDATE startup_profiles SET file = ? WHERE session_id = 's10'").run(drifted);
     const j = jobs();
     expect(j.get("s10", null).state).toBe("running");
-    expect(await settle(j, "s10")).toEqual({ state: "failed", error: "transcript changed" });
-    expect(j.get("s10", null).state).toBe("running");
     expect((await settle(j, "s10")).state).toBe("done");
+    expect(loadProfile(ledger, "s10", null)?.file).toBe(real.file);
+  });
+});
+
+describe("cache integrity when the transcript changed after profiling", () => {
+  const model = () => loadProfile(ledger, "a2", null)?.model ?? "";
+  const file = (id: string) => join(dir, "projects", "p", `${id}.jsonl`);
+  const rewrite = (id: string) =>
+    writeFileSync(
+      file(id),
+      readFileSync(file(id), "utf8").replace("Block zero.", "Block zero, now with a longer text."),
+    );
+
+  async function twoSharing() {
+    await ingestFixture("session.jsonl", "p/a1.jsonl");
+    await ingestFixture("session.jsonl", "p/a2.jsonl");
+    await profilePass(ledger, { home, log });
+    const original = loadProfile(ledger, "a2", null)?.configHash ?? "";
+    return original;
+  }
+
+  async function referenceTotal(): Promise<number> {
+    const ref = new Ledger(join(dir, "ref.db"));
+    try {
+      const refFile = join(dir, "projects", "p", "ref.jsonl");
+      writeFileSync(
+        refFile,
+        `${ingestable(await Bun.file(`${fixtures}/session.jsonl`).text(), "p/ref.jsonl")}\n`,
+      );
+      await ingestFile(ref, refFile, {});
+      await profilePass(ref, { home, log });
+      const r = await settle(
+        new BreakdownJobs({ ledger: ref, count: () => fake, home, log }),
+        "ref",
+      );
+      if (r.state !== "done" || r.breakdown.counted === null) throw new Error("no reference");
+      return r.breakdown.counted;
+    } finally {
+      ref.db.close();
+    }
+  }
+
+  test("a changed transcript never writes its count under the original configuration hash", async () => {
+    const original = await twoSharing();
+    rewrite("a1");
+    const j = jobs();
+    j.get("a1", null);
+    const changed = await settle(j, "a1");
+    expect(changed.state).toBe("done");
+    const expected = await referenceTotal();
+    expect(cachedCount(ledger, model(), original)).toBeNull();
+    const other = await settle(j, "a2");
+    if (other.state !== "done") throw new Error(`expected done, got ${other.state}`);
+    expect(other.breakdown.counted).toBe(expected);
+    expect(cachedCount(ledger, model(), original)).toBe(expected);
+    if (changed.state === "done") expect(changed.breakdown.counted).not.toBe(expected);
+  });
+
+  test("a vanished transcript fails the job without writing any count", async () => {
+    const original = await twoSharing();
+    rmSync(file("a1"));
+    const j = jobs();
+    j.get("a1", null);
+    expect(await settle(j, "a1")).toEqual({ state: "failed", error: "transcript unavailable" });
+    expect(cachedCount(ledger, model(), original)).toBeNull();
+    expect(bodies).toHaveLength(0);
+  });
+
+  test("all pieces cached and only the configuration missing, then the transcript changes", async () => {
+    const original = await twoSharing();
+    const j = jobs();
+    j.get("a2", null);
+    await settle(j, "a2");
+    const expected = cachedCount(ledger, model(), original);
+    ledger.db.query("DELETE FROM block_counts WHERE hash = ?").run(original);
+    rewrite("a1");
+    j.get("a1", null);
+    expect((await settle(j, "a1")).state).toBe("done");
+    expect(cachedCount(ledger, model(), original)).toBeNull();
+    j.get("a2", null);
+    const other = await settle(j, "a2");
+    if (other.state !== "done") throw new Error(`expected done, got ${other.state}`);
+    expect(other.breakdown.counted).toBe(expected);
+    expect(cachedCount(ledger, model(), original)).toBe(expected);
   });
 });

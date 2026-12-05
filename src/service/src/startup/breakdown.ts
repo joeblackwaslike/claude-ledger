@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { ctxForPath, mainTranscriptOf, sessionCwdOf } from "../ingest";
 import type { Ledger } from "../ledger";
 import { cachedCount, configCost, pieceCost, textCost } from "./costs";
 import { CountFailed, type CountFn, NoToken } from "./count-tokens";
 import { classifyEntries, listingGroups, splitListing } from "./listing";
-import { asLoadedFor, extractPieces } from "./pieces";
+import { asLoadedFor, extractPieces, hashPiece } from "./pieces";
 import { type LoadedProfile, loadProfile, profileOne } from "./profile";
 import { readHead, rebuildFirstRequest } from "./request";
 import { type Breakdown, GROUP_ORDER, type Progress } from "./types";
@@ -156,6 +157,15 @@ const withIds = (b: Breakdown, sessionId: string, agentId: string | null): Break
   agentId,
 });
 
+type Plan = {
+  profile: LoadedProfile;
+  req: NonNullable<ReturnType<typeof rebuildFirstRequest>>;
+  ex: ReturnType<typeof extractPieces>;
+  listing: ReturnType<typeof listingGroups>;
+  sentParts: string[];
+  matches: boolean;
+};
+
 const MAX_JOBS = 2;
 
 const keyOf = (sessionId: string, agentId: string | null) => `${sessionId}\0${agentId ?? ""}`;
@@ -226,15 +236,14 @@ export class BreakdownJobs {
       const profile = loadProfile(this.o.ledger, sessionId, agentId);
       if (!profile) throw new CountFailed("profile unavailable");
       if (profile.status === "ok") {
-        await this.measure(profile, this.o.count(), progress);
+        const plan = await this.matchingPlan(profile, sessionId, agentId);
+        await this.measure(plan, this.o.count(), progress);
         await this.confirmCounted(sessionId, agentId);
       }
     } catch (e) {
       const reason = e instanceof NoToken ? "no-token" : failureReason(e);
       this.failed.set(k, reason);
-      this.o.log(
-        `claude-ledger: breakdown job failed (${e instanceof Error ? e.name : "unknown"}: ${reason})`,
-      );
+      this.o.log(`claude-ledger: breakdown job failed (${causeOf(e)}: ${reason})`);
     } finally {
       this.running.delete(k);
       this.release();
@@ -254,19 +263,47 @@ export class BreakdownJobs {
     return profile !== null && fromCache(this.o.ledger, sessionId, agentId, profile) !== null;
   }
 
-  private async measure(profile: LoadedProfile, count: CountFn, progress: Progress) {
-    const { ledger, home } = this.o;
-    const model = profile.model ?? "";
-    if (!profile.file) throw new CountFailed("transcript unavailable");
+  private async matchingPlan(
+    profile: LoadedProfile,
+    sessionId: string,
+    agentId: string | null,
+  ): Promise<Plan> {
+    const plan = await this.plan(profile);
+    if (plan.matches) return plan;
+    await profileOne(this.o.ledger, sessionId, agentId, this.o);
+    const fresh = loadProfile(this.o.ledger, sessionId, agentId);
+    if (!fresh) throw new CountFailed("profile unavailable");
+    if (fresh.status !== "ok") throw new CountFailed("transcript changed");
+    const again = await this.plan(fresh);
+    if (!again.matches) throw new CountFailed("transcript changed");
+    return again;
+  }
+
+  private async plan(profile: LoadedProfile): Promise<Plan> {
+    if (!profile.file || !existsSync(profile.file)) throw new CountFailed("transcript unavailable");
     const req = rebuildFirstRequest(await readHead(profile.file));
     if (!req) throw new CountFailed("transcript changed");
     const ctx = ctxForPath(profile.file);
-    const ex = extractPieces(req, asLoadedFor(home), ctx.agentId !== null);
+    const ex = extractPieces(req, asLoadedFor(this.o.home), ctx.agentId !== null);
     const cwd = await sessionCwdOf(mainTranscriptOf(profile.file, ctx));
     const listing = ex.listingText
-      ? listingGroups(classifyEntries(splitListing(ex.listingText).entries, home, cwd ?? undefined))
+      ? listingGroups(
+          classifyEntries(splitListing(ex.listingText).entries, this.o.home, cwd ?? undefined),
+        )
       : [];
     const sentParts = ex.pieces.filter((p) => p.kind === "message").map((p) => p.payload as string);
+    const configHash = hashPiece("message", { system: ex.system, tools: req.tools, sentParts });
+    const matches =
+      configHash === profile.configHash &&
+      ex.pieces.length === profile.pieces.length &&
+      ex.pieces.every((p, i) => p.hash === profile.pieces[i]?.hash);
+    return { profile, req, ex, listing, sentParts, matches };
+  }
+
+  private async measure(plan: Plan, count: CountFn, progress: Progress) {
+    const { ledger } = this.o;
+    const { profile, req, ex, listing, sentParts } = plan;
+    const model = profile.model ?? "";
     const steps: (() => Promise<unknown>)[] = [
       ...ex.pieces.map((p) => () => pieceCost(ledger, count, model, p, req.betas)),
       ...listing.map((g) => () => textCost(ledger, count, model, g.text, req.betas)),
@@ -289,5 +326,13 @@ export class BreakdownJobs {
 }
 
 function failureReason(e: unknown): string {
-  return e instanceof CountFailed ? e.message : "count failed";
+  return e instanceof CountFailed ? e.message : "internal error";
+}
+
+const ERRNO_CODE = /^[A-Z][A-Z0-9_]{1,31}$/;
+
+function causeOf(e: unknown): string {
+  if (!(e instanceof Error)) return "unknown";
+  const code = (e as { code?: unknown }).code;
+  return typeof code === "string" && ERRNO_CODE.test(code) ? `${e.name} ${code}` : e.name;
 }

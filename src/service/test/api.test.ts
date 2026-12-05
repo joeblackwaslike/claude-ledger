@@ -599,6 +599,14 @@ describe("startup routes", () => {
     const r502 = await settled(failing.call, "/startup/breakdown?session=s1");
     expect(r502.status).toBe(502);
     expect(await r502.json()).toEqual({ error: "count failed (http 429)" });
+
+    const broken = await rig(async () => {
+      throw new TypeError("not a count error");
+    });
+    await broken.call("/startup/breakdown?session=s1");
+    const r500 = await settled(broken.call, "/startup/breakdown?session=s1");
+    expect(r500.status).toBe(500);
+    expect(await r500.json()).toEqual({ error: "internal error" });
   });
 
   test("breakdown is unavailable without a job runner", async () => {

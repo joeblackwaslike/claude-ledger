@@ -246,10 +246,31 @@ describe("defaultRange", () => {
     startup(l, { sessionId: "sub", agentId: "a1", ts: at(T0 + 5000) });
     const r = defaultRange(l);
     expect(r.selected).toEqual({ sessionId: "newest", agentId: null });
-    expect(Date.parse(r.to)).toBeGreaterThan(T0);
+    expect(Date.parse(r.to)).toBeGreaterThan(T0 - 1000);
     expect(Date.parse(r.to) - Date.parse(r.from)).toBe(DAY);
     const rows = startupList(l, { from: r.from, to: r.to, kind: "session" });
     expect(rows.map((x) => x.sessionId)).toEqual(["newest"]);
+  });
+
+  test("a session whose latest usage is over a day after its startup stays in its own default list", () => {
+    const l = new Ledger(":memory:");
+    startup(l, { sessionId: "long", ts: at(T0) });
+    l.upsertUsage(row({ sessionId: "long", ts: at(T0 + 2 * DAY) }));
+    const r = defaultRange(l);
+    expect(r.selected).toEqual({ sessionId: "long", agentId: null });
+    const rows = startupList(l, { from: r.from, to: r.to, kind: "session" });
+    expect(rows.map((x) => x.sessionId)).toContain("long");
+  });
+
+  test("selects the session with the latest startup even when an older session has later usage", () => {
+    const l = new Ledger(":memory:");
+    startup(l, { sessionId: "old", ts: at(T0 - 3 * DAY) });
+    l.upsertUsage(row({ sessionId: "old", ts: at(T0 + DAY) }));
+    startup(l, { sessionId: "new", ts: at(T0) });
+    const r = defaultRange(l);
+    expect(r.selected).toEqual({ sessionId: "new", agentId: null });
+    const rows = startupList(l, { from: r.from, to: r.to, kind: "session" });
+    expect(rows.map((x) => x.sessionId)).toContain("new");
   });
 
   test("a one-row session is still inside its own default range", () => {

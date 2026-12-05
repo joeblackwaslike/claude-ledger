@@ -193,7 +193,7 @@ export function startupList(ledger: Ledger, q: StartupQuery): StartupRow[] {
     .sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 }
 
-/** Picks a 24-hour range ending just after the newest main session's last usage row, with that session selected; an empty ledger gets the last 24 hours and no selection. */
+/** Picks a 24-hour range ending just after the newest main session's startup, with that session selected, so the selection is always inside the startup-time listing; an empty ledger gets the last 24 hours and no selection. */
 export function defaultRange(ledger: Ledger): {
   from: string;
   to: string;
@@ -201,7 +201,7 @@ export function defaultRange(ledger: Ledger): {
 } {
   const latest = ledger.db
     .query(
-      "SELECT session_id, ts FROM usage WHERE source = 'transcript' AND session_id IS NOT NULL AND agent_id IS NULL ORDER BY ts DESC LIMIT 1",
+      "SELECT session_id, ts FROM usage WHERE source = 'transcript' AND kind = 'startup' AND session_id IS NOT NULL AND agent_id IS NULL ORDER BY ts DESC LIMIT 1",
     )
     .get() as { session_id: string; ts: string } | null;
   const end = (latest ? Date.parse(latest.ts) : Date.now()) + 1;

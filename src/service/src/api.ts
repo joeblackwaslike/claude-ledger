@@ -269,9 +269,8 @@ function breakdownBody(jobs: BreakdownJobs | undefined, url: URL): Response {
   if (r.state === "done") return reply(r.breakdown);
   if (r.state === "running") return reply(r.progress, 202);
   if (r.state === "unknown") return reply({ error: "unknown session" }, 404);
-  return r.error === "no-token"
-    ? reply({ error: NOT_SIGNED_IN }, 503)
-    : reply({ error: r.error }, 502);
+  if (r.error === "no-token") return reply({ error: NOT_SIGNED_IN }, 503);
+  return reply({ error: r.error }, r.error === "internal error" ? 500 : 502);
 }
 
 function projectsBody(ledger: Ledger): Response {
