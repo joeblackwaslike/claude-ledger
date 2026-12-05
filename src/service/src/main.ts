@@ -16,6 +16,9 @@ import { queueNotification } from "./outbox";
 import { QuotaPoller } from "./poller";
 import { importClaudeMem, importInbox, importModelCalls } from "./side-ledgers";
 import { startSocketServer } from "./socket";
+import { BreakdownJobs } from "./startup/breakdown";
+import { countTokensClient } from "./startup/count-tokens";
+import { profilePass } from "./startup/profile";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
 
@@ -120,9 +123,15 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
     log,
   });
   const poller = new QuotaPoller({ ledger, log: (m) => log(`claude-ledger: ${m}`) });
+  const breakdowns = new BreakdownJobs({
+    ledger,
+    count: () => countTokensClient(),
+    home: homedir(),
+    log,
+  });
   const server = await startSocketServer(
     config.socketDir,
-    apiHandler({ ledger, poller, version: pkg.version }),
+    apiHandler({ ledger, poller, breakdowns, version: pkg.version }),
   );
   const shutdown = () => {
     server.stop();
@@ -139,6 +148,7 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
     ledger,
     deps: defaultDeps(config, (l) => pass.run(l), poller, log),
     pollQuota: () => poller.pollIfDue(),
+    afterTick: () => profilePass(ledger, { home: homedir(), log }),
     pass,
     batches: backfillBatches(config.transcriptsRoot, logUnreadable(log)),
     ingestBatch: async (files) => {

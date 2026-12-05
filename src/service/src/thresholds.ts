@@ -14,4 +14,7 @@ export const T = {
   sourceSpikeFloor: 2_000_000,
   renotifyMs: 6 * 36e5,
   p95LookbackDays: 30,
+  startupSpikeFactor: 2,
+  startupSpikeMinRows: 5,
+  startupSpikeDays: 7,
 } as const;

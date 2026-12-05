@@ -14,6 +14,8 @@ import { ackNotifications, dropPending, pendingNotifications } from "./outbox";
 import { burnSeries, targetRatePerHour } from "./pace";
 import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
+import type { BreakdownJobs } from "./startup/breakdown";
+import { defaultRange, startupList } from "./startup/list";
 import { burnRatePerHour, menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
@@ -234,9 +236,57 @@ async function ackBody(ledger: Ledger, req: Request, at: Date): Promise<Response
   return reply({ acked: ackNotifications(ledger, ids as number[], at) });
 }
 
+const NOT_SIGNED_IN = "Not signed in to Claude Code, so this breakdown can't be measured.";
+
+const isoParam = (v: string | null): string | null | undefined => {
+  if (v === null || v === "") return undefined;
+  const ms = Date.parse(v);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+};
+
+function startupBody(ledger: Ledger, url: URL): Response {
+  const from = isoParam(url.searchParams.get("from"));
+  const to = isoParam(url.searchParams.get("to"));
+  const kind = url.searchParams.get("kind") ?? "session";
+  if (
+    from === null ||
+    to === null ||
+    (from === undefined) !== (to === undefined) ||
+    (kind !== "session" && kind !== "subagent")
+  )
+    return reply({ error: "from and to must both be ISO times, and kind session|subagent" }, 400);
+  const range = from && to ? { from, to, selected: null } : defaultRange(ledger);
+  const project = url.searchParams.get("project");
+  const rows = startupList(ledger, { from: range.from, to: range.to, project, kind });
+  return reply({ ...range, rows });
+}
+
+function breakdownBody(jobs: BreakdownJobs | undefined, url: URL): Response {
+  if (!jobs) return reply({ error: "breakdowns unavailable" }, 503);
+  const session = url.searchParams.get("session");
+  if (!session) return reply({ error: "session is required" }, 400);
+  const r = jobs.get(session, url.searchParams.get("agent") || null);
+  if (r.state === "done") return reply(r.breakdown);
+  if (r.state === "running") return reply(r.progress, 202);
+  if (r.state === "unknown") return reply({ error: "unknown session" }, 404);
+  return r.error === "no-token"
+    ? reply({ error: NOT_SIGNED_IN }, 503)
+    : reply({ error: r.error }, 502);
+}
+
+function projectsBody(ledger: Ledger): Response {
+  const rows = ledger.db
+    .query(
+      "SELECT DISTINCT project FROM usage WHERE source = 'transcript' AND session_id IS NOT NULL ORDER BY project IS NULL, project",
+    )
+    .all() as { project: string | null }[];
+  return reply({ projects: rows.map((r) => r.project) });
+}
+
 export function apiHandler(deps: {
   ledger: Ledger;
   poller: QuotaPoller;
+  breakdowns?: BreakdownJobs;
   now?: () => Date;
   version: string;
 }): (r: Request) => Promise<Response> {
@@ -277,6 +327,12 @@ export function apiHandler(deps: {
         );
       },
     },
+    "/startup": { method: "GET", run: (_req, url) => startupBody(deps.ledger, url) },
+    "/startup/breakdown": {
+      method: "GET",
+      run: (_req, url) => breakdownBody(deps.breakdowns, url),
+    },
+    "/projects": { method: "GET", run: () => projectsBody(deps.ledger) },
     "/alerts/pause": {
       method: "POST",
       run: (req) => pauseBody(deps.ledger, req, now()),

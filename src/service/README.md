@@ -45,6 +45,18 @@ conditions and reconciles the `alerts` table. Fit and alert evaluation fail inde
 - API: HTTP over the Unix socket `ledger.sock` (folder 0700, socket 0600), no TCP listener.
   `GET /health`, `GET /status` (ledger status plus `quota` and `title`), `POST /quota/refresh`
   (202, or 429 with `retryInS`).
+  Startup page routes (all `GET`):
+  - `/startup?from&to&kind&project` lists sessions or subagents (`kind=session|subagent`, default
+    `session`) that started in the range. `from` and `to` are ISO times and must be given together or
+    not at all (without them the range is the 24 hours ending at the newest session, with that session
+    in `selected`). `project` is a project name, or the literal `(no project)` for sessions with no
+    project. 200, or 400 for a bad time, a lone `from`/`to` or an unknown `kind`.
+  - `/startup/breakdown?session&agent` returns the measured breakdown for one session or subagent.
+    200 when done, 202 with progress while counting (poll again), 400 without `session`, 404 for an
+    unknown session, 502 when counting failed, 503 when not signed in to Claude Code or breakdowns
+    are unavailable.
+  - `/projects` returns `{ projects }`, the distinct project names with `null` last. The page maps
+    that `null` to `(no project)` before sending it back as the `/startup` `project` filter.
 - Alert kinds: `pace`, `five_hour`, `runaway_rate`, `fan_out`, `repeat_tool`, `source_spike`.
   `five_hour` is absent on plans without a 5-hour window.
 - The service sends no notifications; alerts are computed and served in `/status`.
