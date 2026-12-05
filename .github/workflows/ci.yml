@@ -15,7 +15,7 @@ jobs:
     name: Service quality
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-env
       - name: Biome
         run: pnpm --filter quota-ledger lint
@@ -26,7 +26,7 @@ jobs:
     name: Service tests
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-env
       - name: Install ripgrep
         run: brew install ripgrep
@@ -37,7 +37,7 @@ jobs:
     name: App build
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Swift build
         run: swift build --package-path src/app
       - name: Swift tests
@@ -49,7 +49,7 @@ jobs:
     name: Docs
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-node-env
       - name: Build docs
         run: pnpm docs:build
