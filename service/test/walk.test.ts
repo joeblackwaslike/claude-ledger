@@ -50,19 +50,33 @@ test("transcriptFiles lets other work run while it walks", async () => {
   setImmediate(() => {
     ranDuringWalk = !done;
   });
-  await transcriptFiles(root, 1);
+  await transcriptFiles(root, { yieldEvery: 1 });
   done = true;
   expect(ranDuringWalk).toBe(true);
 });
 
-test("transcriptFiles fails loudly when a folder cannot be read", async () => {
+const asRoot = process.getuid?.() === 0;
+
+test.skipIf(asRoot)("transcriptFiles reports an unreadable folder and keeps walking", async () => {
   put("-proj/s1/subagents/a.jsonl");
+  const other = put("-proj/s2.jsonl");
   chmodSync(join(root, "-proj", "s1"), 0);
+  const codes: string[] = [];
   try {
-    await expect(transcriptFiles(root)).rejects.toMatchObject({ code: "EACCES" });
+    const files = await transcriptFiles(root, {
+      onUnreadable: (e) => codes.push((e as { code?: string }).code ?? ""),
+    });
+    expect(files).toEqual([other]);
+    expect(codes).toEqual(["EACCES"]);
   } finally {
     chmodSync(join(root, "-proj", "s1"), 0o700);
   }
+});
+
+test.skipIf(asRoot)("transcriptFiles fails when the root itself cannot be read", async () => {
+  put("-proj/s1.jsonl");
+  chmodSync(root, 0);
+  await expect(transcriptFiles(root)).rejects.toMatchObject({ code: "EACCES" });
 });
 
 test("newestFirst orders by mtime, skips vanished files and lets other work run", async () => {
@@ -125,4 +139,43 @@ test("a failed watcher is restarted on the next run, not the next sweep", async 
   watchers[0]?.emit("error", new Error("gone"));
   await pass.run(ledger);
   expect(watchers.length).toBe(2);
+});
+
+test("a watcher error makes the next run sweep to catch up on missed changes", async () => {
+  const f = put("-proj/s1.jsonl");
+  const ledger = new Ledger(":memory:");
+  const watchers: EventEmitter[] = [];
+  const watchFn = () => {
+    const w = Object.assign(new EventEmitter(), { close() {} });
+    watchers.push(w);
+    return w;
+  };
+  const seen: string[] = [];
+  const pass = passFor(() => Date.now(), seen, watchFn);
+  pass.start();
+  watchers[0]?.emit("error", new Error("gone"));
+  await pass.run(ledger);
+  expect(seen).toEqual([f]);
+});
+
+test.skipIf(asRoot)("a failed sweep is logged and watcher-reported files still drain", async () => {
+  const ledger = new Ledger(":memory:");
+  const seen: string[] = [];
+  const logged: string[] = [];
+  let clock = Date.now();
+  const pass = transcriptPass(root, {
+    ingest: async (_l, file) => {
+      seen.push(file);
+      return 0;
+    },
+    log: (m) => logged.push(m),
+    watchFn: (() => ({ on() {}, close() {} })) as never,
+    now: () => clock,
+  });
+  pass.markDirty("/reported.jsonl");
+  chmodSync(root, 0);
+  clock += 30 * MIN;
+  await pass.run(ledger);
+  expect(seen).toEqual(["/reported.jsonl"]);
+  expect(logged).toContain("claude-ledger: sweep failed (EACCES)");
 });

@@ -37,7 +37,10 @@ export async function runCycle(ledger: Ledger, deps: CycleDeps): Promise<CycleRe
 const SWEEP_MS = 30 * 60_000;
 const RECENT_MS = 2 * 24 * 3600_000;
 const MAX_FAILURES = 3;
-const errName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
+const errName = (e: unknown) =>
+  e instanceof Error ? ((e as { code?: string }).code ?? e.name) : "unknown";
+export const logUnreadable = (log: (msg: string) => void) => (e: unknown) =>
+  log(`claude-ledger: skipped an unreadable folder (${errName(e)})`);
 
 export type PassOpts = {
   ingest: (ledger: Ledger, file: string) => Promise<number>;
@@ -64,6 +67,7 @@ export function transcriptPass(root: string, opts: PassOpts) {
         opts.log(`claude-ledger: watcher error (${errName(e)})`);
         watcher?.close();
         watcher = null;
+        lastSweep = Number.NEGATIVE_INFINITY;
       });
       warned = false;
     } catch (e) {
@@ -75,7 +79,8 @@ export function transcriptPass(root: string, opts: PassOpts) {
 
   const sweep = async (now: number) => {
     lastSweep = now;
-    for (const { f, m } of await withMtimes(await transcriptFiles(root))) {
+    const files = await transcriptFiles(root, { onUnreadable: logUnreadable(opts.log) });
+    for (const { f, m } of await withMtimes(files)) {
       if (now - m < RECENT_MS) dirty.add(f);
     }
   };
@@ -91,7 +96,13 @@ export function transcriptPass(root: string, opts: PassOpts) {
     async run(ledger: Ledger): Promise<number> {
       const now = clock();
       if (!watcher) start();
-      if (now - lastSweep >= SWEEP_MS) await sweep(now);
+      if (now - lastSweep >= SWEEP_MS) {
+        try {
+          await sweep(now);
+        } catch (e) {
+          opts.log(`claude-ledger: sweep failed (${errName(e)})`);
+        }
+      }
       const batch = [...dirty];
       dirty.clear();
       let rows = 0;

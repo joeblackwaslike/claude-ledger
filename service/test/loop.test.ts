@@ -90,7 +90,7 @@ describe("startLoop", () => {
       ledger,
       deps: deps([]),
       pass: { run: none },
-      batches: Promise.reject(new TypeError("walk")),
+      batches: Promise.reject(Object.assign(new Error("walk"), { code: "EACCES" })),
       ingestBatch: none,
       scheduler: fakeScheduler(),
       cycleMs: 1,
@@ -98,7 +98,7 @@ describe("startLoop", () => {
       log: (m) => logged.push(m),
     });
     await loop.done;
-    expect(logged).toContain("claude-ledger: backfill walk failed (TypeError)");
+    expect(logged).toContain("claude-ledger: backfill walk failed (EACCES)");
   });
 
   test("a cycle due mid-backfill runs between batches, not after the backfill", async () => {

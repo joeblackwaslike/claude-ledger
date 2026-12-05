@@ -241,23 +241,34 @@ const isGone = (e: unknown) => {
   const code = (e as { code?: string })?.code;
   return code === "ENOENT" || code === "ENOTDIR";
 };
-const entries = (dir: string, recursive = false): string[] => {
+const entries = (dir: string, recursive = false, onUnreadable?: (e: unknown) => void): string[] => {
   try {
     return readdirSync(dir, { recursive, encoding: "utf8" });
   } catch (e) {
     if (isGone(e)) return [];
-    throw e;
+    if (!onUnreadable) throw e;
+    onUnreadable(e);
+    return [];
   }
+};
+
+export type WalkOpts = {
+  /** Folders opened between turns given back to the event loop. */
+  yieldEvery?: number;
+  /** Called for a folder below the root that exists but cannot be read; the walk skips it. */
+  onUnreadable?: (e: unknown) => void;
 };
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
  * Lists `<project>/<session>.jsonl` and every transcript under `<project>/<session>/subagents`.
  * Only `subagents` is opened inside a session folder, because the rest (tool-results above all)
- * holds no transcripts and dominates the folder count. Yields to the event loop every
- * `yieldEvery` folders so the socket keeps answering during the walk.
+ * holds no transcripts and dominates the folder count. Yields to the event loop as it goes so
+ * the socket keeps answering during the walk. An unreadable root throws; an unreadable folder
+ * below it is reported and skipped.
  */
-export async function transcriptFiles(root: string, yieldEvery = 200): Promise<string[]> {
+export async function transcriptFiles(root: string, opts: WalkOpts = {}): Promise<string[]> {
+  const { yieldEvery = 200, onUnreadable = () => {} } = opts;
   const out: string[] = [];
   let opened = 0;
   const pace = async () => {
@@ -266,11 +277,12 @@ export async function transcriptFiles(root: string, yieldEvery = 200): Promise<s
   for (const project of entries(root)) {
     const dir = join(root, project);
     if (project.endsWith(".jsonl")) out.push(dir);
-    for (const e of entries(dir)) {
+    for (const e of entries(dir, false, onUnreadable)) {
       if (e.endsWith(".jsonl")) out.push(join(dir, e));
       else if (!e.includes(".")) {
         const sub = join(dir, e, "subagents");
-        for (const f of entries(sub, true)) if (f.endsWith(".jsonl")) out.push(join(sub, f));
+        for (const f of entries(sub, true, onUnreadable))
+          if (f.endsWith(".jsonl")) out.push(join(sub, f));
         await pace();
       }
     }
@@ -306,8 +318,12 @@ export async function newestFirst(
   return out.sort((a, b) => b.m - a.m).map((x) => x.f);
 }
 
-export async function backfillBatches(root: string, size = 25): Promise<string[][]> {
-  const files = await newestFirst(await transcriptFiles(root));
+export async function backfillBatches(
+  root: string,
+  onUnreadable: (e: unknown) => void,
+  size = 25,
+): Promise<string[][]> {
+  const files = await newestFirst(await transcriptFiles(root, { onUnreadable }));
   const out: string[][] = [];
   for (let i = 0; i < files.length; i += size) out.push(files.slice(i, i + size));
   return out;

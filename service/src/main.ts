@@ -10,7 +10,7 @@ import { Ledger } from "./ledger";
 import { importLegacyLedger } from "./legacy-import";
 import { acquireLock } from "./lock";
 import { openLog } from "./log";
-import { type CycleDeps, startLoop, transcriptPass } from "./loop";
+import { type CycleDeps, logUnreadable, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
 import { queueNotification } from "./outbox";
 import { QuotaPoller } from "./poller";
@@ -140,7 +140,7 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
     deps: defaultDeps(config, (l) => pass.run(l), poller, log),
     pollQuota: () => poller.pollIfDue(),
     pass,
-    batches: backfillBatches(config.transcriptsRoot),
+    batches: backfillBatches(config.transcriptsRoot, logUnreadable(log)),
     ingestBatch: async (files) => {
       for (const f of files) {
         try {
