@@ -19,6 +19,11 @@ const dayStart = (ms: number) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };
 
+const prevDayStart = (ms: number) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime();
+};
+
 const weekStart = (ms: number) => {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
@@ -34,7 +39,7 @@ export const PRESETS: Preset[] = [
     range: (now: number): Range => [now - ms, now],
   })),
   { key: "today", label: "Today", range: (now) => [dayStart(now), now] },
-  { key: "yesterday", label: "Yesterday", range: (now) => [dayStart(now) - DAY, dayStart(now)] },
+  { key: "yesterday", label: "Yesterday", range: (now) => [prevDayStart(now), dayStart(now)] },
   { key: "week", label: "This week", range: (now) => [weekStart(now), now] },
 ];
 
@@ -83,7 +88,9 @@ export function parseRange(text: string, now: number): Range | null {
   const rel = REL_RE.exec(t);
   if (rel) {
     const unit = UNIT_MS[(rel[2] ?? "")[0] ?? ""];
-    return unit === undefined ? null : [now - Number(rel[1]) * unit, now];
+    if (unit === undefined) return null;
+    const from = now - Number(rel[1]) * unit;
+    return Number.isNaN(new Date(from).getTime()) ? null : [from, now];
   }
   const preset = PRESETS.find((p) => p.label.toLowerCase() === t);
   if (preset) return preset.range(now);

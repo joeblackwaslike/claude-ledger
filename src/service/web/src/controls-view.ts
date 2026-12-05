@@ -3,10 +3,15 @@ import { esc, stamp } from "./format";
 import { PRESETS, parseRange, shift } from "./range";
 import { COLUMNS, type Column, type ViewState } from "./state";
 
-export type ControlsModel = { state: ViewState; projects: (string | null)[] };
+export type ControlsModel = {
+  state: ViewState;
+  projects: (string | null)[];
+  projectsError: boolean;
+};
 type Open = "range" | "filters" | null;
 
-const NO_PROJECT = "(no project)";
+/** The project name the service and the page both use for sessions that have no project. */
+export const NO_PROJECT = "(no project)";
 const FILTER_LABELS: Record<Column, string> = {
   startup: "Startup tokens",
   cacheWrite: "Cache write",
@@ -49,13 +54,14 @@ export function mountControls(
   host: HTMLElement,
   get: () => ControlsModel,
   set: (patch: Partial<ViewState>) => void,
+  retryProjects: () => void,
 ): () => void {
   let open: Open = null;
   let bad = false;
   let focusRange = false;
 
   const render = () => {
-    const { state: s, projects } = get();
+    const { state: s, projects, projectsError } = get();
     const opts = projects
       .map((p) => (p === null ? NO_PROJECT : p))
       .map(
@@ -66,7 +72,11 @@ export function mountControls(
       opts.unshift(`<option value="${esc(s.project)}" selected>${esc(s.project)}</option>`);
     const kept = focusSnapshot(host);
     host.innerHTML = `${rangeHtml(s, open === "range", bad)}
-<select class="project" aria-label="Project"><option value="">All projects</option>${opts.join("")}</select>
+<select class="project" aria-label="Project"><option value="">All projects</option>${opts.join("")}</select>${
+      projectsError
+        ? `<span class="note err" role="status">Couldn't load the project list. <button type="button" data-retry-projects="1">Retry</button></span>`
+        : ""
+    }
 ${seg("kind", s.kind, [
   ["session", "Sessions"],
   ["subagent", "Subagents"],
@@ -117,6 +127,7 @@ ${filtersHtml(s, open === "filters")}`;
       focusRange = open === "range";
       return render();
     }
+    if (d.retryProjects) return retryProjects();
     if (d.kind) return set({ kind: d.kind as ViewState["kind"], sel: null });
     if (d.sort) return set({ sort: d.sort as ViewState["sort"] });
     if (d.clear) return set({ filters: {} });

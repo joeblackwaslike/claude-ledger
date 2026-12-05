@@ -1,6 +1,6 @@
 import type { StartupRow } from "../../src/startup/list";
 import type { Breakdown, Progress } from "../../src/startup/types";
-import { getJson } from "./api";
+import { failureText, getJson } from "./api";
 import {
   byTokensDesc,
   cardOrder,
@@ -177,9 +177,10 @@ export function mountPane(host: HTMLElement) {
         timer = setTimeout(() => void fetchOnce(mine, k0), pollDelay);
       } else
         phase = { kind: "error", message: r.body.error ?? `The service answered ${r.status}.` };
-    } catch {
+    } catch (e) {
       if (mine !== run) return;
-      phase = { kind: "error", message: "Can't reach the Claude Ledger service." };
+      console.error("Breakdown request failed", e);
+      phase = { kind: "error", message: failureText(e) };
     }
     paint();
   }

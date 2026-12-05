@@ -1,6 +1,12 @@
-import { getJson, type ProjectsResponse, type StartupResponse } from "./api";
+import {
+  failureText,
+  getJson,
+  type ProjectsResponse,
+  ResponseError,
+  type StartupResponse,
+} from "./api";
 import { mountPane } from "./breakdown-view";
-import { mountControls } from "./controls-view";
+import { mountControls, NO_PROJECT } from "./controls-view";
 import { focusSnapshot, restoreFocus } from "./focus";
 import { esc } from "./format";
 import { renderList } from "./list-view";
@@ -12,7 +18,7 @@ let state: ViewState = decodeHash(location.hash);
 let projects: (string | null)[] = [];
 let data: StartupResponse | null = null;
 let dataKey = "";
-let dataKind: ViewState["kind"] = state.kind;
+let projectsError = false;
 let error: string | null = null;
 let loading = false;
 let seq = 0;
@@ -36,13 +42,20 @@ function go(next: ViewState) {
 
 const renderControls = mountControls(
   el("controls"),
-  () => ({ state, projects }),
+  () => ({ state, projects, projectsError }),
   (patch) => go({ ...state, ...patch }),
+  () => void loadProjects().then(render),
 );
+
+const selectedRowOf = () =>
+  state.sel === null ? null : ((data?.rows ?? []).find((r) => rowKey(r) === state.sel) ?? null);
+
+const shownProject = (selectedRow: { project: string | null } | null) =>
+  selectedRow ? (selectedRow.project ?? NO_PROJECT) : state.project;
 
 function crumbs(selectedRow: { project: string | null } | null) {
   const parts = [`<button type="button" class="crumb" data-crumb="startup">Startup</button>`];
-  const project = selectedRow ? (selectedRow.project ?? "(no project)") : state.project;
+  const project = shownProject(selectedRow);
   if (project !== null)
     parts.push(`<button type="button" class="crumb" data-crumb="project">${esc(project)}</button>`);
   if (state.sel !== null) parts.push(`<span class="mono">${esc(short(state.sel))}</span>`);
@@ -52,8 +65,7 @@ function crumbs(selectedRow: { project: string | null } | null) {
 function render() {
   const all = data?.rows ?? [];
   const rows = applyFilters(all.slice(), state);
-  const selectedRow =
-    state.sel === null ? null : (all.find((r) => rowKey(r) === state.sel) ?? null);
+  const selectedRow = selectedRowOf();
   crumbs(selectedRow);
   renderControls();
   const list = el("list");
@@ -71,7 +83,7 @@ async function load(s: ViewState) {
     q.set("to", s.to);
   }
   if (s.project !== null) q.set("project", s.project);
-  if (dataKind !== s.kind) {
+  if (queryKey(s) !== dataKey) {
     data = null;
     dataKey = "";
   }
@@ -88,7 +100,6 @@ async function load(s: ViewState) {
     }
     error = null;
     data = r.body;
-    dataKind = s.kind;
     const loaded =
       s.from === null
         ? {
@@ -103,9 +114,10 @@ async function load(s: ViewState) {
       history.replaceState(null, "", `#${encodeHash(state)}`);
     }
     dataKey = queryKey(loaded);
-  } catch {
+  } catch (e) {
     if (mine !== seq) return;
-    error = "Can't reach the Claude Ledger service.";
+    console.error("Startup list request failed", e);
+    error = failureText(e);
     data = null;
     dataKey = "";
   } finally {
@@ -132,7 +144,7 @@ el("crumbs").addEventListener("click", (ev) => {
     location.hash = encodeHash({
       ...state,
       sel: null,
-      ...(c === "startup" ? { project: null } : {}),
+      project: c === "startup" ? null : shownProject(selectedRowOf()),
     });
 });
 
@@ -143,11 +155,19 @@ el("list").addEventListener("click", (ev) => {
 
 window.addEventListener("hashchange", () => void sync());
 
-void (async () => {
+async function loadProjects() {
   try {
-    projects = (await getJson<ProjectsResponse>("projects")).body.projects ?? [];
-  } catch {
-    projects = [];
+    const r = await getJson<ProjectsResponse>("projects");
+    if (r.status !== 200) throw new ResponseError(r.status);
+    projects = r.body.projects ?? [];
+    projectsError = false;
+  } catch (e) {
+    console.error("Project list request failed", e);
+    projectsError = true;
   }
+}
+
+void (async () => {
+  await loadProjects();
   await sync();
 })();
