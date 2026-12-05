@@ -78,6 +78,13 @@ final class LedgerSchemeHandlerTests: XCTestCase {
         XCTAssertEqual(task.text, #"{"error":"service unreachable"}"#)
     }
 
+    func testAnswers502WithADistinctBodyForAnInvalidServiceResponse() async throws {
+        let server = try SlowServer(delay: 0, body: "{}", status: 0)
+        let task = await get("ledger://app/api/startup?x=1", socket: server.path)
+        XCTAssertEqual(task.responses.first?.statusCode, 502)
+        XCTAssertEqual(task.text, #"{"error":"invalid service response"}"#)
+    }
+
     func testAnswers404ForTraversal() async {
         let task = await get("ledger://app/api/startup%3Fx/../../y", socket: "/tmp/none.sock")
         XCTAssertEqual(task.responses.first?.statusCode, 404)
@@ -118,7 +125,7 @@ final class LedgerSchemeHandlerTests: XCTestCase {
     }
 
     func testStopCancelsTheSocketTaskAndSuppressesItsReply() async throws {
-        let server = try SlowServer(delay: 0.3, body: "{}")
+        let server = try SlowServer(delay: 3, body: "{}")
         let handler = LedgerSchemeHandler(webRoot: root, client: ServiceClient(socketPath: server.path))
         let web = WKWebView()
         let stopped = FakeTask(URL(string: "ledger://app/api/startup"))
@@ -127,6 +134,9 @@ final class LedgerSchemeHandlerTests: XCTestCase {
         while server.requests == 0 { await Task.yield() }
         handler.webView(web, stop: stopped)
         XCTAssertEqual(handler.inflightCount, 0)
+        let deadline = Date().addingTimeInterval(2)
+        while server.disconnects == 0, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(server.disconnects, 1, "the server saw the client hang up before its delayed reply")
 
         let later = FakeTask(URL(string: "ledger://app/api/startup"))
         let done = expectation(description: "later task ended")

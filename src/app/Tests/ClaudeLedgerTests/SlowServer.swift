@@ -7,12 +7,20 @@ final class SlowServer {
     private let lock = NSLock()
     private var served = 0
     private var heads: [String] = []
+    private var dropped = 0
 
     /// How many requests have been accepted so far.
     var requests: Int {
         lock.lock()
         defer { lock.unlock() }
         return served
+    }
+
+    /// How many clients hung up while the server was still waiting to reply.
+    var disconnects: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return dropped
     }
 
     /// The raw text of every request received, in order.
@@ -48,7 +56,17 @@ final class SlowServer {
                 served += 1
                 heads.append(String(decoding: buf.prefix(max(0, count)), as: UTF8.self))
                 lock.unlock()
-                Thread.sleep(forTimeInterval: delay)
+                var watch = pollfd(fd: client, events: Int16(POLLIN), revents: 0)
+                if poll(&watch, 1, Int32(delay * 1000)) > 0 {
+                    var probe: UInt8 = 0
+                    if read(client, &probe, 1) <= 0 {
+                        lock.lock()
+                        dropped += 1
+                        lock.unlock()
+                        close(client)
+                        continue
+                    }
+                }
                 let isPost = String(decoding: buf.prefix(max(0, count)), as: UTF8.self).hasPrefix("POST")
                 _ = (failPosts && isPost ? failure : reply).withCString { write(client, $0, strlen($0)) }
                 close(client)

@@ -13,9 +13,10 @@ final class DashboardWindowController {
         self.makeWindow = makeWindow
     }
 
-    /// Shows the dashboard window, creating it on first call.
+    /// Shows the dashboard window, creating it on first call. Reopening a hidden window reloads its page so the data is current; the view state returns from the URL hash.
     func show() {
         let window = window ?? makeWindow()
+        if self.window != nil, !window.isVisible { (window.contentView as? WKWebView)?.reload() }
         self.window = window
         NSApplication.shared.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)

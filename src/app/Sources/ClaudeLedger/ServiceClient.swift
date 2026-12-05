@@ -1,7 +1,46 @@
 import Foundation
 
+/// A failed service call. `kind` separates a connection that never worked from a reply that could not be understood.
 struct ServiceError: Error, CustomStringConvertible {
+    enum Kind { case connection, invalidResponse }
+
     let description: String
+    var kind: Kind = .connection
+}
+
+/// Holds the descriptor of one in-flight round trip so cancellation can shut it down without ever closing it twice.
+private final class SocketGuard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var fd: Int32 = -1
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func adopt(_ descriptor: Int32) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !cancelled else { return false }
+        fd = descriptor
+        return true
+    }
+
+    func cancel() {
+        lock.lock()
+        defer { lock.unlock() }
+        cancelled = true
+        if fd >= 0 { shutdown(fd, SHUT_RDWR) }
+    }
+
+    func release() {
+        lock.lock()
+        defer { lock.unlock() }
+        if fd >= 0 { close(fd) }
+        fd = -1
+    }
 }
 
 struct ServiceClient {
@@ -35,20 +74,29 @@ struct ServiceClient {
         return reply.body
     }
 
-    /// One round trip to the service that reports the reply's status, content type and body as they came, without throwing on a non-2xx status.
+    /// One round trip to the service that reports the reply's status, content type and body as they came, without throwing on a non-2xx status. Cancelling the caller shuts the socket down, which unblocks the round trip at once.
     func send(_ method: String, _ path: String, body: Data?) async throws -> (status: Int, contentType: String, body: Data) {
         let socketPath = socketPath
-        return try await Task.detached {
-            try Self.roundTrip(socketPath: socketPath, method: method, path: path, body: body)
-        }.value
+        let guardian = SocketGuard()
+        return try await withTaskCancellationHandler {
+            try await Task.detached {
+                try Self.roundTrip(socketPath: socketPath, method: method, path: path, body: body, guardian: guardian)
+            }.value
+        } onCancel: {
+            guardian.cancel()
+        }
     }
 
     private static func roundTrip(
-        socketPath: String, method: String, path: String, body: Data?
+        socketPath: String, method: String, path: String, body: Data?, guardian: SocketGuard
     ) throws -> (status: Int, contentType: String, body: Data) {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw ServiceError(description: "socket() failed: \(errno)") }
-        defer { close(fd) }
+        guard guardian.adopt(fd) else {
+            close(fd)
+            throw CancellationError()
+        }
+        defer { guardian.release() }
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
         var timeout = timeval(tv_sec: ServiceClient.replyTimeoutSeconds, tv_usec: 0)
@@ -91,17 +139,18 @@ struct ServiceClient {
             if n == 0 { break }
             response.append(buf, count: n)
         }
+        if guardian.isCancelled { throw CancellationError() }
         return try parseReply(response)
     }
 
     static func parseReply(_ response: Data) throws -> (status: Int, contentType: String, body: Data) {
         let sep = Data("\r\n\r\n".utf8)
-        guard let range = response.range(of: sep) else { throw ServiceError(description: "malformed response") }
+        guard let range = response.range(of: sep) else { throw ServiceError(description: "malformed response", kind: .invalidResponse) }
         let head = String(decoding: response[..<range.lowerBound], as: UTF8.self)
         let body = response[range.upperBound...]
         let lines = head.components(separatedBy: "\r\n")
         let status = lines[0].split(separator: " ").dropFirst().first.flatMap { Int($0) } ?? 0
-        guard status > 0 else { throw ServiceError(description: "malformed status line") }
+        guard status > 0 else { throw ServiceError(description: "malformed status line", kind: .invalidResponse) }
         let contentType = lines.dropFirst()
             .first { $0.lowercased().hasPrefix("content-type:") }
             .map { String($0.dropFirst("content-type:".count)).trimmingCharacters(in: .whitespaces) }
@@ -116,10 +165,10 @@ struct ServiceClient {
         let crlf = Data("\r\n".utf8)
         while let line = rest.range(of: crlf) {
             let sizeText = String(decoding: rest[..<line.lowerBound], as: UTF8.self)
-            guard let size = Int(sizeText.split(separator: ";")[0], radix: 16) else { throw ServiceError(description: "bad chunk") }
+            guard let size = Int(sizeText.split(separator: ";")[0], radix: 16) else { throw ServiceError(description: "bad chunk", kind: .invalidResponse) }
             if size == 0 { break }
             let start = line.upperBound
-            guard rest.distance(from: start, to: rest.endIndex) >= size + 2 else { throw ServiceError(description: "short chunk") }
+            guard rest.distance(from: start, to: rest.endIndex) >= size + 2 else { throw ServiceError(description: "short chunk", kind: .invalidResponse) }
             out.append(rest[start..<rest.index(start, offsetBy: size)])
             rest = rest[rest.index(start, offsetBy: size + 2)...]
         }

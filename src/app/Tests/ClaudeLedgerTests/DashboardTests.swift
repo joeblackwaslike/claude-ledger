@@ -154,4 +154,32 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(built, 1)
         first?.orderOut(nil)
     }
+
+    @MainActor
+    func testReopeningAHiddenWindowReloadsThePage() {
+        _ = NSApplication.shared
+        let web = ReloadCountingWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = web
+        let controller = DashboardWindowController(makeWindow: { window })
+        controller.show()
+        XCTAssertEqual(web.reloads, 0)
+        window.orderOut(nil)
+        controller.show()
+        XCTAssertEqual(web.reloads, 1)
+        controller.show()
+        XCTAssertEqual(web.reloads, 1)
+        window.orderOut(nil)
+    }
+}
+
+private final class ReloadCountingWebView: WKWebView {
+    var reloads = 0
+
+    @discardableResult
+    override func reload() -> WKNavigation? {
+        reloads += 1
+        return nil
+    }
 }

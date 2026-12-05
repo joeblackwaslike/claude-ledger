@@ -226,13 +226,32 @@ describe("BreakdownJobs", () => {
   });
 
   test("an outdated profile is rebuilt before it is served", async () => {
-    await done("s9");
+    const fresh = await done("s9");
+    const row = ledger.db
+      .query("SELECT profile, model FROM startup_profiles WHERE session_id = 's9'")
+      .get() as { profile: string; model: string };
+    const stale = JSON.parse(row.profile) as LoadedProfile;
+    stale.pieces.push({
+      hash: "stale-piece",
+      kind: "tool",
+      group: "Tool definitions",
+      label: "StaleTool",
+    });
+    stale.configHash = "stale-config";
+    for (const hash of ["stale-piece", "stale-config"])
+      ledger.db
+        .query("INSERT INTO block_counts (hash, model, tokens, counted_at) VALUES (?, ?, ?, ?)")
+        .run(hash, row.model, 999_999, new Date().toISOString());
     ledger.db
-      .query("UPDATE startup_profiles SET version = ? WHERE session_id = 's9'")
-      .run(PROFILE_VERSION - 1);
+      .query("UPDATE startup_profiles SET profile = ?, version = ? WHERE session_id = 's9'")
+      .run(JSON.stringify(stale), PROFILE_VERSION - 1);
+
     const j = jobs();
     expect(j.get("s9", null).state).toBe("running");
-    expect((await settle(j, "s9")).state).toBe("done");
+    const served = await settle(j, "s9");
+    if (served.state !== "done") throw new Error(`expected done, got ${served.state}`);
+    expect(JSON.stringify(served.breakdown)).not.toContain("StaleTool");
+    expect(served.breakdown).toEqual(fresh);
     expect(
       ledger.db.query("SELECT version FROM startup_profiles WHERE session_id = 's9'").get(),
     ).toEqual({ version: PROFILE_VERSION });
