@@ -188,18 +188,24 @@ describe("classifyEntries plugin manifests", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("throws on a malformed manifest", () => {
+  test("treats a malformed manifest as an absent plugin", () => {
     const home = fakeHome();
     writeFileSync(manifest(home), "{");
-    expect(() => classifyEntries(entry, home)).toThrow(SyntaxError);
+    expect(classifyEntries(entry, home)[0]).toMatchObject({
+      kind: "skill",
+      source: "plugin · plugin-a",
+    });
     rmSync(home, { recursive: true, force: true });
   });
 
-  test("throws on an unreadable manifest", () => {
+  test("treats an unreadable manifest as an absent plugin", () => {
     const home = fakeHome();
     chmodSync(manifest(home), 0o000);
     try {
-      expect(() => classifyEntries(entry, home)).toThrow(/EACCES/);
+      expect(classifyEntries(entry, home)[0]).toMatchObject({
+        kind: "skill",
+        source: "plugin · plugin-a",
+      });
     } finally {
       chmodSync(manifest(home), 0o644);
       rmSync(home, { recursive: true, force: true });

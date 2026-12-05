@@ -48,15 +48,14 @@ function readNames(dir: string): string[] {
 }
 
 function readManifest(root: string): { name?: unknown } | null {
-  let text: string;
   try {
-    text = readFileSync(`${root}/.claude-plugin/plugin.json`, "utf8");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw e;
+    const manifest: unknown = JSON.parse(
+      readFileSync(`${root}/.claude-plugin/plugin.json`, "utf8"),
+    );
+    return manifest && typeof manifest === "object" ? manifest : null;
+  } catch {
+    return null;
   }
-  const manifest: unknown = JSON.parse(text);
-  return manifest && typeof manifest === "object" ? manifest : null;
 }
 
 function pluginRoots(home: string): PluginRoot[] {
