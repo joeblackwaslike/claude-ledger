@@ -44,6 +44,7 @@ export type LoadedProfile = StoredProfile & {
   recorded: number | null;
   file: string | null;
   ts: string | null;
+  current: boolean;
 };
 
 const DEFAULT_LIMIT = 200;
@@ -365,7 +366,7 @@ export function loadProfile(
 ): LoadedProfile | null {
   const r = ledger.db
     .query(
-      "SELECT file, status, model, recorded, ts, profile FROM startup_profiles WHERE session_id = ? AND agent_id = ?",
+      "SELECT file, status, model, recorded, ts, profile, version FROM startup_profiles WHERE session_id = ? AND agent_id = ?",
     )
     .get(sessionId, agentId ?? "") as {
     file: string | null;
@@ -374,6 +375,7 @@ export function loadProfile(
     recorded: number | null;
     ts: string | null;
     profile: string | null;
+    version: number | null;
   } | null;
   if (!r) return null;
   const live = ledger.db
@@ -393,5 +395,6 @@ ORDER BY u.ts LIMIT 1`,
     recorded: live ? live.recorded : r.recorded,
     file: r.file,
     ts: r.ts,
+    current: r.version === PROFILE_VERSION,
   };
 }

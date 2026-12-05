@@ -7,7 +7,12 @@ import { Ledger } from "../src/ledger";
 import { assemble, BreakdownJobs, neededHashes } from "../src/startup/breakdown";
 import { cachedCount } from "../src/startup/costs";
 import { CountFailed, type CountFn, type CountRequest, NoToken } from "../src/startup/count-tokens";
-import { type LoadedProfile, loadProfile, profilePass } from "../src/startup/profile";
+import {
+  type LoadedProfile,
+  loadProfile,
+  PROFILE_VERSION,
+  profilePass,
+} from "../src/startup/profile";
 import type { Breakdown } from "../src/startup/types";
 
 const fixtures = `${import.meta.dir}/fixtures/startup`;
@@ -118,6 +123,7 @@ function profileOf(over: Partial<LoadedProfile> = {}): LoadedProfile {
     },
     configHash: "cfg",
     status: "ok",
+    current: true,
     model: "m",
     recorded: 1000,
     file: null,
@@ -217,6 +223,30 @@ describe("BreakdownJobs", () => {
     expect(made).toBe(1);
     expect(r.state).toBe("done");
     expect(j.get("s1", null).state).toBe("done");
+  });
+
+  test("an outdated profile is rebuilt before it is served", async () => {
+    await done("s9");
+    ledger.db
+      .query("UPDATE startup_profiles SET version = ? WHERE session_id = 's9'")
+      .run(PROFILE_VERSION - 1);
+    const j = jobs();
+    expect(j.get("s9", null).state).toBe("running");
+    expect((await settle(j, "s9")).state).toBe("done");
+    expect(
+      ledger.db.query("SELECT version FROM startup_profiles WHERE session_id = 's9'").get(),
+    ).toEqual({ version: PROFILE_VERSION });
+  });
+
+  test("an outdated profile that cannot be rebuilt is served after one try", async () => {
+    await done("s8");
+    ledger.db
+      .query("UPDATE startup_profiles SET version = ? WHERE session_id = 's8'")
+      .run(PROFILE_VERSION - 1);
+    rmSync(join(dir, "projects", "p", "s8.jsonl"));
+    const j = jobs();
+    expect((await settle(j, "s8")).state).toBe("done");
+    expect(j.get("s8", null).state).toBe("done");
   });
 
   test("done at once from the cache without a client", async () => {

@@ -174,6 +174,7 @@ const keyOf = (sessionId: string, agentId: string | null) => `${sessionId}\0${ag
 export class BreakdownJobs {
   private readonly running = new Map<string, Progress>();
   private readonly failed = new Map<string, string>();
+  private readonly refreshed = new Set<string>();
   private active = 0;
   private readonly waiting: (() => void)[] = [];
 
@@ -197,10 +198,10 @@ export class BreakdownJobs {
     const progress = this.running.get(k);
     if (progress) return { state: "running", progress };
     const profile = loadProfile(this.o.ledger, sessionId, agentId);
-    if (profile) {
+    if (profile && (profile.current || this.refreshed.has(k))) {
       const breakdown = fromCache(this.o.ledger, sessionId, agentId, profile);
       if (breakdown) return { state: "done", breakdown };
-    } else if (!this.hasStartupRow(sessionId, agentId)) return { state: "unknown" };
+    } else if (!profile && !this.hasStartupRow(sessionId, agentId)) return { state: "unknown" };
     const started: Progress = { done: 0, total: 0 };
     this.running.set(k, started);
     void this.run(k, sessionId, agentId, started);
@@ -231,11 +232,14 @@ export class BreakdownJobs {
   private async run(k: string, sessionId: string, agentId: string | null, progress: Progress) {
     await this.acquire();
     try {
-      if (!loadProfile(this.o.ledger, sessionId, agentId))
+      if (!loadProfile(this.o.ledger, sessionId, agentId)?.current) {
+        this.refreshed.add(k);
         await profileOne(this.o.ledger, sessionId, agentId, this.o);
+      }
       const profile = loadProfile(this.o.ledger, sessionId, agentId);
       if (!profile) throw new CountFailed("profile unavailable");
-      if (profile.status === "ok") {
+      const kept = !profile.current && fromCache(this.o.ledger, sessionId, agentId, profile);
+      if (profile.status === "ok" && !kept) {
         const plan = await this.matchingPlan(profile, sessionId, agentId);
         await this.measure(plan, this.o.count(), progress);
         await this.confirmCounted(sessionId, agentId);
