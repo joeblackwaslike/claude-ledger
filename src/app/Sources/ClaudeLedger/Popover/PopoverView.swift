@@ -75,6 +75,7 @@ struct PopoverView: View {
             incidentCount: popover.payload?.incidents.open ?? 0,
             isPaused: popover.payload?.pausedUntil != nil,
             incidentSummary: popover.payload?.incidents.summary,
+            onDashboard: { DashboardWindowController.shared.show() },
             onSettings: { SettingsWindowController.shared.show(model: model) },
             onPause: { choice in Task { await model.pause(choice) } }
         )

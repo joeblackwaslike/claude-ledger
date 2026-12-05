@@ -22,6 +22,7 @@ struct FooterView: View {
     let incidentCount: Int
     let isPaused: Bool
     let incidentSummary: String?
+    let onDashboard: () -> Void
     let onSettings: () -> Void
     let onPause: (PauseChoice) -> Void
 
@@ -45,6 +46,10 @@ struct FooterView: View {
                 .help(incidentSummary ?? "No incidents")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(incidentCount == 1 ? "1 active alert" : "\(incidentCount) active alerts")
+            Button(action: onDashboard) { Image(systemName: "rectangle.split.2x1") }
+                .buttonStyle(FooterIconStyle())
+                .help("Open dashboard")
+                .accessibilityLabel("Open dashboard")
             gearMenu
         }
     }
