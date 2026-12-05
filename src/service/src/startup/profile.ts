@@ -14,7 +14,7 @@ import { asLoadedFor, extractPieces, hashPiece } from "./pieces";
 import { rebuildFirstRequest, scanHead } from "./request";
 import type { Piece, ProfileStatus } from "./types";
 
-export const PROFILE_VERSION = 3;
+export const PROFILE_VERSION = 4;
 
 export type { ProfileStatus };
 
