@@ -1,0 +1,41 @@
+{
+  "name": "claude-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "macOS menu bar app that shows Claude Code quota left and where the rest went",
+  "author": "Joe Black <joeblackwaslike@gmail.com>",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "pnpm --filter quota-ledger test",
+    "typecheck": "pnpm --filter quota-ledger typecheck",
+    "lint": "pnpm --filter quota-ledger lint",
+    "lint:fix": "pnpm --filter quota-ledger lint:fix",
+    "check": "pnpm --filter quota-ledger check",
+    "commit": "cz",
+    "docs:start": "pnpm --filter claude-ledger-docs start",
+    "docs:build": "pnpm --filter claude-ledger-docs build",
+    "docs:serve": "pnpm --filter claude-ledger-docs serve",
+    "docs:clear": "pnpm --filter claude-ledger-docs clear",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.0.2",
+    "@commitlint/config-conventional": "^21.0.2",
+    "commitizen": "^4.3.1",
+    "cz-conventional-changelog": "^3.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2"
+  },
+  "lint-staged": {
+    "src/service/**/*.{ts,json}": [
+      "pnpm --filter quota-ledger exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true"
+    ]
+  },
+  "config": {
+    "commitizen": {
+      "path": "cz-conventional-changelog"
+    }
+  },
+  "packageManager": "pnpm@11.0.8"
+}
