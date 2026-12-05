@@ -227,7 +227,7 @@ These are new: the process watcher, config measurement, findings, incidents with
 - The Bun version is pinned, the service is compiled before signing, and it is signed with hardened runtime and a timestamp before the app is signed. The spike finds the smallest set of entitlements the compiled binary needs by running it, without assuming `allow-jit` alone is enough. A quarantined, notarized build then launches on a clean Mac.
 - The service reads the Keychain item with no prompt, with the service as the caller, on a fresh install with credentials Claude Code just created, and again after Claude Code refreshes the token.
 - `fetch()` from the dashboard page to the scheme handler works for a relative GET and a JSON POST.
-- `claude auth login` completes from the app. If it falls back to a code the user must paste, the app runs it in a pseudo-terminal and shows a field for the code.
+- `claude auth login` completes from the app. The app runs it once, in a pseudo-terminal, so a code can still be pasted if the browser hand-back fails. It prints "Paste code here if prompted" on every run, so that line triggers nothing. The dropdown shows a waiting line with an optional code field and Cancel, and clears when the process exits.
 
 **Where the work happens.** First create `joeblackwaslike/claude-ledger` as a private repo, move the service with its history and the docs into it, and do all later work there. It stays private until v1 works on a clean Mac. Making it public is Joe's call at launch.
 

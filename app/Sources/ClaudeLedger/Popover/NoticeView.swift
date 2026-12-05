@@ -21,16 +21,16 @@ struct NoticeView: View {
     }
 
     var isVisible: Bool {
-        needsSignIn || signIn.needsCode || !signIn.output.isEmpty || translocated || model.serviceState != .running
+        needsSignIn || signIn.inProgress || signIn.failed || translocated || model.serviceState != .running
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s2) {
-            if needsSignIn {
+            if needsSignIn && !signIn.inProgress {
                 Text(Format.stateLine(model.quota, now: Date())).foregroundStyle(Theme.warn)
                 Button("Sign in") { model.signIn.start() }
             }
-            SignInView(signIn: signIn) { Task { await model.promptForCode() } }
+            SignInView(signIn: signIn)
             ServiceActionsView(model: model)
         }
         .font(Theme.sm)
@@ -65,15 +65,30 @@ struct ServiceActionsView: View {
     }
 }
 
+/// Sign-in progress: a waiting line with an optional code field while the login runs, the tail of its output if it fails.
 struct SignInView: View {
     @ObservedObject var signIn: SignIn
-    let onEnterCode: () -> Void
+    @State private var code = ""
 
     var body: some View {
-        if !signIn.output.isEmpty { Text(String(signIn.output.suffix(300))).foregroundStyle(Theme.ink2) }
-        if signIn.needsCode {
-            Button("Enter code…") { onEnterCode() }
+        if signIn.inProgress {
+            Text("Finish signing in in your browser. This closes by itself when you're done.").foregroundStyle(Theme.ink2)
+            HStack {
+                TextField("Browser showed a code? Paste it here", text: $code)
+                    .onSubmit(send)
+                Button("Submit", action: send).disabled(code.isEmpty)
+                Button("Cancel") { signIn.cancel() }
+            }
+        } else if signIn.failed {
+            Text("Sign-in didn't finish.").foregroundStyle(Theme.warn)
+            Text(String(signIn.output.suffix(300))).foregroundStyle(Theme.ink2)
+            Button("Try again") { signIn.start() }
         }
+    }
+
+    private func send() {
+        signIn.submit(code: code.trimmingCharacters(in: .whitespacesAndNewlines))
+        code = ""
     }
 }
 

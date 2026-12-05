@@ -39,7 +39,7 @@ final class ModelTests: XCTestCase {
     @MainActor
     func testPollsFromLaunchWithoutTheMenuBeingShown() async throws {
         let server = try SlowServer(delay: 0, body: Self.liveStatus)
-        let model = Model(client: ServiceClient(socketPath: server.path), codeProvider: { nil }, pollAtLaunch: true)
+        let model = Model(client: ServiceClient(socketPath: server.path), pollAtLaunch: true)
         for _ in 0..<50 where model.title.text != "5h 21%" {
             try await Task.sleep(nanoseconds: 100_000_000)
         }

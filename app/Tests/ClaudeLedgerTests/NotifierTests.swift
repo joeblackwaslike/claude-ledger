@@ -38,7 +38,7 @@ final class NotifierTests: XCTestCase {
     """#
 
     private func model(_ server: SlowServer, _ poster: FakePoster) -> Model {
-        Model(client: ServiceClient(socketPath: server.path), codeProvider: { nil }, poster: poster)
+        Model(client: ServiceClient(socketPath: server.path), poster: poster)
     }
 
     func testOneTickPostsBothItemsAndAcksBothIds() async throws {
@@ -119,7 +119,7 @@ final class NotifierTests: XCTestCase {
 
     func testUnreachableServiceDoesNothingAndDoesNotCrash() async {
         let poster = FakePoster(state: .notDetermined)
-        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), codeProvider: { nil }, poster: poster)
+        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), poster: poster)
         await model.deliverNotifications()
         XCTAssertEqual(poster.requests, 0)
         XCTAssertTrue(poster.posted.isEmpty)
@@ -153,7 +153,7 @@ final class NotifierTests: XCTestCase {
         let combined = "{\"items\":[{\"id\":9,\"ts\":\"t\",\"kind\":\"pace\",\"title\":\"Claude Ledger: spending fast\",\"body\":\"b\"}]," + live.dropFirst()
         let server = try SlowServer(delay: 0, body: combined)
         let poster = HangingPoster()
-        let model = Model(client: ServiceClient(socketPath: server.path), codeProvider: { nil }, poster: poster)
+        let model = Model(client: ServiceClient(socketPath: server.path), poster: poster)
         await model.tick()
         XCTAssertEqual(model.title.text, "5h 21%")
         model.title = .placeholder

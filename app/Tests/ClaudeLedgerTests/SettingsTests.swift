@@ -45,7 +45,7 @@ final class SettingsTests: XCTestCase {
 
     func testSettingsWindowOpensTallEnoughToShowItsSections() {
         let poster = FakePoster(state: .authorized)
-        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), codeProvider: { nil }, poster: poster)
+        let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), poster: poster)
         let settings = SettingsModel(
             login: LoginProvider(status: { .notRegistered }, register: {}, unregister: {}),
             poster: poster

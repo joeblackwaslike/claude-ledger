@@ -198,22 +198,16 @@ final class Model: ObservableObject {
     let signIn = SignIn()
     let popover: PopoverModel
 
-    private let codeProvider: () async -> String?
     private let poster: NotificationPosting
 
     init(
         client: ServiceClient = ServiceClient(),
-        codeProvider: @escaping () async -> String? = CodeAlert.ask,
         poster: NotificationPosting = SystemNotificationPoster(),
         pollAtLaunch: Bool = false
     ) {
         self.client = client
         self.poster = poster
         self.popover = PopoverModel(client: client)
-        self.codeProvider = codeProvider
-        signIn.onNeedsCode = { [weak self] in
-            Task { await self?.promptForCode() }
-        }
         signIn.onComplete = { [weak self] ok in
             guard ok else { return }
             Task { await self?.refreshAfterSignIn() }
@@ -335,11 +329,6 @@ final class Model: ObservableObject {
     func refreshAfterSignIn() async {
         _ = try? await client.post("/quota/refresh", json: Data("{}".utf8))
         await refresh()
-    }
-
-    func promptForCode() async {
-        guard let code = await codeProvider(), !code.isEmpty else { return }
-        signIn.submit(code: code)
     }
 
     func pause(_ choice: PauseChoice) async {
