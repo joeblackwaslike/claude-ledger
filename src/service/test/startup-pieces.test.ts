@@ -54,9 +54,45 @@ describe("rebuildFirstRequest", () => {
     expect(rebuildFirstRequest(await linesOf("no-request.jsonl"))).toBeNull();
   });
 
+  test("throws on a malformed record instead of reporting it as absent", async () => {
+    const lines = await linesOf("session.jsonl");
+    const corrupt = (field: string, value: string) =>
+      lines.map((l) =>
+        l.includes('"type":"api-request"')
+          ? JSON.stringify({ ...JSON.parse(l), [field]: value })
+          : l,
+      );
+    expect(() => rebuildFirstRequest(corrupt("params", "{"))).toThrow(SyntaxError);
+    expect(() => rebuildFirstRequest(corrupt("tail", "{"))).toThrow(SyntaxError);
+    expect(() => rebuildFirstRequest(corrupt("tail", '"not-a-list"'))).toThrow(TypeError);
+    expect(() => rebuildFirstRequest([...lines, '{"type":"api-request-blob", broken'])).toThrow(
+      SyntaxError,
+    );
+  });
+
   test("returns null when a tail blob is missing", async () => {
     const lines = (await linesOf("session.jsonl")).filter((l) => !l.includes('"hash":"b1"'));
     expect(rebuildFirstRequest(lines)).toBeNull();
+  });
+});
+
+describe("classifyPart instruction paths", () => {
+  test("keeps a path that contains spaces up to the annotation", () => {
+    const text = (path: string, note: string) => `Contents of ${path} (${note}):\n\n# Rules`;
+    expect(
+      classifyPart(
+        text("/Users/test/My Project/CLAUDE.md", "synthetic project instructions"),
+        asLoaded,
+        false,
+      ),
+    ).toEqual({ group: "Instructions", label: "~/My Project/CLAUDE.md" });
+    expect(
+      classifyPart(text("/Users/test/My (Old) Project/CLAUDE.md", "note x"), asLoaded, false),
+    ).toEqual({ group: "Instructions", label: "~/My (Old) Project/CLAUDE.md" });
+    expect(classifyPart("Contents of /Users/test/a.md\n# Rules", asLoaded, false)).toEqual({
+      group: "Instructions",
+      label: "~/a.md",
+    });
   });
 });
 
@@ -158,6 +194,7 @@ describe("wrapped blocks", () => {
       betas: [],
       system: [],
       tools: [],
+      prompts: ["a synthetic recorded prompt"],
       messages: [{ role: "user" as const, content: [{ type: "text", text }] }],
     };
     const { pieces, heldBack } = extractPieces(req, asLoaded);

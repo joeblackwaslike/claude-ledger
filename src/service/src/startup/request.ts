@@ -4,6 +4,7 @@ export type FirstRequest = {
   system: { type: "text"; text: string }[];
   tools: Record<string, unknown>[];
   messages: { role: "user" | "assistant" | "system"; content: { type: string; text?: string }[] }[];
+  prompts?: string[];
 };
 
 const BETA_NAME = /^[\w.-]+$/;
@@ -28,53 +29,66 @@ function normalizeMessage(raw: unknown): FirstRequest["messages"][number] | null
   return { role: m.role, content: m.content as { type: string; text?: string }[] };
 }
 
+function recordedTexts(rec: Record<string, unknown>): string[] {
+  const content = asObject(rec.message)?.content;
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((b) => {
+    const block = asObject(b);
+    return block?.type === "text" && typeof block.text === "string" ? [block.text] : [];
+  });
+}
+
 function parseRecords(lines: string[]) {
   const shapes = new Map<string, unknown>();
   const blobs = new Map<string, unknown>();
+  const prompts: string[] = [];
   let request: Record<string, unknown> | null = null;
   for (const line of lines) {
-    if (!line.includes('"type":"api-request')) continue;
+    if (!line.includes('"type":"api-request') && !line.includes('"type":"user"')) continue;
     const rec = asObject(JSON.parse(line));
     if (!rec) continue;
-    if (rec.type === "api-request" && !request) request = rec;
+    if (rec.type === "user") prompts.push(...recordedTexts(rec).filter((t) => t.trim() !== ""));
+    else if (rec.type === "api-request" && !request) request = rec;
     else if (rec.type === "api-request-shape" && typeof rec.shapeHash === "string")
       shapes.set(rec.shapeHash, rec.shape);
     else if (rec.type === "api-request-blob" && typeof rec.hash === "string")
       blobs.set(rec.hash, rec.message);
   }
-  return { request, shapes, blobs };
+  return { request, shapes, blobs, prompts };
 }
 
-/** Rebuilds the first API request of a session from its transcript's `api-request*` lines, or null when any piece is missing or malformed. */
+function malformed(): never {
+  throw new TypeError("malformed request record");
+}
+
+/** Rebuilds the first API request of a session from its transcript's `api-request*` lines, and records the user's own prompt (a subagent's task) from the transcript's `user` records as `prompts`. Returns null when the request, its shape or one of its message blobs is absent, and throws when a record that is present cannot be parsed or has the wrong shape. */
 export function rebuildFirstRequest(lines: string[]): FirstRequest | null {
-  try {
-    const { request, shapes, blobs } = parseRecords(lines);
-    if (!request || typeof request.shapeHash !== "string" || !shapes.has(request.shapeHash))
-      return null;
-    const params = asObject(decode(request.params));
-    const shape = asObject(decode(shapes.get(request.shapeHash)));
-    const tail = decode(request.tail);
-    if (!params || !shape || typeof params.model !== "string" || !Array.isArray(tail)) return null;
-    const system = shape.system ?? [];
-    const tools = shape.tools ?? [];
-    const head = shape.messages ?? [];
-    if (!Array.isArray(system) || !Array.isArray(tools) || !Array.isArray(head)) return null;
-    const messages: FirstRequest["messages"] = [];
-    for (const raw of [
-      ...head,
-      ...tail.map((h) => (blobs.has(h) ? decode(blobs.get(h)) : undefined)),
-    ]) {
-      const m = normalizeMessage(raw);
-      if (!m) return null;
-      messages.push(m);
-    }
-    const betas = Array.isArray(params.betas)
-      ? params.betas.filter((b): b is string => typeof b === "string" && BETA_NAME.test(b))
-      : [];
-    return { model: params.model, betas, system, tools, messages };
-  } catch {
+  const { request, shapes, blobs, prompts } = parseRecords(lines);
+  if (!request || typeof request.shapeHash !== "string" || !shapes.has(request.shapeHash))
     return null;
+  const params = asObject(decode(request.params));
+  const shape = asObject(decode(shapes.get(request.shapeHash)));
+  const tail = decode(request.tail);
+  if (!params || !shape || typeof params.model !== "string" || !Array.isArray(tail))
+    return malformed();
+  const system = shape.system ?? [];
+  const tools = shape.tools ?? [];
+  const head = shape.messages ?? [];
+  if (!Array.isArray(system) || !Array.isArray(tools) || !Array.isArray(head)) return malformed();
+  const messages: FirstRequest["messages"] = [];
+  const blobIds = tail.filter((h) => typeof h === "string");
+  if (blobIds.length !== tail.length) return malformed();
+  if (blobIds.some((h) => !blobs.has(h))) return null;
+  for (const raw of [...head, ...blobIds.map((h) => decode(blobs.get(h)))]) {
+    const m = normalizeMessage(raw);
+    if (!m) return malformed();
+    messages.push(m);
   }
+  const betas = Array.isArray(params.betas)
+    ? params.betas.filter((b): b is string => typeof b === "string" && BETA_NAME.test(b))
+    : [];
+  return { model: params.model, betas, system, tools, messages, prompts };
 }
 
 /** Reads a transcript's lines up to (not including) the first assistant line, in 1 MB chunks, stopping at `maxBytes`. `truncated` is true when it stopped at the limit before reaching that line. */

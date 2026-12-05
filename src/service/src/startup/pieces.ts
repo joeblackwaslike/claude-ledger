@@ -3,8 +3,11 @@ import { canonical } from "../transcript";
 import type { FirstRequest } from "./request";
 import type { Group, PieceKind, PiecePayload } from "./types";
 
-export const SPLIT =
-  /\n(?=SessionStart|SubagentStart|UserPromptSubmit|<system-reminder>|The following (?:skills|deferred|MCP)|Available agent types|Contents of \/|# MCP Server|When you launch multiple|You have been invoked)/;
+const PART_STARTS =
+  "SessionStart|SubagentStart|UserPromptSubmit|<system-reminder>|The following (?:skills|deferred|MCP)|Available agent types|Contents of /|# MCP Server|When you launch multiple|You have been invoked";
+
+export const SPLIT = new RegExp(`\\n(?=${PART_STARTS})`);
+const PART_START_LINE = new RegExp(`^(?:${PART_STARTS})`);
 
 const HOOKS: [RegExp, string][] = [
   [/ADHD MODE/, "i-have-adhd"],
@@ -27,6 +30,8 @@ const OTHER: [RegExp, string][] = [
 ];
 
 const HOOK_HEAD_CHARS = 240;
+const MIN_PROMPT_CHARS = 12;
+const ANNOTATED_HEADER = /^Contents of (.+) \([^()\n]*\):\s*$/;
 
 export type Classified = { group: Group; label: string } | { held: string };
 
@@ -63,7 +68,8 @@ export function classifyPart(
     const label = HOOKS.find(([re]) => re.test(head))?.[1] ?? "other hook";
     return { group: "Hook output", label: `${label} (${hook[1]})` };
   }
-  const contents = /^Contents of (\S+)/.exec(n);
+  const header = n.split("\n", 1)[0] ?? "";
+  const contents = ANNOTATED_HEADER.exec(header) ?? /^Contents of (\S+)/.exec(header);
   if (contents?.[1]) return { group: "Instructions", label: asLoaded(contents[1]) };
   if (/^Codebase and user instructions are shown below/.test(n))
     return { group: "Instructions", label: "Instructions wrapper" };
@@ -104,10 +110,20 @@ function stripSystemSections(text: string): { text: string; held: string[] } {
     if (env || git) {
       skipping = true;
       held.push(env ? "Environment" : "Git status and user context");
-    } else if (skipping && TOP_HEADING.test(line)) skipping = false;
+    } else if (skipping && (TOP_HEADING.test(line) || PART_START_LINE.test(line))) skipping = false;
     if (!skipping) kept.push(line);
   }
   return { text: kept.join("\n"), held };
+}
+
+function prefixIsPrompt(text: string, cut: number, prompts: string[]): boolean {
+  const prefix = text.slice(0, cut).trim();
+  return prompts.some((p) => {
+    if (p.includes(prefix)) return true;
+    if (p.length < MIN_PROMPT_CHARS && p !== text.trim()) return false;
+    const at = text.indexOf(p);
+    return at !== -1 && at < cut;
+  });
 }
 
 function piece(
@@ -119,7 +135,7 @@ function piece(
   return { hash: hashPiece(kind, payload), kind, group, label, payload };
 }
 
-/** Splits a rebuilt first request into classified, hashed pieces plus the names of everything held back from counting. */
+/** Splits a rebuilt first request into classified, hashed pieces plus the names of everything held back from counting. A user-role block must start with a reminder tag; its prefix up to the first closing tag counts as configuration only when the transcript recorded the user's own prompt (`req.prompts`) and no recorded prompt starts inside that prefix or contains it, and any text after the prefix is held back as the prompt. Otherwise, and with no recorded prompt, the whole block is held back. System-role messages are trusted apart from their environment and git status sections. */
 export function extractPieces(
   req: FirstRequest,
   asLoaded: (p: string) => string,
@@ -132,6 +148,8 @@ export function extractPieces(
     agentText: null,
     deferredText: null,
   };
+  const promptName = subagent ? "Subagent task" : "Your prompt";
+  const prompts = (req.prompts ?? []).map((p) => p.trim()).filter((p) => p !== "");
   const hold = (name: string) => {
     const once = name === "Environment" || name === "Git status and user context";
     if (!(once && heldBack.includes(name))) heldBack.push(name);
@@ -154,9 +172,16 @@ export function extractPieces(
     if (role === "user") {
       const end = block.text.startsWith(REMINDER_TAG) ? block.text.indexOf(REMINDER_END) : -1;
       const cut = end === -1 ? 0 : end + REMINDER_END.length;
+      if (prompts.length === 0 || cut === 0 || prefixIsPrompt(block.text, cut, prompts)) {
+        if (!heldBack.includes(promptName)) hold(promptName);
+        continue;
+      }
       candidate = block.text.slice(0, cut);
-      if (cut === 0 || block.text.slice(cut).trim() !== "")
-        hold(subagent ? "Subagent task" : "Your prompt");
+      if (block.text.slice(cut).trim() !== "") hold(promptName);
+    } else {
+      const stripped = stripSystemSections(block.text);
+      for (const name of stripped.held) hold(name);
+      candidate = stripped.text;
     }
     for (const part of splitParts(candidate)) {
       const c = classifyPart(part, asLoaded, subagent);

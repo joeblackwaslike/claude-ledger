@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -162,5 +170,39 @@ describe("counting and grouping", () => {
       { listing: "skill", source: "plugin · plugin-a", entries: 1, text: "- plugin-a:skill-x: a" },
       { listing: "command", source: "plugin · plugin-a", entries: 1, text: "- plugin-a:cmd-y: b" },
     ]);
+  });
+});
+
+describe("classifyEntries plugin manifests", () => {
+  const entry = ["- plugin-a:cmd-y: A plugin command."];
+  const manifest = (home: string) =>
+    `${home}/.claude/plugins/cache/mkt/plugin-a/1.0.0/.claude-plugin/plugin.json`;
+
+  test("treats a plugin version without a manifest as absent", () => {
+    const home = fakeHome();
+    rmSync(manifest(home));
+    expect(classifyEntries(entry, home)[0]).toMatchObject({
+      kind: "skill",
+      source: "plugin · plugin-a",
+    });
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  test("throws on a malformed manifest", () => {
+    const home = fakeHome();
+    writeFileSync(manifest(home), "{");
+    expect(() => classifyEntries(entry, home)).toThrow(SyntaxError);
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  test("throws on an unreadable manifest", () => {
+    const home = fakeHome();
+    chmodSync(manifest(home), 0o000);
+    try {
+      expect(() => classifyEntries(entry, home)).toThrow(/EACCES/);
+    } finally {
+      chmodSync(manifest(home), 0o644);
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

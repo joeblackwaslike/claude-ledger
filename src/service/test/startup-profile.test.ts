@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
-import { buildProfile, loadProfile, PROFILE_VERSION, profilePass } from "../src/startup/profile";
+import {
+  buildProfile,
+  loadProfile,
+  PROFILE_VERSION,
+  profileOne,
+  profilePass,
+} from "../src/startup/profile";
 
 const fixtures = `${import.meta.dir}/fixtures/startup`;
 
@@ -161,6 +167,40 @@ describe("profilePass", () => {
     expect(await profilePass(ledger, opts)).toBe(0);
   });
 
+  test("checking deleted older-version rows spends the time budget", async () => {
+    const files: string[] = [];
+    for (const n of [1, 2, 3, 4, 5])
+      files.push(await ingestFixture("session.jsonl", `p/b${n}.jsonl`));
+    await profilePass(ledger, { home, log });
+    ledger.db.query("UPDATE startup_profiles SET version = 0").run();
+    for (const f of files) rmSync(f);
+    ledger.db.query("UPDATE usage SET ts = '2026-12-02T00'").run();
+    await ingestFixture("session.jsonl", "p/bfresh.jsonl");
+    ledger.db.query("UPDATE usage SET ts = '2026-12-01T00' WHERE session_id = 'bfresh'").run();
+    let t = 0;
+    const opts = {
+      home,
+      log,
+      budgetMs: 250,
+      now: () => {
+        t += 100;
+        return t;
+      },
+    };
+    const checked = () =>
+      (
+        ledger.db
+          .query("SELECT count(*) AS n FROM startup_profiles WHERE checked_version = ?")
+          .get(PROFILE_VERSION) as { n: number }
+      ).n;
+    expect(await profilePass(ledger, opts)).toBe(0);
+    expect(checked()).toBe(3);
+    expect(row("bfresh")).toBeNull();
+    expect(await profilePass(ledger, opts)).toBe(1);
+    expect(checked()).toBe(5);
+    expect(row("bfresh")?.status).toBe("ok");
+  });
+
   test("deleted older-version rows do not starve newer work", async () => {
     const old = [1, 2, 3];
     const files: string[] = [];
@@ -282,6 +322,121 @@ describe("profilePass error handling", () => {
     }
     expect(runs).toBe(3);
     expect(row("sess-n")).toMatchObject({ status: "ok", version: 0 });
+  });
+});
+
+describe("malformed request data", () => {
+  test("rebuilding an existing profile from malformed request JSON keeps it and schedules a retry", async () => {
+    const file = await ingestFixture("session.jsonl", "p/sess-bad.jsonl");
+    await profilePass(ledger, { home, log });
+    ledger.db.query("UPDATE startup_profiles SET version = 0").run();
+    const before = row("sess-bad");
+    const broken = (await Bun.file(file).text())
+      .split("\n")
+      .map((l) =>
+        l.includes('"type":"api-request"') ? JSON.stringify({ ...JSON.parse(l), params: "{" }) : l,
+      )
+      .join("\n");
+    writeFileSync(file, broken);
+    const t = 1_000_000;
+    expect(await profilePass(ledger, { home, log, now: () => t })).toBe(1);
+    expect(row("sess-bad")).toMatchObject({
+      status: "ok",
+      version: 0,
+      profile: before?.profile,
+      attempts: 1,
+    });
+    expect(row("sess-bad")?.retry_at).toBeGreaterThan(t);
+    expect(logs).toEqual(["claude-ledger: profile failed (SyntaxError)"]);
+  });
+
+  test("a never-profiled session with malformed request JSON is an error, not no-request", async () => {
+    const file = await ingestFixture("session.jsonl", "p/sess-bad2.jsonl");
+    const broken = (await Bun.file(file).text())
+      .split("\n")
+      .map((l) =>
+        l.includes('"type":"api-request-shape"')
+          ? JSON.stringify({ ...JSON.parse(l), shape: "{" })
+          : l,
+      )
+      .join("\n");
+    writeFileSync(file, broken);
+    await profilePass(ledger, { home, log });
+    expect(row("sess-bad2")?.status).toBe("error");
+  });
+});
+
+describe("profileOne", () => {
+  test("keeps an existing profile when its transcript is gone", async () => {
+    const file = await ingestFixture("session.jsonl", "p/sess-one.jsonl");
+    await profilePass(ledger, { home, log });
+    const before = row("sess-one");
+    expect(before?.status).toBe("ok");
+    rmSync(file);
+    expect(await profileOne(ledger, "sess-one", null, { home, log })).toBe(true);
+    expect(row("sess-one")).toEqual(before as Record<string, unknown>);
+  });
+
+  test("marks a never-profiled session whose transcript is gone", async () => {
+    const file = await ingestFixture("session.jsonl", "p/sess-two.jsonl");
+    rmSync(file);
+    await profileOne(ledger, "sess-two", null, { home, log });
+    expect(row("sess-two")?.status).toBe("transcript-missing");
+  });
+});
+
+describe("listing metadata", () => {
+  async function profileOfBlocks(name: string, blocks: string[]) {
+    const lines = [
+      { type: "user", message: { role: "user", content: "a synthetic recorded prompt" } },
+      {
+        type: "api-request",
+        params: JSON.stringify({ model: "claude-test-1" }),
+        shapeHash: "sh",
+        tail: JSON.stringify(["b1"]),
+      },
+      {
+        type: "api-request-shape",
+        shapeHash: "sh",
+        shape: JSON.stringify({ system: [{ type: "text", text: "System." }], tools: [] }),
+      },
+      {
+        type: "api-request-blob",
+        hash: "b1",
+        message: JSON.stringify({
+          role: "user",
+          content: blocks.map((text) => ({ type: "text", text })),
+        }),
+      },
+    ];
+    const file = join(dir, "projects", "p", `${name}.jsonl`);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`);
+    return buildProfile(file, home);
+  }
+
+  const agents =
+    "<system-reminder>\nAvailable agent types for the Agent tool:\n- Explore: Search agent.\n- Plan: Planning agent.\n</system-reminder>";
+  const deferred =
+    "<system-reminder>\nThe following deferred tools are now available via ToolSearch:\nMonitor\nWebFetch\nTaskStop\n</system-reminder>";
+
+  test("is built when only an agent listing and a deferred tool list exist", async () => {
+    const { profile } = await profileOfBlocks("lm-both", [agents, deferred]);
+    expect(profile?.listing).toMatchObject({
+      groups: [],
+      skillCount: 0,
+      commandCount: 0,
+      agents: 2,
+      deferred: 3,
+      listingHash: "",
+    });
+    expect(profile?.listing?.agentHash).toHaveLength(64);
+    expect(profile?.listing?.deferredHash).toHaveLength(64);
+  });
+
+  test("is built for a lone agent listing and stays null with no listing at all", async () => {
+    expect((await profileOfBlocks("lm-agent", [agents])).profile?.listing?.agents).toBe(2);
+    expect((await profileOfBlocks("lm-none", [])).profile?.listing).toBeNull();
   });
 });
 

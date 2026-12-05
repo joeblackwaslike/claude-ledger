@@ -68,9 +68,12 @@ function buildListing(
   projectDir: string | undefined,
   memo: ClassifyMemo | undefined,
 ): StoredListing | null {
-  if (ex.listingText === null) return null;
+  if (ex.listingText === null && ex.agentText === null && ex.deferredText === null) return null;
   const hashOf = (label: string) => pieces.find((p) => p.label === label)?.hash ?? null;
-  const entries = classifyEntries(splitListing(ex.listingText).entries, home, projectDir, memo);
+  const entries =
+    ex.listingText === null
+      ? []
+      : classifyEntries(splitListing(ex.listingText).entries, home, projectDir, memo);
   return {
     groups: listingGroups(entries).map((g) => ({
       listing: g.listing,
@@ -278,14 +281,12 @@ ORDER BY u.ts LIMIT 1`,
     .get(sessionId, agentId ?? "") as Candidate | null;
   if (!r) return false;
   const file = transcriptIndex(ledger).get(key(sessionId, agentId ?? "")) ?? null;
-  storeProfile(
-    ledger,
-    ledger.db.query(UPSERT),
-    r,
-    file,
-    await buildFor(file, o.home, o.log, sharedMemo(o.home, Date.now())),
-    Date.now(),
-  );
+  const built = await buildFor(file, o.home, o.log, sharedMemo(o.home, Date.now()));
+  const existing = ledger.db
+    .query("SELECT 1 FROM startup_profiles WHERE session_id = ? AND agent_id = ?")
+    .get(sessionId, agentId ?? "");
+  if (built.status === "transcript-missing" && existing) return true;
+  storeProfile(ledger, ledger.db.query(UPSERT), r, file, built, Date.now());
   return true;
 }
 
@@ -347,10 +348,10 @@ export async function profilePass(
     const built = await buildFor(file, o.home, o.log, memo);
     if (built.status === "transcript-missing" && r.stored !== null) {
       markChecked.run(PROFILE_VERSION, r.session_id, agentId);
-      continue;
+    } else {
+      storeProfile(ledger, upsert, r, file, built, started);
+      written++;
     }
-    storeProfile(ledger, upsert, r, file, built, started);
-    written++;
     if (clock() - started >= (o.budgetMs ?? DEFAULT_BUDGET_MS)) break;
   }
   return written;
