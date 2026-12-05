@@ -1,0 +1,5 @@
+packages:
+  - src/service
+  - site
+allowBuilds:
+  core-js: false

@@ -1,0 +1,33 @@
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - site/**
+          - docs/**
+          - '**/*.md'
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/service/test/**
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - package.json
+          - pnpm-lock.yaml
+          - src/service/package.json
+          - src/app/Package.swift
+service:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/service/**
+app:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/app/**
+scripts:
+  - changed-files:
+      - any-glob-to-any-file:
+          - scripts/**

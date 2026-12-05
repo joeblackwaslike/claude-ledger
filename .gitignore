@@ -8,3 +8,16 @@ build/
 .superpowers/
 dist/
 *.bun-build
+site/build/
+site/.docusaurus/
+coverage/
+.husky/_/
+.beads-credential-key
+.beads/proxieddb/
+.cache/
+.dolt/
+.env
+.env.*.local
+.turbo/
+*.gate.lock*
+*.tsbuildinfo

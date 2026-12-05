@@ -9,9 +9,9 @@ write_bundle_plists() {
   local agents="$contents/Library/LaunchAgents"
   local agent="$agents/$id.service.plist"
   mkdir -p "$agents"
-  cp "$root/app/Info.plist" "$contents/Info.plist"
+  cp "$root/src/app/Info.plist" "$contents/Info.plist"
   plutil -replace CFBundleIdentifier -string "$id" "$contents/Info.plist"
   plutil -replace CFBundleName -string "$name" "$contents/Info.plist"
-  cp "$root/app/LaunchAgents/$release_bundle_id.service.plist" "$agent"
+  cp "$root/src/app/LaunchAgents/$release_bundle_id.service.plist" "$agent"
   plutil -replace Label -string "$id.service" "$agent"
 }
