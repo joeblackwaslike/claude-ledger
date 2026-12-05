@@ -158,7 +158,7 @@ extension SignInTests {
         try await waitFor { result != nil }
         XCTAssertEqual(result, false)
         XCTAssertFalse(signIn.inProgress)
-        XCTAssertNotEqual(kill(pid, 0), 0, "grandchild \(pid) still running")
+        try await waitFor { kill(pid, 0) != 0 }
     }
 
     @MainActor

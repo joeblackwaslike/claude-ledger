@@ -91,8 +91,7 @@ struct SignInView: View {
     }
 
     private func send() {
-        signIn.submit(code: code.trimmingCharacters(in: .whitespacesAndNewlines))
-        code = ""
+        if signIn.submit(code: code.trimmingCharacters(in: .whitespacesAndNewlines)) { code = "" }
     }
 }
 

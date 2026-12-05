@@ -97,6 +97,7 @@ final class SignIn: ObservableObject {
             drain()
             if terminal.atEOF { reader.cancel() }
         }
+        reader.setCancelHandler { terminal.close() }
         exit.setEventHandler {
             drain()
             reader.cancel()
@@ -109,7 +110,6 @@ final class SignIn: ObservableObject {
     }
 
     private func finish(ok: Bool) {
-        terminal?.close()
         terminal = nil
         inProgress = false
         failed = !ok && !cancelled
