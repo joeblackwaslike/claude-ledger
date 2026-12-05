@@ -268,7 +268,7 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * below it is reported and skipped.
  */
 export async function transcriptFiles(root: string, opts: WalkOpts = {}): Promise<string[]> {
-  const { yieldEvery = 200, onUnreadable = () => {} } = opts;
+  const { yieldEvery = 200, onUnreadable } = opts;
   const out: string[] = [];
   let opened = 0;
   const pace = async () => {
