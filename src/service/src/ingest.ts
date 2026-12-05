@@ -76,7 +76,8 @@ async function firstPromptOf(file: string, size: number): Promise<string | null>
 
 const CWD_FIELD = /"cwd":"((?:\\.|[^"\\])*)"/;
 
-function mainTranscriptOf(file: string, ctx: LineCtx): string {
+/** Path of the main transcript for a session or one of its subagent transcripts. */
+export function mainTranscriptOf(file: string, ctx: LineCtx): string {
   return ctx.agentId ? join(dirname(dirname(dirname(file))), `${ctx.sessionId}.jsonl`) : file;
 }
 
