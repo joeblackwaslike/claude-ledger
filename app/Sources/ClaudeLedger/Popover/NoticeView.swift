@@ -26,7 +26,7 @@ struct NoticeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s2) {
-            if needsSignIn && !signIn.inProgress {
+            if needsSignIn && !signIn.inProgress && !signIn.failed {
                 Text(Format.stateLine(model.quota, now: Date())).foregroundStyle(Theme.warn)
                 Button("Sign in") { model.signIn.start() }
             }
@@ -65,23 +65,27 @@ struct ServiceActionsView: View {
     }
 }
 
-/// Sign-in progress: a waiting line with an optional code field while the login runs, the tail of its output if it fails.
+/// Sign-in progress: a waiting line with an optional code field while the login runs, a retry if it fails.
+/// Raw login output is never shown, since it can carry the authorize URL.
 struct SignInView: View {
     @ObservedObject var signIn: SignIn
     @State private var code = ""
 
     var body: some View {
+        Group { content }.onChange(of: signIn.inProgress) { _ in code = "" }
+    }
+
+    @ViewBuilder private var content: some View {
         if signIn.inProgress {
             Text("Finish signing in in your browser. This closes by itself when you're done.").foregroundStyle(Theme.ink2)
             HStack {
-                TextField("Browser showed a code? Paste it here", text: $code)
+                SecureField("Browser showed a code? Paste it here", text: $code)
                     .onSubmit(send)
                 Button("Submit", action: send).disabled(code.isEmpty)
                 Button("Cancel") { signIn.cancel() }
             }
         } else if signIn.failed {
-            Text("Sign-in didn't finish.").foregroundStyle(Theme.warn)
-            Text(String(signIn.output.suffix(300))).foregroundStyle(Theme.ink2)
+            Text("Sign-in didn't finish. Try again, or run claude auth login in Terminal.").foregroundStyle(Theme.warn)
             Button("Try again") { signIn.start() }
         }
     }

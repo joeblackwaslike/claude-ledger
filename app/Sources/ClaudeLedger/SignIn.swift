@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Darwin
 
 /// Runs `claude auth login` once, in a pseudo-terminal.
@@ -14,10 +14,22 @@ final class SignIn: ObservableObject {
 
     typealias Command = (executable: String, argv: [String])
     nonisolated static let loginCommand: Command = ("/bin/zsh", ["zsh", "-lc", "claude auth login"])
+    nonisolated static let maxCodeLength = 512
+    private static let outputLimit = 4000
+    private static let killGrace: TimeInterval = 2
 
     var onComplete: ((Bool) -> Void)?
-    private var child: PTY.Spawned?
+    private var terminal: LoginTerminal?
     private var cancelled = false
+    private var quitObserver: NSObjectProtocol?
+
+    init() {
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.terminal?.signalGroup(SIGTERM) }
+        }
+    }
 
     func start(command: Command = SignIn.loginCommand) {
         guard !inProgress else { return }
@@ -26,9 +38,10 @@ final class SignIn: ObservableObject {
         cancelled = false
         do {
             let spawned = try PTY.spawn(command.argv, executable: command.executable)
-            child = spawned
+            let terminal = LoginTerminal(spawned)
+            self.terminal = terminal
             inProgress = true
-            watch(spawned)
+            watch(terminal)
         } catch {
             output = "\(error)\n"
             failed = true
@@ -36,16 +49,26 @@ final class SignIn: ObservableObject {
         }
     }
 
-    func submit(code: String) {
-        guard let child, !code.isEmpty else { return }
-        let line = code + "\r"
-        _ = line.withCString { write(child.master, $0, strlen($0)) }
+    /// Sends a pasted code to the login. Refuses control characters and overlong input.
+    @discardableResult
+    func submit(code: String) -> Bool {
+        guard let terminal, Self.isPlausibleCode(code) else { return false }
+        return terminal.write(code + "\r")
     }
 
+    nonisolated static func isPlausibleCode(_ code: String) -> Bool {
+        !code.isEmpty && code.count <= maxCodeLength
+            && code.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f }
+    }
+
+    /// Ends the login: TERM to its process group, KILL if it is still running after a short grace period.
     func cancel() {
-        guard let child else { return }
+        guard let terminal else { return }
         cancelled = true
-        kill(child.pid, SIGTERM)
+        terminal.signalGroup(SIGTERM)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.killGrace) { [weak terminal] in
+            terminal?.signalGroup(SIGKILL)
+        }
     }
 
     private enum Event {
@@ -53,43 +76,107 @@ final class SignIn: ObservableObject {
         case exit(Bool)
     }
 
-    private func watch(_ spawned: PTY.Spawned) {
+    private func watch(_ terminal: LoginTerminal) {
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
         Task { [weak self] in
             for await event in events {
                 guard let self else { return }
                 switch event {
-                case .text(let text): self.output += text
+                case .text(let text): self.output = String((self.output + text).suffix(Self.outputLimit))
                 case .exit(let ok): self.finish(ok: ok)
                 }
             }
         }
-        let source = DispatchSource.makeReadSource(fileDescriptor: spawned.master, queue: DispatchQueue(label: "claude-ledger.signin"))
-        source.setEventHandler {
-            var buf = [UInt8](repeating: 0, count: 4096)
-            let n = read(spawned.master, &buf, buf.count)
-            if n > 0 {
-                continuation.yield(.text(String(decoding: buf[0..<n], as: UTF8.self)))
-                return
-            }
-            if n < 0, errno == EINTR || errno == EAGAIN { return }
-            source.cancel()
+        let queue = DispatchQueue(label: "claude-ledger.signin")
+        let reader = DispatchSource.makeReadSource(fileDescriptor: terminal.master, queue: queue)
+        let exit = DispatchSource.makeProcessSource(identifier: terminal.pid, eventMask: .exit, queue: queue)
+        let drain = {
+            while let text = terminal.read() { continuation.yield(.text(text)) }
         }
-        source.setCancelHandler {
-            var status: Int32 = 0
-            waitpid(spawned.pid, &status, 0)
-            close(spawned.master)
-            continuation.yield(.exit(status == 0))
+        reader.setEventHandler {
+            drain()
+            if terminal.atEOF { reader.cancel() }
+        }
+        exit.setEventHandler {
+            drain()
+            reader.cancel()
+            exit.cancel()
+            continuation.yield(.exit(terminal.reap()))
             continuation.finish()
         }
-        source.resume()
+        reader.resume()
+        exit.resume()
     }
 
     private func finish(ok: Bool) {
-        child = nil
+        terminal?.close()
+        terminal = nil
         inProgress = false
         failed = !ok && !cancelled
         logger.notice("signin completed ok=\(ok, privacy: .public) cancelled=\(self.cancelled, privacy: .public)")
         onComplete?(ok)
+    }
+}
+
+/// The login child and its terminal. A lock keeps writes, signals and close from racing the reap,
+/// so a late code write or signal never reaches a reused descriptor or process id.
+final class LoginTerminal: @unchecked Sendable {
+    let pid: pid_t
+    let master: Int32
+    private let lock = NSLock()
+    private var reaped = false
+    private var closed = false
+    private(set) var atEOF = false
+
+    init(_ spawned: PTY.Spawned) {
+        pid = spawned.pid
+        master = spawned.master
+        _ = fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK)
+    }
+
+    /// One chunk of output, or nil when nothing is ready or the terminal has closed.
+    func read() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return nil }
+        var buf = [UInt8](repeating: 0, count: 4096)
+        let n = Darwin.read(master, &buf, buf.count)
+        if n > 0 { return String(decoding: buf[0..<n], as: UTF8.self) }
+        if n == 0 || (errno != EAGAIN && errno != EINTR) { atEOF = true }
+        return nil
+    }
+
+    func write(_ text: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed, !reaped else { return false }
+        let bytes = Array(text.utf8)
+        return bytes.withUnsafeBufferPointer { Darwin.write(master, $0.baseAddress, $0.count) } == bytes.count
+    }
+
+    func signalGroup(_ signal: Int32) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !reaped else { return }
+        killpg(pid, signal)
+    }
+
+    /// Collects the exited child. True only for a clean exit.
+    func reap() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        var status: Int32 = 0
+        var rc: pid_t
+        repeat { rc = waitpid(pid, &status, 0) } while rc < 0 && errno == EINTR
+        reaped = true
+        return rc == pid && status == 0
+    }
+
+    func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return }
+        closed = true
+        Darwin.close(master)
     }
 }
