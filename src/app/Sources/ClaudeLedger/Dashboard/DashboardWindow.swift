@@ -1,0 +1,75 @@
+import AppKit
+import WebKit
+
+/// Owns the single dashboard window: a `WKWebView` on `ledger://app/index.html`, created on first `show()` and reused after.
+@MainActor
+final class DashboardWindowController {
+    static let shared = DashboardWindowController()
+
+    private(set) var window: NSWindow?
+    private let makeWindow: @MainActor () -> NSWindow
+
+    init(makeWindow: @escaping @MainActor () -> NSWindow = { DashboardWindowController.makeWindow(webRoot: DashboardWindowController.bundledWebRoot) }) {
+        self.makeWindow = makeWindow
+    }
+
+    /// Shows the dashboard window, creating it on first call. Reopening a hidden window reloads its page so the data is current; the view state returns from the URL hash.
+    func show() {
+        let window = window ?? makeWindow()
+        if self.window != nil, !window.isVisible { (window.contentView as? WKWebView)?.reload() }
+        self.window = window
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    static var bundledWebRoot: URL {
+        (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("web")
+    }
+
+    /// Builds the dashboard window around a web view serving `webRoot`; shows a notice instead when `index.html` is missing. The frame is saved and restored under `autosaveName`.
+    static func makeWindow(webRoot: URL, autosaveName: String = "Dashboard") -> NSWindow {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(LedgerSchemeHandler(webRoot: webRoot), forURLScheme: "ledger")
+        let web = DashboardWebView(frame: .zero, configuration: config)
+        if FileManager.default.fileExists(atPath: webRoot.appendingPathComponent("index.html").path) {
+            web.load(URLRequest(url: URL(string: "ledger://app/index.html")!))
+        } else {
+            web.loadHTMLString("<p style=\"font:13px -apple-system;padding:24px\">Dashboard files are missing from this build.</p>", baseURL: nil)
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
+        )
+        window.title = "Claude Ledger"
+        window.contentView = web
+        window.contentMinSize = NSSize(width: 760, height: 520)
+        window.isReleasedWhenClosed = false
+        if !window.setFrameUsingName(autosaveName) { window.center() }
+        window.setFrameAutosaveName(autosaveName)
+        return window
+    }
+}
+
+/// A web view that refuses to leave the `ledger` scheme: links and redirects to http(s) are cancelled.
+final class DashboardWebView: WKWebView, WKNavigationDelegate {
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        navigationDelegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Whether the dashboard may load `url`: the `ledger` scheme, or `about:` for the built-in notice page.
+    static func allowsNavigation(to url: URL?) -> Bool {
+        guard let scheme = url?.scheme else { return false }
+        return scheme == "ledger" || scheme == "about"
+    }
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        decisionHandler(Self.allowsNavigation(to: navigationAction.request.url) ? .allow : .cancel)
+    }
+}

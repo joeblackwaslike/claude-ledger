@@ -1,0 +1,185 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import ClaudeLedger
+
+final class DashboardTests: XCTestCase {
+    private let root = URL(fileURLWithPath: "/tmp/cl-web-root/web")
+
+    private func resolve(_ text: String) -> LedgerRoute {
+        LedgerRoute.resolve(URL(string: text)!, webRoot: root)
+    }
+
+    func testRoutesApiPrefixToSocket() {
+        XCTAssertEqual(resolve("ledger://app/api/startup?x=1"), .socket("/startup"))
+        XCTAssertEqual(resolve("ledger://app/api/startup/breakdown"), .socket("/startup/breakdown"))
+    }
+
+    func testRoutesFilesUnderWebRoot() {
+        XCTAssertEqual(resolve("ledger://app/"), .file(root.appendingPathComponent("index.html")))
+        XCTAssertEqual(resolve("ledger://app/app.js"), .file(root.appendingPathComponent("app.js")))
+    }
+
+    func testRejectsTraversalAndOtherHosts() {
+        XCTAssertEqual(resolve("ledger://app/../etc/passwd"), .notFound)
+        XCTAssertEqual(resolve("ledger://app/%2e%2e/x"), .notFound)
+        XCTAssertEqual(resolve("ledger://app/a/..%2f..%2fx"), .notFound)
+        XCTAssertEqual(resolve("ledger://other/index.html"), .notFound)
+        XCTAssertEqual(resolve("http://app/"), .notFound)
+        XCTAssertEqual(resolve("ledger://app/api/../x"), .notFound)
+        XCTAssertEqual(resolve("ledger://app/api/%2e%2e/x"), .notFound)
+        XCTAssertEqual(resolve("ledger://app/api/%0d%0aX"), .notFound)
+    }
+
+    func testApiPathStaysEncodedSoItIsSentAsValidated() {
+        XCTAssertEqual(resolve("ledger://app/api/startup%3Fx"), .socket("/startup%3Fx"))
+        XCTAssertEqual(resolve("ledger://app/api/%252e%252e/x"), .socket("/%252e%252e/x"))
+    }
+
+    func testRejectsASymlinkThatLeavesTheWebRoot() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("cl-route-\(UUID().uuidString.prefix(8))")
+        let web = base.appendingPathComponent("web")
+        try FileManager.default.createDirectory(at: web, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try Data("secret".utf8).write(to: base.appendingPathComponent("secret.txt"))
+        try Data("ok".utf8).write(to: web.appendingPathComponent("app.js"))
+        try FileManager.default.createSymbolicLink(at: web.appendingPathComponent("leak.txt"), withDestinationURL: base.appendingPathComponent("secret.txt"))
+        try FileManager.default.createSymbolicLink(at: web.appendingPathComponent("alias.js"), withDestinationURL: web.appendingPathComponent("app.js"))
+        let link = base.appendingPathComponent("web-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: web)
+
+        XCTAssertEqual(LedgerRoute.resolve(URL(string: "ledger://app/leak.txt")!, webRoot: web), .notFound)
+        XCTAssertNotEqual(LedgerRoute.resolve(URL(string: "ledger://app/alias.js")!, webRoot: web), .notFound)
+        XCTAssertNotEqual(LedgerRoute.resolve(URL(string: "ledger://app/app.js")!, webRoot: link), .notFound)
+    }
+
+    func testNavigationStaysOnLedgerScheme() {
+        XCTAssertTrue(DashboardWebView.allowsNavigation(to: URL(string: "ledger://app/index.html")))
+        XCTAssertTrue(DashboardWebView.allowsNavigation(to: URL(string: "about:blank")))
+        XCTAssertFalse(DashboardWebView.allowsNavigation(to: URL(string: "https://example.com/")))
+        XCTAssertFalse(DashboardWebView.allowsNavigation(to: URL(string: "http://app/")))
+        XCTAssertFalse(DashboardWebView.allowsNavigation(to: nil))
+    }
+
+    func testParseReplyRejectsMalformedStatusLine() {
+        XCTAssertThrowsError(try ServiceClient.parseReply(Data("garbage\r\n\r\nbody".utf8)))
+    }
+
+    func testSendReturnsNonSuccessStatus() async throws {
+        for status in [202, 503] {
+            let server = try SlowServer(delay: 0, body: #"{"s":\#(status)}"#, status: status)
+            let reply = try await ServiceClient(socketPath: server.path).send("GET", "/startup", body: nil)
+            XCTAssertEqual(reply.status, status)
+            XCTAssertEqual(reply.contentType, "application/json")
+            XCTAssertEqual(String(decoding: reply.body, as: UTF8.self), #"{"s":\#(status)}"#)
+        }
+    }
+
+    func testSendFailsWhenSocketIsMissing() async {
+        let client = ServiceClient(socketPath: "/tmp/cl-none-\(UUID().uuidString.prefix(6)).sock")
+        do {
+            _ = try await client.send("GET", "/startup", body: nil)
+            XCTFail("expected throw")
+        } catch {}
+    }
+
+    private var frameNames: [String] = []
+
+    override func tearDown() {
+        frameNames.forEach { NSWindow.removeFrame(usingName: $0) }
+        frameNames = []
+        super.tearDown()
+    }
+
+    private func uniqueFrameName() -> String {
+        let name = "ClaudeLedgerTest-\(UUID().uuidString.prefix(8))"
+        frameNames.append(name)
+        return name
+    }
+
+    @MainActor
+    func testDashboardWindowDefaultSizeAndMinimum() {
+        _ = NSApplication.shared
+        let window = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName())
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, NSSize(width: 1280, height: 820))
+        XCTAssertEqual(window.contentMinSize, NSSize(width: 760, height: 520))
+        XCTAssertEqual(window.title, "Claude Ledger")
+    }
+
+    private final class StubAction: WKNavigationAction {
+        let target: URLRequest
+        init(_ url: String) { target = URLRequest(url: URL(string: url)!) }
+        override var request: URLRequest { target }
+    }
+
+    @MainActor
+    func testWindowContentIsADashboardWebViewThatDecidesNavigation() {
+        _ = NSApplication.shared
+        let window = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName())
+        let web = try? XCTUnwrap(window.contentView as? DashboardWebView)
+        XCTAssertNotNil(web)
+        XCTAssertTrue(web?.navigationDelegate === web)
+        var decisions: [WKNavigationActionPolicy] = []
+        for url in ["ledger://app/index.html", "https://example.com/"] {
+            web?.webView(web!, decidePolicyFor: StubAction(url)) { decisions.append($0) }
+        }
+        XCTAssertEqual(decisions, [.allow, .cancel])
+    }
+
+    @MainActor
+    func testDashboardWindowRestoresItsSavedFrame() {
+        _ = NSApplication.shared
+        let name = uniqueFrameName()
+        let first = DashboardWindowController.makeWindow(webRoot: root, autosaveName: name)
+        first.setFrame(NSRect(x: 40, y: 40, width: 1000, height: 700), display: false)
+        first.saveFrame(usingName: name)
+        let second = DashboardWindowController.makeWindow(webRoot: root, autosaveName: name)
+        XCTAssertEqual(second.frame.size, first.frame.size)
+    }
+
+    @MainActor
+    func testShowReusesTheWindow() {
+        _ = NSApplication.shared
+        let name = uniqueFrameName()
+        var built = 0
+        let controller = DashboardWindowController(makeWindow: {
+            built += 1
+            return DashboardWindowController.makeWindow(webRoot: self.root, autosaveName: name)
+        })
+        controller.show()
+        let first = controller.window
+        controller.show()
+        XCTAssertNotNil(first)
+        XCTAssertTrue(controller.window === first)
+        XCTAssertEqual(built, 1)
+        first?.orderOut(nil)
+    }
+
+    @MainActor
+    func testReopeningAHiddenWindowReloadsThePage() {
+        _ = NSApplication.shared
+        let web = ReloadCountingWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = web
+        let controller = DashboardWindowController(makeWindow: { window })
+        controller.show()
+        XCTAssertEqual(web.reloads, 0)
+        window.orderOut(nil)
+        controller.show()
+        XCTAssertEqual(web.reloads, 1)
+        controller.show()
+        XCTAssertEqual(web.reloads, 1)
+        window.orderOut(nil)
+    }
+}
+
+private final class ReloadCountingWebView: WKWebView {
+    var reloads = 0
+
+    @discardableResult
+    override func reload() -> WKNavigation? {
+        reloads += 1
+        return nil
+    }
+}
