@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "build:web": "bash scripts/build-web.sh dist/web",
     "lint": "biome ci .",
     "lint:fix": "biome check --write .",
     "check": "pnpm typecheck && pnpm lint",

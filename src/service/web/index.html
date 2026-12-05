@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
+    <title>Claude Ledger</title>
+    <link rel="stylesheet" href="app.css">
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="side" aria-label="Pages">
+        <div class="brand">Claude Ledger</div>
+        <div class="item" aria-current="page">Startup</div>
+      </nav>
+      <main class="main">
+        <header class="top"><div id="crumbs" class="crumbs"></div></header>
+        <div id="controls" class="controls"></div>
+        <div class="content">
+          <section id="list" class="list" aria-label="Startup sessions"></section>
+          <aside id="pane" class="pane" aria-label="Startup breakdown"></aside>
+        </div>
+      </main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
