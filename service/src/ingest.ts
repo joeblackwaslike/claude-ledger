@@ -237,12 +237,39 @@ export async function ingestFile(
   return { rows, unknown };
 }
 
-function walk(root: string): string[] {
+const entries = (dir: string, recursive = false): string[] => {
+  try {
+    return readdirSync(dir, { recursive }) as string[];
+  } catch {
+    return [];
+  }
+};
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * Lists `<project>/<session>.jsonl` and every transcript under `<project>/<session>/subagents`.
+ * Only `subagents` is opened inside a session folder, because the rest (tool-results above all)
+ * holds no transcripts and dominates the folder count. Yields to the event loop every
+ * `yieldEvery` folders so the socket keeps answering during the walk.
+ */
+export async function transcriptFiles(root: string, yieldEvery = 200): Promise<string[]> {
   const out: string[] = [];
-  for (const e of readdirSync(root, { withFileTypes: true })) {
-    const p = join(root, e.name);
-    if (e.isDirectory()) out.push(...walk(p));
-    else if (e.name.endsWith(".jsonl")) out.push(p);
+  let opened = 0;
+  const pace = async () => {
+    if (++opened % yieldEvery === 0) await nextTurn();
+  };
+  for (const project of entries(root)) {
+    const dir = join(root, project);
+    if (project.endsWith(".jsonl")) out.push(dir);
+    for (const e of entries(dir)) {
+      if (e.endsWith(".jsonl")) out.push(join(dir, e));
+      else if (!e.includes(".")) {
+        const sub = join(dir, e, "subagents");
+        for (const f of entries(sub, true)) if (f.endsWith(".jsonl")) out.push(join(sub, f));
+        await pace();
+      }
+    }
+    await pace();
   }
   return out;
 }
@@ -260,8 +287,8 @@ export function newestFirst(
   return out.sort((a, b) => b.m - a.m).map((x) => x.f);
 }
 
-export function backfillBatches(root: string, size = 25): string[][] {
-  const files = newestFirst(walk(root));
+export async function backfillBatches(root: string, size = 25): Promise<string[][]> {
+  const files = newestFirst(await transcriptFiles(root));
   const out: string[][] = [];
   for (let i = 0; i < files.length; i += size) out.push(files.slice(i, i + size));
   return out;
@@ -273,8 +300,8 @@ export function backfillBatches(root: string, size = 25): string[][] {
  */
 export async function reattributeProjects(ledger: Ledger, root: string): Promise<number> {
   const homes: Array<[string, string]> = [];
-  for (const f of walk(root)) {
-    if (basename(dirname(f)) === "subagents") continue;
+  for (const f of await transcriptFiles(root)) {
+    if (f.includes("/subagents/")) continue;
     const home = await sessionCwdOf(f);
     if (home) homes.push([basename(f, ".jsonl"), projectOf(home)]);
   }
@@ -295,7 +322,7 @@ export async function backfill(
 ): Promise<void> {
   const every = opts.yieldEvery ?? 5;
   let i = 0;
-  for (const f of newestFirst(walk(root))) {
+  for (const f of newestFirst(await transcriptFiles(root))) {
     await ingestFile(ledger, f, opts);
     if (++i % every === 0) await Bun.sleep(0);
   }

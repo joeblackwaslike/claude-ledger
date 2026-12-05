@@ -1,5 +1,6 @@
-import { type FSWatcher, readdirSync, statSync, watch } from "node:fs";
+import { type FSWatcher, statSync, watch } from "node:fs";
 import { join } from "node:path";
+import { transcriptFiles } from "./ingest";
 import type { Ledger } from "./ledger";
 
 const STEPS = [
@@ -33,7 +34,7 @@ export async function runCycle(ledger: Ledger, deps: CycleDeps): Promise<CycleRe
   return report;
 }
 
-const SWEEP_MS = 5 * 60_000;
+const SWEEP_MS = 30 * 60_000;
 const RECENT_MS = 2 * 24 * 3600_000;
 const MAX_FAILURES = 3;
 const errName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
@@ -42,13 +43,15 @@ export type PassOpts = {
   ingest: (ledger: Ledger, file: string) => Promise<number>;
   log: (msg: string) => void;
   watchFn?: typeof watch;
+  now?: () => number;
 };
 
 export function transcriptPass(root: string, opts: PassOpts) {
   const dirty = new Set<string>();
   const failures = new Map<string, number>();
   const watchFn = opts.watchFn ?? watch;
-  let lastSweep = 0;
+  const clock = opts.now ?? Date.now;
+  let lastSweep = clock();
   let watcher: FSWatcher | null = null;
   let warned = false;
 
@@ -66,18 +69,10 @@ export function transcriptPass(root: string, opts: PassOpts) {
     }
   };
 
-  const sweep = (now: number) => {
+  const sweep = async (now: number) => {
     lastSweep = now;
     if (!watcher) start();
-    let rels: string[];
-    try {
-      rels = readdirSync(root, { recursive: true }) as string[];
-    } catch {
-      return;
-    }
-    for (const rel of rels) {
-      if (!rel.endsWith(".jsonl")) continue;
-      const f = join(root, rel);
+    for (const f of await transcriptFiles(root)) {
       try {
         if (now - statSync(f).mtimeMs < RECENT_MS) dirty.add(f);
       } catch {}
@@ -93,8 +88,8 @@ export function transcriptPass(root: string, opts: PassOpts) {
       dirty.add(f);
     },
     async run(ledger: Ledger): Promise<number> {
-      const now = Date.now();
-      if (now - lastSweep >= SWEEP_MS) sweep(now);
+      const now = clock();
+      if (now - lastSweep >= SWEEP_MS) await sweep(now);
       const batch = [...dirty];
       dirty.clear();
       let rows = 0;
@@ -125,7 +120,7 @@ export type LoopOpts = {
   ledger: Ledger;
   deps: CycleDeps;
   pass: { run: (ledger: Ledger) => Promise<number> };
-  batches: Iterable<string[]>;
+  batches: Iterable<string[]> | Promise<Iterable<string[]>>;
   ingestBatch: (files: string[]) => Promise<unknown>;
   scheduler: { setInterval: (fn: () => unknown, ms: number) => unknown };
   batchPauseMs?: number;
@@ -180,8 +175,9 @@ export function startLoop(o: LoopOpts) {
   o.scheduler.setInterval(tick, o.tickMs);
   void cycle();
 
-  const iter = o.batches[Symbol.iterator]();
+  let iter: Iterator<string[]> | undefined;
   const pump = async (): Promise<void> => {
+    iter ??= (await o.batches)[Symbol.iterator]();
     const next = iter.next();
     if (next.done) return;
     await serial(async () => {

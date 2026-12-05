@@ -135,12 +135,10 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
   process.on("SIGINT", shutdown);
 
   pass.start();
-  let batches: string[][] = [];
-  try {
-    batches = backfillBatches(config.transcriptsRoot);
-  } catch (e) {
+  const batches = backfillBatches(config.transcriptsRoot).catch((e: unknown) => {
     log(`claude-ledger: backfill walk failed (${e instanceof Error ? e.name : "unknown"})`);
-  }
+    return [];
+  });
   startLoop({
     ledger,
     deps: defaultDeps(config, (l) => pass.run(l), poller, log),
