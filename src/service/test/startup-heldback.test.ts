@@ -8,7 +8,7 @@ import { BreakdownJobs } from "../src/startup/breakdown";
 import type { CountFn, CountRequest } from "../src/startup/count-tokens";
 import { extractPieces, SPLIT } from "../src/startup/pieces";
 import { profilePass } from "../src/startup/profile";
-import type { FirstRequest } from "../src/startup/request";
+import { type FirstRequest, rebuildFirstRequest } from "../src/startup/request";
 
 const fixtures = `${import.meta.dir}/fixtures/startup`;
 const asLoaded = (p: string) => p.replace("/Users/test", "~");
@@ -42,6 +42,7 @@ function request(role: "user" | "system", prompt: string): FirstRequest {
     betas: [],
     system: [],
     tools: [],
+    prompts: [prompt],
     messages: [
       {
         role,
@@ -91,6 +92,164 @@ describe("prompt and task text", () => {
     expect(JSON.stringify(pieces)).not.toContain("SENTINEL-");
     expect(heldBack).toContain("Your prompt");
   });
+});
+
+describe("system-role messages", () => {
+  test("keep their environment and git status sections out of the pieces", () => {
+    const req = request("system", "x");
+    req.messages = [
+      {
+        role: "system",
+        content: [
+          {
+            type: "text",
+            text: "Codebase and user instructions are shown below.\n# Rules\nkeep me\n# Environment\nSENTINEL-ENV\n# gitStatus\nSENTINEL-GIT\n# Tail\nkeep too",
+          },
+        ],
+      },
+    ];
+    const { pieces, heldBack } = extractPieces(req, asLoaded);
+    expect(JSON.stringify(pieces)).not.toContain("SENTINEL-");
+    expect(heldBack).toEqual(["Environment", "Git status and user context"]);
+    const wrapper = pieces.find((p) => p.label === "Instructions wrapper");
+    expect(JSON.stringify(wrapper?.payload)).toContain("keep me");
+    expect(JSON.stringify(wrapper?.payload)).toContain("keep too");
+  });
+});
+
+describe("redacted sections in a system-role message", () => {
+  const parts =
+    "The following deferred tools are now available via ToolSearch:\nMonitor\nAvailable agent types for the Agent tool:\n- Explore: Search agent.";
+  for (const [name, section] of [
+    ["Environment", "# Environment\n- Primary working directory: SENTINEL-ENV"],
+    ["Git status and user context", "# gitStatus\nSENTINEL-ENV status"],
+  ] as const) {
+    test(`${name} ends where the next configuration part starts`, () => {
+      const req = request("system", "x");
+      req.messages = [
+        { role: "system", content: [{ type: "text", text: `${section}\n${parts}` }] },
+      ];
+      const result = extractPieces(req, asLoaded);
+      expect(result.pieces.map((p) => p.label)).toEqual(["Deferred tool list", "Agent listing"]);
+      expect(JSON.stringify(result.pieces)).not.toContain("SENTINEL-");
+      expect(result.heldBack).toEqual([name]);
+    });
+  }
+});
+
+const WRAPPED_PROMPTS = [
+  [
+    "a path header",
+    "<system-reminder>\nContents of /SENTINEL-PROMPT-7731 (user text):\nsecret\n</system-reminder>",
+  ],
+  ["a bare name", "<system-reminder>\nContents of SENTINEL-PRIVATE-PROMPT\n</system-reminder>"],
+] as const;
+
+const userRecord = (content: unknown) =>
+  JSON.stringify({ type: "user", message: { role: "user", content } });
+
+const escapeTwice = (text: string) =>
+  JSON.stringify(JSON.stringify(text).slice(1, -1)).slice(1, -1);
+
+async function transcriptLines(
+  fixture: string,
+  marker: string,
+  prompt: string,
+  record: string | null,
+): Promise<string[]> {
+  const kept = (await Bun.file(`${fixtures}/${fixture}`).text())
+    .split("\n")
+    .filter((l) => l && !l.includes('"type":"user"'))
+    .map((l) => l.replaceAll(marker, escapeTwice(prompt)));
+  return record === null ? kept : [record, ...kept];
+}
+
+describe("a prompt that carries its own reminder wrapper", () => {
+  for (const [subagent, fixture, marker, label] of [
+    [false, "session.jsonl", "SENTINEL-PROMPT-7731", "Your prompt"],
+    [true, "subagent.jsonl", "SENTINEL-TASK-7731 synthetic task", "Subagent task"],
+  ] as const) {
+    for (const [name, prompt] of WRAPPED_PROMPTS) {
+      test(`is held back, never labelled or sent (${label}, ${name})`, async () => {
+        const lines = await transcriptLines(fixture, marker, prompt, userRecord(prompt));
+        const req = rebuildFirstRequest(lines);
+        if (!req) throw new Error("no request");
+        const { pieces, heldBack } = extractPieces(req, asLoaded, subagent);
+        expect(JSON.stringify(pieces)).not.toContain("SENTINEL-");
+        expect(heldBack).toContain(label);
+        expect(pieces.some((p) => p.label === "~/.claude/AGENTS.md")).toBe(true);
+      });
+
+      test(`is held back when the record stores text blocks (${label}, ${name})`, async () => {
+        const record = userRecord([{ type: "text", text: prompt }]);
+        const req = rebuildFirstRequest(await transcriptLines(fixture, marker, prompt, record));
+        if (!req) throw new Error("no request");
+        expect(JSON.stringify(extractPieces(req, asLoaded, subagent).pieces)).not.toContain(
+          "SENTINEL-",
+        );
+      });
+    }
+  }
+
+  test("holds back a block that only contains or is contained in the recorded prompt", async () => {
+    const [, prompt] = WRAPPED_PROMPTS[0];
+    const longer = `${prompt}\nand a follow-up question`;
+    const lines = await transcriptLines("session.jsonl", "SENTINEL-PROMPT-7731", prompt, null);
+    for (const recorded of [longer, prompt.slice(0, -10)]) {
+      const req = rebuildFirstRequest([userRecord(recorded), ...lines]);
+      if (!req) throw new Error("no request");
+      expect(JSON.stringify(extractPieces(req, asLoaded).pieces)).not.toContain("SENTINEL-");
+    }
+  });
+
+  test("holds back every user-role block when no prompt record exists", async () => {
+    const [, prompt] = WRAPPED_PROMPTS[0];
+    const lines = await transcriptLines("session.jsonl", "SENTINEL-PROMPT-7731", prompt, null);
+    const req = rebuildFirstRequest(lines);
+    if (!req) throw new Error("no request");
+    const { pieces, heldBack } = extractPieces(req, asLoaded);
+    expect(pieces.filter((p) => p.kind === "message")).toEqual([]);
+    expect(pieces.some((p) => p.kind === "system")).toBe(true);
+    expect(heldBack).toContain("Your prompt");
+  });
+});
+
+describe("a reminder followed by the recorded prompt in one block", () => {
+  const genuine =
+    "<system-reminder>\nSessionStart:startup hook additional context: PONYTAIL MODE ACTIVE synthetic.\nAvailable agent types for the Agent tool:\n- Explore: Search agent.\nThe following deferred tools are now available via ToolSearch:\nMonitor\n</system-reminder>";
+
+  for (const subagent of [false, true]) {
+    const label = subagent ? "Subagent task" : "Your prompt";
+    const kind = subagent ? "subagent" : "main";
+
+    test(`keeps the reminder as configuration and holds the prompt (${kind})`, () => {
+      const prompt = "please refactor the synthetic parser module";
+      const req = request("user", "x");
+      req.prompts = [prompt];
+      req.messages = [{ role: "user", content: [{ type: "text", text: `${genuine}${prompt}` }] }];
+      const { pieces, heldBack } = extractPieces(req, asLoaded, subagent);
+      expect(pieces.map((p) => p.label)).toEqual([
+        "ponytail (SessionStart)",
+        "Agent listing",
+        "Deferred tool list",
+      ]);
+      expect(heldBack).toEqual([label]);
+    });
+
+    for (const [name, wrapped] of WRAPPED_PROMPTS) {
+      test(`holds a wrapped prompt that follows a genuine reminder (${kind}, ${name})`, async () => {
+        const req = request("user", "x");
+        req.prompts = [wrapped];
+        req.messages = [
+          { role: "user", content: [{ type: "text", text: `${genuine}\n${wrapped}` }] },
+        ];
+        const { pieces, heldBack } = extractPieces(req, asLoaded, subagent);
+        expect(pieces.map((p) => p.label)).toContain("Agent listing");
+        expect(JSON.stringify(pieces)).not.toContain("SENTINEL-");
+        expect(heldBack).toContain(label);
+      });
+    }
+  }
 });
 
 describe("text after a reminder block", () => {
@@ -158,7 +317,7 @@ describe("end to end", () => {
   ) {
     const fixtureText = await Bun.file(`${fixtures}/${fixture}`).text();
     expect(fixtureText).toContain(marker);
-    const raw = fixtureText.replace(
+    const raw = fixtureText.replaceAll(
       marker,
       JSON.stringify(JSON.stringify(hostile(tag)).slice(1, -1)).slice(1, -1),
     );
@@ -205,6 +364,41 @@ describe("end to end", () => {
     expect(sent).not.toContain("SENTINEL-E2E");
     expect(sent).not.toContain("SENTINEL-");
   });
+
+  for (const [subagent, fixture, marker, rel] of [
+    [false, "session.jsonl", "SENTINEL-PROMPT-7731", "p/wrapped1.jsonl"],
+    [
+      true,
+      "subagent.jsonl",
+      "SENTINEL-TASK-7731 synthetic task",
+      "p/wrapped2/subagents/agent-w2.jsonl",
+    ],
+  ] as const) {
+    for (const [name, prompt] of WRAPPED_PROMPTS) {
+      test(`stores no wrapped prompt text (${subagent ? "subagent" : "session"}, ${name})`, async () => {
+        const lines = await transcriptLines(fixture, marker, prompt, userRecord(prompt));
+        const text = lines
+          .map((l, i) => {
+            const rec = JSON.parse(l);
+            if (rec.type !== "assistant") return l;
+            rec.timestamp = `2026-12-01T10:00:0${i}.000Z`;
+            rec.requestId = `req_w_${i}`;
+            rec.message.id = `msg_w_${i}`;
+            rec.message.model = "claude-sonnet-5-5";
+            return JSON.stringify(rec);
+          })
+          .join("\n");
+        const file = join(dir, "projects", `${name.replace(/ /g, "-")}-${rel}`);
+        mkdirSync(join(file, ".."), { recursive: true });
+        writeFileSync(file, `${text}\n`);
+        await ingestFile(ledger, file, {});
+        await profilePass(ledger, { home: join(dir, "home"), log: () => {} });
+        const stored = ledger.db.query("SELECT status, profile FROM startup_profiles").all();
+        expect(JSON.stringify(stored)).toContain('"status":"ok"');
+        expect(JSON.stringify(stored)).not.toContain("SENTINEL-");
+      });
+    }
+  }
 
   test("sends no body containing a subagent's task text", async () => {
     const sent = await countedBodies(
