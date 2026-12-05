@@ -1,8 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { apiHandler, buildStatus } from "../src/api";
+import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { queueNotification } from "../src/outbox";
 import { QuotaPoller } from "../src/poller";
+import { BreakdownJobs } from "../src/startup/breakdown";
+import { CountFailed, type CountFn, NoToken } from "../src/startup/count-tokens";
+import { NO_PROJECT } from "../src/startup/list";
 import type { UsageRow } from "../src/types";
 
 const NOW = new Date("2026-11-13T17:00:00Z");
@@ -417,5 +424,206 @@ describe("apiHandler", () => {
     const r = await call("/notifications/ack");
     expect(r.status).toBe(405);
     expect(r.headers.get("allow")).toBe("POST");
+  });
+});
+
+describe("startup routes", () => {
+  const fixtures = `${import.meta.dir}/fixtures/startup`;
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  async function rig(count: CountFn, withJobs = true) {
+    const dir = mkdtempSync(join(tmpdir(), "ql-api-startup-"));
+    dirs.push(dir);
+    const home = join(dir, "home");
+    cpSync(`${fixtures}/home`, home, { recursive: true });
+    const ledger = new Ledger(join(dir, "ledger.db"));
+    const file = join(dir, "projects", "p", "s1.jsonl");
+    mkdirSync(join(file, ".."), { recursive: true });
+    const text = (await Bun.file(`${fixtures}/session.jsonl`).text())
+      .split("\n")
+      .filter(Boolean)
+      .map((l, i) => {
+        const rec = JSON.parse(l);
+        if (rec.type !== "assistant") return l;
+        rec.timestamp = `2026-12-01T10:00:0${i}.000Z`;
+        rec.requestId = `req_${i}`;
+        rec.message.id = `msg_${i}`;
+        return JSON.stringify(rec);
+      })
+      .join("\n");
+    writeFileSync(file, `${text}\n`);
+    await ingestFile(ledger, file, {});
+    const poller = new QuotaPoller({
+      ledger,
+      readToken: () => ({ ok: true, token: "tok", plan: "max" }),
+      fetchUsage: async () => ({
+        kind: "ok",
+        fiveHour: { usedPct: 40, resetsAt: RESET },
+        weekly: { usedPct: 20, resetsAt: RESET },
+      }),
+      now: () => NOW,
+    });
+    const breakdowns = withJobs
+      ? new BreakdownJobs({ ledger, count: () => count, home, log: () => {} })
+      : undefined;
+    const handle = apiHandler({
+      ledger,
+      poller,
+      ...(breakdowns ? { breakdowns } : {}),
+      now: () => NOW,
+      version: "t",
+    });
+    const call = (path: string) => handle(new Request(`http://x${path}`));
+    return { call, ledger };
+  }
+
+  const settled = async (call: (p: string) => Promise<Response>, path: string) => {
+    for (let i = 0; i < 500; i++) {
+      const r = await call(path);
+      if (r.status !== 202) return r;
+      await Bun.sleep(1);
+    }
+    throw new Error("never settled");
+  };
+
+  const ok: CountFn = async (req) => JSON.stringify(req).length;
+  const WIDE = "from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z";
+
+  test("startup lists rows in an explicit range and rejects bad input", async () => {
+    const { call } = await rig(ok);
+    const r = await call(`/startup?${WIDE}&kind=session`);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { rows: { sessionId: string }[]; selected: unknown };
+    expect(body.rows.map((x) => x.sessionId)).toEqual(["s1"]);
+    expect(body.selected).toBeNull();
+    for (const q of ["from=nope&to=2100-01-01", `${WIDE}&kind=other`, "from=2000-01-01&to=bad"])
+      expect((await call(`/startup?${q}`)).status).toBe(400);
+  });
+
+  test("startup rejects a range with only one of from and to", async () => {
+    const { call } = await rig(ok);
+    for (const q of ["from=2000-01-01T00:00:00Z", "to=2100-01-01T00:00:00Z"])
+      expect((await call(`/startup?${q}`)).status).toBe(400);
+  });
+
+  test("startup without a range uses the default range and selects the newest session", async () => {
+    const { call } = await rig(ok);
+    const r = await call("/startup");
+    const body = (await r.json()) as {
+      selected: { sessionId: string; agentId: null } | null;
+      rows: { sessionId: string }[];
+    };
+    expect(body.selected).toEqual({ sessionId: "s1", agentId: null });
+    expect(body.rows.map((x) => x.sessionId)).toEqual(["s1"]);
+  });
+
+  test("startup answers with an empty range on an empty ledger", async () => {
+    const empty = apiHandler({
+      ledger: new Ledger(":memory:"),
+      poller: new QuotaPoller({ ledger: new Ledger(":memory:"), now: () => NOW }),
+      version: "t",
+    });
+    const body = (await (await empty(new Request("http://x/startup"))).json()) as {
+      rows: unknown[];
+      selected: unknown;
+    };
+    expect(body.rows).toEqual([]);
+    expect(body.selected).toBeNull();
+  });
+
+  test("projects are distinct, sorted, with null last", async () => {
+    const { call, ledger } = await rig(ok);
+    ledger.upsertUsage(row({ sessionId: "z", project: "zeta" }));
+    ledger.upsertUsage(row({ sessionId: "a", project: "alpha" }));
+    ledger.upsertUsage(row({ sessionId: "n", project: null }));
+    const body = (await (await call("/projects")).json()) as { projects: (string | null)[] };
+    expect(body.projects.at(-1)).toBeNull();
+    expect(body.projects.slice(0, -1)).toEqual([...body.projects.slice(0, -1)].sort());
+    expect(body.projects).toEqual(expect.arrayContaining(["alpha", "zeta"]));
+  });
+
+  test("a null project from /projects, as the page sends it, round-trips through /startup", async () => {
+    const { call, ledger } = await rig(ok);
+    ledger.upsertUsage(row({ sessionId: "orphan", project: null, ts: "2026-12-01T10:30:00.000Z" }));
+    ledger.upsertUsage(
+      row({ sessionId: "named", project: "alpha", ts: "2026-12-01T10:40:00.000Z" }),
+    );
+    const listed = (await (await call("/projects")).json()) as { projects: (string | null)[] };
+    expect(listed.projects).toContain(null);
+    const param = encodeURIComponent(listed.projects.map((p) => p ?? NO_PROJECT).at(-1) ?? "");
+    const r = await call(`/startup?${WIDE}&kind=session&project=${param}`);
+    const body = (await r.json()) as { rows: { sessionId: string; project: string | null }[] };
+    expect(body.rows.map((x) => x.sessionId)).toEqual(["orphan", "s1"]);
+    for (const x of body.rows) expect(x.project).toBeNull();
+  });
+
+  test("breakdown returns 202 then 200, 404 for an unknown session and 400 without one", async () => {
+    const { call } = await rig(ok);
+    expect((await call("/startup/breakdown?session=s1")).status).toBe(202);
+    const done = await settled(call, "/startup/breakdown?session=s1");
+    expect(done.status).toBe(200);
+    expect(((await done.json()) as { sessionId: string }).sessionId).toBe("s1");
+    const unknown = await call("/startup/breakdown?session=nope");
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toEqual({ error: "unknown session" });
+    expect((await call("/startup/breakdown")).status).toBe(400);
+  });
+
+  test("breakdown reports progress while counting", async () => {
+    const { call } = await rig(ok);
+    const first = (await (await call("/startup/breakdown?session=s1")).json()) as {
+      done: number;
+      total: number;
+    };
+    expect(first).toEqual({ done: 0, total: 0 });
+  });
+
+  test("breakdown maps no token to 503 and a failed count to 502 with the reason", async () => {
+    const noToken = await rig(async () => {
+      throw new NoToken();
+    });
+    await noToken.call("/startup/breakdown?session=s1");
+    const r503 = await settled(noToken.call, "/startup/breakdown?session=s1");
+    expect(r503.status).toBe(503);
+    expect(await r503.json()).toEqual({
+      error: "Not signed in to Claude Code, so this breakdown can't be measured.",
+    });
+
+    const failing = await rig(async () => {
+      throw new CountFailed("count failed (http 429)");
+    });
+    await failing.call("/startup/breakdown?session=s1");
+    const r502 = await settled(failing.call, "/startup/breakdown?session=s1");
+    expect(r502.status).toBe(502);
+    expect(await r502.json()).toEqual({ error: "count failed (http 429)" });
+
+    const broken = await rig(async () => {
+      throw new TypeError("not a count error");
+    });
+    await broken.call("/startup/breakdown?session=s1");
+    const r500 = await settled(broken.call, "/startup/breakdown?session=s1");
+    expect(r500.status).toBe(500);
+    expect(await r500.json()).toEqual({ error: "internal error" });
+  });
+
+  test("breakdown is unavailable without a job runner", async () => {
+    const { call } = await rig(ok, false);
+    const r = await call("/startup/breakdown?session=s1");
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "breakdowns unavailable" });
+  });
+
+  test("status answers quickly while a breakdown hangs", async () => {
+    const { call } = await rig(() => new Promise<number>(() => {}));
+    expect((await call("/startup/breakdown?session=s1")).status).toBe(202);
+    await Bun.sleep(20);
+    expect((await call("/startup/breakdown?session=s1")).status).toBe(202);
+    const t0 = performance.now();
+    const status = await call("/status");
+    expect(status.status).toBe(200);
+    expect(performance.now() - t0).toBeLessThan(200);
   });
 });
