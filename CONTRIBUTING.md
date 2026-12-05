@@ -19,4 +19,4 @@ pnpm install
 
 ## Code Style
 
-This project uses Biome for formatting and ESLint for linting. Run `pnpm lint:fix` to auto-fix issues.
+This project uses Biome for formatting and linting. Run `pnpm lint:fix` to auto-fix issues. ESLint strict is opt-in for now: `pnpm --filter quota-ledger lint:eslint`.

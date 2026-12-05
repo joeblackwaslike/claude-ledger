@@ -21,7 +21,7 @@ macOS menu bar app that shows how much Claude Code quota is left and where the r
 
 ## Constraints
 
-- Bun is pinned exactly (`src/service/.bun-version`, checked by `scripts/compile.sh`). Bump both together.
+- Bun is pinned exactly in two places: `src/service/.bun-version` (CI) and the version check in `src/service/scripts/compile.sh` (release build). Bump both together.
 - The release service binary is compiled with `bun build --compile` and signed separately from the app, with `entitlements/service.plist`. A change to what the service does at runtime may need an entitlement change.
 - Dev and release builds use different bundle ids, so they can run side by side. Keep the id logic in `scripts/lib/bundle-ids.sh`.
 - The service reads other tools' databases (`~/.claude-mem`, `~/.mistake-mining`) and `~/.claude/projects` transcripts. Treat all of them as read-only.
