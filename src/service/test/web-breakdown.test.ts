@@ -291,6 +291,7 @@ describe("failure text", () => {
       "HTTP 500",
       "transcript changed",
       "transcript unavailable",
+      "internal error",
       "unexpected response",
     ]) {
       const f = friendlyFailure(raw);

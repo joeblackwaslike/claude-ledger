@@ -52,6 +52,7 @@ const FAILURES: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^HTTP (\d+)$/, (m) => `Anthropic answered with an error (HTTP ${m[1]}). Retry in a moment.`],
   [/^transcript changed$/, () => "The transcript changed while it was being measured. Retry."],
   [/^transcript unavailable$/, () => "The transcript isn't available to measure."],
+  [/^internal error$/, () => "The service hit an internal error while measuring. Retry later."],
   [/^unexpected response$/, () => "Anthropic's answer wasn't in the expected form. Retry later."],
 ];
 
