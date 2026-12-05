@@ -57,7 +57,7 @@ const row = (project: string) => ({
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-let projectsAnswer = (): Response => reply({ projects: [] });
+let projectsAnswer = (): Response | Promise<Response> => reply({ projects: [] });
 
 const fakeFetch = (async (url: string) => {
   const u = new URL(url, "http://x/");
@@ -142,6 +142,23 @@ describe("web main project list", () => {
     expect(controls()).not.toContain("Couldn't load the project list");
     expect(controls()).toContain('<option value="B"');
     expect(controls()).toContain('<option value="(no project)"');
+  });
+
+  test("an older retry answering last does not undo a newer result", async () => {
+    let releaseOlder: (r: Response) => void = () => undefined;
+    projectsAnswer = () =>
+      new Promise<Response>((resolve) => {
+        releaseOlder = resolve;
+      });
+    clickOn("controls", { button: { retryProjects: "1" } });
+    projectsAnswer = () => reply({ projects: ["C"] });
+    clickOn("controls", { button: { retryProjects: "1" } });
+    await settle();
+    expect(controls()).toContain('<option value="C"');
+    releaseOlder(new Response("<html>bad gateway</html>", { status: 503 }));
+    await settle();
+    expect(controls()).not.toContain("Couldn't load the project list");
+    expect(controls()).toContain('<option value="C"');
   });
 });
 

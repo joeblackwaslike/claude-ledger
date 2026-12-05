@@ -155,13 +155,18 @@ el("list").addEventListener("click", (ev) => {
 
 window.addEventListener("hashchange", () => void sync());
 
+let projectsSeq = 0;
+
 async function loadProjects() {
+  const mine = ++projectsSeq;
   try {
     const r = await getJson<ProjectsResponse>("projects");
     if (r.status !== 200) throw new ResponseError(r.status);
+    if (mine !== projectsSeq) return;
     projects = r.body.projects ?? [];
     projectsError = false;
   } catch (e) {
+    if (mine !== projectsSeq) return;
     console.error("Project list request failed", e);
     projectsError = true;
   }
