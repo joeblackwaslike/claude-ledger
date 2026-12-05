@@ -61,6 +61,34 @@ describe("startLoop", () => {
     expect(events).toEqual(["quota", "pass"]);
   });
 
+  test("runs afterTick after the transcript pass and logs its failure", async () => {
+    const events: string[] = [];
+    const logs: string[] = [];
+    let fail = false;
+    const loop = startLoop({
+      ledger,
+      deps: deps(events),
+      pass: { run: async () => events.push("pass") },
+      batches: [],
+      ingestBatch: none,
+      scheduler: fakeScheduler(),
+      cycleMs: 1,
+      tickMs: 1,
+      afterTick: async () => {
+        events.push("after");
+        if (fail) throw new TypeError("x");
+      },
+      log: (m) => logs.push(m),
+    });
+    await loop.idle();
+    events.length = 0;
+    await loop.tick();
+    expect(events).toEqual(["pass", "after"]);
+    fail = true;
+    await loop.tick();
+    expect(logs).toContain("claude-ledger: profile pass failed (TypeError)");
+  });
+
   test("cycles run while the backfill file list is still being built", async () => {
     const events: string[] = [];
     let resolve!: (b: string[][]) => void;

@@ -140,6 +140,7 @@ export type LoopOpts = {
   cycleMs: number;
   tickMs: number;
   pollQuota?: () => Promise<unknown>;
+  afterTick?: () => Promise<unknown>;
   log: (msg: string) => void;
 };
 
@@ -178,6 +179,11 @@ export function startLoop(o: LoopOpts) {
         await o.pass.run(o.ledger);
       } catch (e) {
         o.log(`claude-ledger: ingest failed (${errName(e)})`);
+      }
+      try {
+        await o.afterTick?.();
+      } catch (e) {
+        o.log(`claude-ledger: profile pass failed (${errName(e)})`);
       } finally {
         tickPending = false;
       }

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS usage (
 );
 CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts);
 CREATE INDEX IF NOT EXISTS usage_session ON usage (session_id, agent_id);
+CREATE INDEX IF NOT EXISTS usage_kind_ts ON usage (kind, ts);
 CREATE TABLE IF NOT EXISTS tool_uses (
   session_id TEXT NOT NULL,
   tool_use_id TEXT NOT NULL,
@@ -102,6 +103,27 @@ CREATE TABLE IF NOT EXISTS notifications (
   title TEXT NOT NULL,
   body TEXT NOT NULL,
   delivered_ts TEXT
+);
+CREATE TABLE IF NOT EXISTS startup_profiles (
+  session_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL DEFAULT '',
+  file TEXT,
+  status TEXT NOT NULL,
+  model TEXT,
+  recorded INTEGER,
+  ts TEXT,
+  profile TEXT,
+  version INTEGER NOT NULL,
+  built_at TEXT NOT NULL,
+  checked_version INTEGER,
+  PRIMARY KEY (session_id, agent_id)
+);
+CREATE TABLE IF NOT EXISTS block_counts (
+  hash TEXT NOT NULL,
+  model TEXT NOT NULL,
+  tokens INTEGER NOT NULL,
+  counted_at TEXT NOT NULL,
+  PRIMARY KEY (hash, model)
 );
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
