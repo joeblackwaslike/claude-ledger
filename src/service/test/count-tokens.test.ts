@@ -329,6 +329,28 @@ describe("countTokensClient", () => {
       }
     });
 
+    test("cancels the response body when the wait would exceed the budget", async () => {
+      for (const status of [429, 503]) {
+        let cancelled = false;
+        const body = new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        });
+        const { fetchFn } = scripted(
+          () => new Response(body, { status, headers: { "retry-after": "60" } }),
+        );
+        const count = countTokensClient({
+          readToken,
+          fetchFn,
+          deadlineMs: 5000,
+          sleep: async () => {},
+        });
+        await failure(count(REQ));
+        expect(cancelled).toBe(true);
+      }
+    });
+
     test("does not retry other 4xx statuses", async () => {
       for (const status of [403, 404, 413]) {
         const { calls, waits, count } = run([status, 200]);
