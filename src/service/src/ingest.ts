@@ -235,6 +235,11 @@ export async function ingestFile(
     }
     pos = nextPos;
   }
+  ledger.db
+    .query(
+      "UPDATE startup_profiles SET retry_at = ?, checked_version = NULL WHERE session_id = ? AND agent_id = ? AND status = 'no-request'",
+    )
+    .run(Date.now(), ctx.sessionId, ctx.agentId ?? "");
   return { rows, unknown };
 }
 

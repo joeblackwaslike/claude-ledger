@@ -92,6 +92,25 @@ describe("profilePass", () => {
     expect(loadProfile(ledger, "sess-c", null)?.pieces).toEqual([]);
   });
 
+  test("re-profiles a no-request session when its transcript grows", async () => {
+    const file = await ingestFixture("no-request.jsonl", "p/sess-g.jsonl");
+    await profilePass(ledger, { home, log });
+    expect(row("sess-g")?.status).toBe("no-request");
+    expect(await profilePass(ledger, { home, log })).toBe(0);
+
+    writeFileSync(file, `${ingestable(await Bun.file(`${fixtures}/session.jsonl`).text(), "g")}\n`);
+    await ingestFile(ledger, file, {});
+    expect(await profilePass(ledger, { home, log })).toBe(1);
+    expect(row("sess-g")?.status).toBe("ok");
+  });
+
+  test("a no-request session whose transcript did not grow is not rebuilt", async () => {
+    const file = await ingestFixture("no-request.jsonl", "p/sess-h.jsonl");
+    await profilePass(ledger, { home, log });
+    await ingestFile(ledger, file, {});
+    expect(await profilePass(ledger, { home, log })).toBe(0);
+  });
+
   test("marks a transcript whose first request outgrows the read limit as too large", async () => {
     const file = join(dir, "projects", "p", "sess-big.jsonl");
     mkdirSync(join(file, ".."), { recursive: true });

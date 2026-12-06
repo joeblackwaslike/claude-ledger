@@ -148,7 +148,7 @@ LEFT JOIN startup_profiles p ON p.session_id = u.session_id AND p.agent_id = coa
 WHERE u.source = 'transcript' AND u.kind = 'startup' AND u.session_id IS NOT NULL
   AND (p.version IS NULL OR (
     coalesce(p.checked_version, -1) <> ?1
-    AND (p.version <> ?1 OR p.status = 'error')
+    AND (p.version <> ?1 OR p.status = 'error' OR (p.status = 'no-request' AND p.retry_at IS NOT NULL))
     AND (p.retry_at IS NULL OR p.retry_at <= ?2)))
 ORDER BY u.ts DESC
 LIMIT ?3`;
@@ -299,7 +299,7 @@ const NEW_STARTUP_ROW =
 const RETRY_DUE =
   "SELECT 1 FROM startup_profiles WHERE retry_at IS NOT NULL AND retry_at <= ? AND coalesce(checked_version, -1) <> ? LIMIT 1";
 
-/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Rows that failed with `error` keep their prior profile and are retried with backoff up to a few attempts. Once a pass finds nothing to do it skips the candidate query until a new startup row arrives or a retry falls due, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
+/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Rows that failed with `error` keep their prior profile and are retried with backoff up to a few attempts, and a `no-request` row is rebuilt once after its transcript grows (ingest marks it due). Once a pass finds nothing to do it skips the candidate query until a new startup row arrives or a retry falls due, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
 export async function profilePass(
   ledger: Ledger,
   o: {
