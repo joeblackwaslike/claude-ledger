@@ -8,6 +8,8 @@ export type ViewState = {
   tab: "startup";
   from: string | null;
   to: string | null;
+  /** True while the range follows the service default instead of a user-picked one. It is resolved afresh on every page load, and the window reloads when it is reopened, so a moving range needs no timer. */
+  moving: boolean;
   project: string | null;
   kind: "session" | "subagent";
   sort: "tokens" | "time";
@@ -41,10 +43,10 @@ const plain = (n: number): string =>
     maximumFractionDigits: 20,
   });
 
-/** Encodes view state as a URL hash body (no leading `#`); defaults are omitted. */
+/** Encodes view state as a URL hash body (no leading `#`); defaults are omitted, and a moving range leaves its resolved bounds out so the next load picks a fresh window. */
 export function encodeHash(s: ViewState): string {
   const p = new URLSearchParams();
-  if (s.from !== null && s.to !== null) {
+  if (!s.moving && s.from !== null && s.to !== null) {
     p.set("from", s.from);
     p.set("to", s.to);
   }
@@ -78,6 +80,7 @@ export function decodeHash(hash: string): ViewState {
     tab: "startup",
     from: both ? from : null,
     to: both ? to : null,
+    moving: !both,
     project: p.get("project"),
     kind: p.get("kind") === "subagent" ? "subagent" : "session",
     sort: p.get("sort") === "time" ? "time" : "tokens",

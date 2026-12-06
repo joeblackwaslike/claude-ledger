@@ -216,7 +216,7 @@ describe("a prompt that carries its own reminder wrapper", () => {
 
 describe("a reminder followed by the recorded prompt in one block", () => {
   const genuine =
-    "<system-reminder>\nSessionStart:startup hook additional context: PONYTAIL MODE ACTIVE synthetic.\nAvailable agent types for the Agent tool:\n- Explore: Search agent.\nThe following deferred tools are now available via ToolSearch:\nMonitor\n</system-reminder>";
+    "<system-reminder>\nSessionStart:startup hook additional context: ALPHA HOOK ACTIVE synthetic.\nAvailable agent types for the Agent tool:\n- Explore: Search agent.\nThe following deferred tools are now available via ToolSearch:\nMonitor\n</system-reminder>";
 
   for (const subagent of [false, true]) {
     const label = subagent ? "Subagent task" : "Your prompt";
@@ -229,7 +229,7 @@ describe("a reminder followed by the recorded prompt in one block", () => {
       req.messages = [{ role: "user", content: [{ type: "text", text: `${genuine}${prompt}` }] }];
       const { pieces, heldBack } = extractPieces(req, asLoaded, subagent);
       expect(pieces.map((p) => p.label)).toEqual([
-        "ponytail (SessionStart)",
+        "SessionStart:startup hook 1",
         "Agent listing",
         "Deferred tool list",
       ]);

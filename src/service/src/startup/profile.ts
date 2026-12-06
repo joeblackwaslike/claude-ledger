@@ -14,7 +14,7 @@ import { asLoadedFor, extractPieces, hashPiece } from "./pieces";
 import { rebuildFirstRequest, scanHead } from "./request";
 import type { Piece, ProfileStatus } from "./types";
 
-export const PROFILE_VERSION = 4;
+export const PROFILE_VERSION = 5;
 
 export type { ProfileStatus };
 
@@ -148,7 +148,7 @@ LEFT JOIN startup_profiles p ON p.session_id = u.session_id AND p.agent_id = coa
 WHERE u.source = 'transcript' AND u.kind = 'startup' AND u.session_id IS NOT NULL
   AND (p.version IS NULL OR (
     coalesce(p.checked_version, -1) <> ?1
-    AND (p.version <> ?1 OR p.status = 'error')
+    AND (p.version <> ?1 OR p.status = 'error' OR (p.status = 'no-request' AND p.retry_at IS NOT NULL))
     AND (p.retry_at IS NULL OR p.retry_at <= ?2)))
 ORDER BY u.ts DESC
 LIMIT ?3`;
@@ -251,6 +251,15 @@ function storeProfile(
     recordFailure(ledger, r, file, nowMs);
     return;
   }
+  const prior = ledger.db
+    .query(
+      "SELECT status, attempts, retry_at FROM startup_profiles WHERE session_id = ? AND agent_id = ?",
+    )
+    .get(r.session_id, r.agent_id ?? "") as {
+    status: ProfileStatus;
+    attempts: number;
+    retry_at: number | null;
+  } | null;
   upsert.run(
     r.session_id,
     r.agent_id ?? "",
@@ -263,6 +272,23 @@ function storeProfile(
     PROFILE_VERSION,
     new Date().toISOString(),
   );
+  if (built.status === "no-request" && prior?.status === "no-request" && prior.retry_at !== null)
+    ledger.db
+      .query("UPDATE startup_profiles SET attempts = ? WHERE session_id = ? AND agent_id = ?")
+      .run(prior.attempts + 1, r.session_id, r.agent_id ?? "");
+}
+
+/** Marks a stored no-request profile as due for one more rebuild because its transcript grew, until it has used up MAX_ATTEMPTS rebuilds; other statuses are untouched. */
+export function markNoRequestGrown(
+  ledger: Ledger,
+  sessionId: string | null,
+  agentId: string | null,
+): void {
+  ledger.db
+    .query(
+      "UPDATE startup_profiles SET retry_at = ?, checked_version = NULL WHERE session_id = ? AND agent_id = ? AND status = 'no-request' AND attempts < ?",
+    )
+    .run(Date.now(), sessionId, agentId ?? "", MAX_ATTEMPTS);
 }
 
 /** Builds and stores the profile for one session or subagent that has a startup row in the ledger; returns false when it has none. */
@@ -299,7 +325,7 @@ const NEW_STARTUP_ROW =
 const RETRY_DUE =
   "SELECT 1 FROM startup_profiles WHERE retry_at IS NOT NULL AND retry_at <= ? AND coalesce(checked_version, -1) <> ? LIMIT 1";
 
-/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Rows that failed with `error` keep their prior profile and are retried with backoff up to a few attempts. Once a pass finds nothing to do it skips the candidate query until a new startup row arrives or a retry falls due, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
+/** Builds and stores missing or outdated startup profiles, newest first, stopping at `limit` rows or after `budgetMs` (default 250), and returns how many rows it wrote. Rows that failed with `error` keep their prior profile and are retried with backoff up to a few attempts, and a `no-request` row is rebuilt after each growth of its transcript (ingest marks it due), up to the same attempt cap, after which it stays until `PROFILE_VERSION` changes. Once a pass finds nothing to do it skips the candidate query until a new startup row arrives or a retry falls due, so an in-place UPDATE of `usage.kind` or a version change is picked up on the next new startup row or restart. */
 export async function profilePass(
   ledger: Ledger,
   o: {
