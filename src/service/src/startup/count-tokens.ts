@@ -110,6 +110,7 @@ export function countTokensClient(
         const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * ((attempt % 5) + 1));
         if (waited + wait > deadlineMs) throw new CountFailed("rate limited");
         waited += wait;
+        await res.body?.cancel();
         await sleep(wait);
         continue;
       }
@@ -118,6 +119,7 @@ export function countTokensClient(
         const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * retries5xx);
         if (waited + wait > deadlineMs) throw new CountFailed(`HTTP ${res.status}`);
         waited += wait;
+        await res.body?.cancel();
         await sleep(wait);
         continue;
       }
