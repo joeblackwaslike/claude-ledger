@@ -8,6 +8,7 @@ export type ViewState = {
   tab: "startup";
   from: string | null;
   to: string | null;
+  /** True while the range follows the service default instead of a user-picked one. It is resolved afresh on every page load, and the window reloads when it is reopened, so a moving range needs no timer. */
   moving: boolean;
   project: string | null;
   kind: "session" | "subagent";
