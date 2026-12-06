@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "../src/ingest";
@@ -102,6 +102,52 @@ describe("profilePass", () => {
     await ingestFile(ledger, file, {});
     expect(await profilePass(ledger, { home, log })).toBe(1);
     expect(row("sess-g")?.status).toBe("ok");
+  });
+
+  const growBy = async (file: string) => {
+    appendFileSync(
+      file,
+      `${(await Bun.file(`${fixtures}/no-request.jsonl`).text()).split("\n")[0]}\n`,
+    );
+    await ingestFile(ledger, file, {});
+  };
+
+  test("stops re-profiling a no-request session after the attempt cap", async () => {
+    const file = await ingestFixture("no-request.jsonl", "p/sess-cap.jsonl");
+    await profilePass(ledger, { home, log });
+    const rebuilt: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      await growBy(file);
+      rebuilt.push(await profilePass(ledger, { home, log }));
+    }
+    expect(rebuilt).toEqual([1, 1, 1, 0, 0]);
+    expect(row("sess-cap")?.status).toBe("no-request");
+  });
+
+  test("re-profiles a no-request subagent when its transcript grows", async () => {
+    const file = await ingestFixture("no-request.jsonl", "p/sess-sub/subagents/agent-a1.jsonl");
+    await profilePass(ledger, { home, log });
+    expect(row("sess-sub", "a1")?.status).toBe("no-request");
+    await growBy(file);
+    expect(await profilePass(ledger, { home, log })).toBe(1);
+  });
+
+  test("growth leaves too-large and error rows alone", async () => {
+    const big = await ingestFixture("no-request.jsonl", "p/sess-big2.jsonl");
+    const bad = await ingestFixture("no-request.jsonl", "p/sess-bad2.jsonl");
+    await profilePass(ledger, { home, log });
+    ledger.db
+      .query("UPDATE startup_profiles SET status = 'too-large' WHERE session_id = 'sess-big2'")
+      .run();
+    ledger.db
+      .query("UPDATE startup_profiles SET status = 'error' WHERE session_id = 'sess-bad2'")
+      .run();
+    await growBy(big);
+    await growBy(bad);
+    expect(row("sess-big2")?.retry_at).toBeNull();
+    expect(row("sess-bad2")?.retry_at).toBeNull();
+    expect(row("sess-big2")?.attempts).toBe(0);
+    expect(row("sess-bad2")?.attempts).toBe(0);
   });
 
   test("a no-request session whose transcript did not grow is not rebuilt", async () => {

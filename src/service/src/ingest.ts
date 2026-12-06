@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { Ledger } from "./ledger";
 import { projectOf } from "./project";
+import { markNoRequestGrown } from "./startup/profile";
 import { type LineCtx, type ParseResult, parseLine } from "./transcript";
 import { workKind } from "./work-kind";
 
@@ -226,6 +227,7 @@ export async function ingestFile(
           rows++;
           unknown += r.unknownTools;
         }
+        markNoRequestGrown(ledger, ctx.sessionId, ctx.agentId);
         ledger.setOffset(file, nextPos, Math.floor(stat.mtimeMs));
       });
     } catch (e) {
@@ -235,11 +237,6 @@ export async function ingestFile(
     }
     pos = nextPos;
   }
-  ledger.db
-    .query(
-      "UPDATE startup_profiles SET retry_at = ?, checked_version = NULL WHERE session_id = ? AND agent_id = ? AND status = 'no-request'",
-    )
-    .run(Date.now(), ctx.sessionId, ctx.agentId ?? "");
   return { rows, unknown };
 }
 
