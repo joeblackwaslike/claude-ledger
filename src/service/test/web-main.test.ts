@@ -59,6 +59,7 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 
 let projectsAnswer = (): Response | Promise<Response> => reply({ projects: [] });
 
+let selectedAnswer: { sessionId: string; agentId: null } | null = null;
 const requested: URLSearchParams[] = [];
 const replaced: string[] = [];
 
@@ -71,7 +72,7 @@ const fakeFetch = (async (url: string) => {
   return reply({
     from: "2026-12-01T00:00:00.000Z",
     to: "2026-12-02T00:00:00.000Z",
-    selected: null,
+    selected: selectedAnswer,
     rows,
   });
 }) as unknown as typeof fetch;
@@ -233,6 +234,29 @@ describe("web main moving range", () => {
     expect(list()).toContain("projM");
     expect(replaced.at(-1)).toBe("#project=M");
     expect(controls()).not.toContain("Loading");
+  });
+
+  test("a default selection that is not among the listed rows is not taken", async () => {
+    replaced.length = 0;
+    selectedAnswer = { sessionId: "global-newest", agentId: null };
+    await go("#kind=subagent&project=S");
+    pending.get("subagent|S")?.([row("projS2")]);
+    await settle();
+    expect(list()).toContain("projS2");
+    expect(decodeHash(replaced.at(-1) ?? "").sel).toBeNull();
+    expect(replaced.at(-1)).not.toContain("sel=");
+    expect(decodeHash(loc.hash).sel).toBeNull();
+    selectedAnswer = null;
+  });
+
+  test("a default selection that is among the listed rows is taken", async () => {
+    replaced.length = 0;
+    selectedAnswer = { sessionId: "projT", agentId: null };
+    await go("#project=T");
+    pending.get("session|T")?.([row("projT"), row("projU")]);
+    await settle();
+    expect(decodeHash(replaced.at(-1) ?? "").sel).toBe("projT");
+    selectedAnswer = null;
   });
 
   test("a fixed range in the hash is sent as given", async () => {

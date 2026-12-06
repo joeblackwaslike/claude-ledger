@@ -77,6 +77,11 @@ function render() {
   showPane(state.sel, selectedRow);
 }
 
+const listedDefault = (body: StartupResponse): string | null => {
+  const key = body.selected ? rowKey(body.selected) : null;
+  return key !== null && body.rows.some((row) => rowKey(row) === key) ? key : null;
+};
+
 async function load(s: ViewState) {
   const mine = ++seq;
   const q = new URLSearchParams({ kind: s.kind });
@@ -107,7 +112,7 @@ async function load(s: ViewState) {
           ...s,
           from: r.body.from,
           to: r.body.to,
-          sel: s.sel ?? (r.body.selected ? rowKey(r.body.selected) : null),
+          sel: s.sel ?? listedDefault(r.body),
         }
       : s;
     if (s.moving) {
