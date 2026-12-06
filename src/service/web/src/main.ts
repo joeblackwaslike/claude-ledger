@@ -22,8 +22,10 @@ let projectsError = false;
 let error: string | null = null;
 let loading = false;
 let seq = 0;
+let movingBounds: [string, string] | null = null;
 
-const queryKey = (s: ViewState) => [s.from, s.to, s.project, s.kind].join("|");
+const queryKey = (s: ViewState) =>
+  [s.moving ? "moving" : `${s.from}|${s.to}`, s.project, s.kind].join("|");
 const short = (key: string) =>
   key
     .split("/")
@@ -78,7 +80,7 @@ function render() {
 async function load(s: ViewState) {
   const mine = ++seq;
   const q = new URLSearchParams({ kind: s.kind });
-  if (s.from !== null && s.to !== null) {
+  if (!s.moving && s.from !== null && s.to !== null) {
     q.set("from", s.from);
     q.set("to", s.to);
   }
@@ -100,16 +102,16 @@ async function load(s: ViewState) {
     }
     error = null;
     data = r.body;
-    const loaded =
-      s.from === null
-        ? {
-            ...s,
-            from: r.body.from,
-            to: r.body.to,
-            sel: s.sel ?? (r.body.selected ? rowKey(r.body.selected) : null),
-          }
-        : s;
-    if (s.from === null) {
+    const loaded = s.moving
+      ? {
+          ...s,
+          from: r.body.from,
+          to: r.body.to,
+          sel: s.sel ?? (r.body.selected ? rowKey(r.body.selected) : null),
+        }
+      : s;
+    if (s.moving) {
+      movingBounds = [r.body.from, r.body.to];
       state = loaded;
       history.replaceState(null, "", `#${encodeHash(state)}`);
     }
@@ -130,6 +132,8 @@ async function load(s: ViewState) {
 
 async function sync() {
   state = decodeHash(location.hash);
+  if (state.moving && movingBounds)
+    state = { ...state, from: movingBounds[0], to: movingBounds[1] };
   if (queryKey(state) !== dataKey) await load(state);
   else {
     seq++;

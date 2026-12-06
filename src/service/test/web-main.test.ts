@@ -59,9 +59,13 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 
 let projectsAnswer = (): Response | Promise<Response> => reply({ projects: [] });
 
+const requested: URLSearchParams[] = [];
+const replaced: string[] = [];
+
 const fakeFetch = (async (url: string) => {
   const u = new URL(url, "http://x/");
   if (u.pathname.endsWith("/projects")) return projectsAnswer();
+  requested.push(u.searchParams);
   const key = `${u.searchParams.get("kind")}|${u.searchParams.get("project")}`;
   const rows = await new Promise<unknown[]>((resolve) => pending.set(key, resolve));
   return reply({
@@ -95,7 +99,11 @@ beforeAll(async () => {
     addEventListener() {},
   });
   stub("location", loc);
-  stub("history", { replaceState() {} });
+  stub("history", {
+    replaceState: (_s: unknown, _t: string, url: string) => {
+      replaced.push(url);
+    },
+  });
   stub("window", {
     addEventListener: (type: string, fn: () => void) => {
       if (type === "hashchange") hashchange = fn;
@@ -210,6 +218,29 @@ describe("web main load handling", () => {
     pending.get("subagent|A")?.([row("projAgain")]);
     await settle();
     expect(list()).toContain("projAgain");
+  });
+});
+
+describe("web main moving range", () => {
+  test("a hash without bounds asks the service for its default and does not pin the answer", async () => {
+    requested.length = 0;
+    replaced.length = 0;
+    await go("#project=M");
+    pending.get("session|M")?.([row("projM")]);
+    await settle();
+    expect(requested.at(-1)?.has("from")).toBe(false);
+    expect(requested.at(-1)?.has("to")).toBe(false);
+    expect(list()).toContain("projM");
+    expect(replaced.at(-1)).toBe("#project=M");
+    expect(controls()).not.toContain("Loading");
+  });
+
+  test("a fixed range in the hash is sent as given", async () => {
+    requested.length = 0;
+    await go(`#${range}&project=F`);
+    expect(requested.at(-1)?.get("from")).toBe("2026-12-01T00:00:00.000Z");
+    pending.get("session|F")?.([]);
+    await settle();
   });
 });
 

@@ -28,6 +28,7 @@ const base = (over: Partial<ViewState> = {}): ViewState => ({
   tab: "startup",
   from: null,
   to: null,
+  moving: true,
   project: null,
   kind: "session",
   sort: "tokens",
@@ -41,6 +42,7 @@ describe("view state hash", () => {
     const s = base({
       from: "2026-12-01T00:00:00.000Z",
       to: "2026-12-02T00:00:00.000Z",
+      moving: false,
       project: "(no project)",
       kind: "subagent",
       sort: "time",
@@ -65,6 +67,27 @@ describe("view state hash", () => {
       "kind=weird&sort=up&from=nope&to=2026-12-02T00:00:00.000Z&startup=abc&turns=5-1x&tab=x",
     ])
       expect(decodeHash(bad)).toEqual(base());
+  });
+
+  test("a moving range keeps its resolved bounds out of the hash", () => {
+    const s = base({
+      from: "2026-12-01T00:00:00.000Z",
+      to: "2026-12-02T00:00:00.000Z",
+      sel: "abc",
+    });
+    expect(encodeHash(s)).toBe("sel=abc");
+    expect(decodeHash(encodeHash(s))).toEqual(base({ sel: "abc" }));
+  });
+
+  test("an old hash with fixed bounds still parses as a fixed range", () => {
+    expect(decodeHash("from=2026-12-01T00:00:00.000Z&to=2026-12-02T00:00:00.000Z&sel=x")).toEqual(
+      base({
+        from: "2026-12-01T00:00:00.000Z",
+        to: "2026-12-02T00:00:00.000Z",
+        moving: false,
+        sel: "x",
+      }),
+    );
   });
 
   test("a project name with separators survives", () => {

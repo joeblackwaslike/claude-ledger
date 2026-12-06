@@ -96,7 +96,11 @@ ${filtersHtml(s, open === "filters")}`;
     bad = r === null;
     if (r === null) return render();
     open = null;
-    set({ from: new Date(r[0]).toISOString(), to: new Date(r[1]).toISOString() });
+    set({
+      from: new Date(r[0]).toISOString(),
+      to: new Date(r[1]).toISOString(),
+      moving: false,
+    });
   };
 
   const readFilters = (): ViewState["filters"] => {
