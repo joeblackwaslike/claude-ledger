@@ -9,15 +9,6 @@ const PART_STARTS =
 export const SPLIT = new RegExp(`\\n(?=${PART_STARTS})`);
 const PART_START_LINE = new RegExp(`^(?:${PART_STARTS})`);
 
-const HOOKS: [RegExp, string][] = [
-  [/ADHD MODE/, "i-have-adhd"],
-  [/PONYTAIL/, "ponytail"],
-  [/bd prime/, "bd prime"],
-  [/EXTREMELY_IMPORTANT|superpowers/, "superpowers"],
-  [/persisted-output|lessons-learned/, "lessons-learned"],
-  [/TS5023|tsc/, "tsc check (erroring)"],
-];
-
 const OTHER: [RegExp, string][] = [
   [/^The following MCP servers have provided instructions/, "MCP server instructions"],
   [/^# MCP Server/, "MCP server instructions"],
@@ -29,7 +20,7 @@ const OTHER: [RegExp, string][] = [
   [/^When you launch multiple agents/, "Parallel-agents note"],
 ];
 
-const HOOK_HEAD_CHARS = 240;
+const HOOK_EVENT = /^((?:SessionStart|SubagentStart)(?::[^\s:]+)?)(?:[ \t]+hook\b[^:\n]*:)?/;
 const MIN_PROMPT_CHARS = 12;
 const ANNOTATED_HEADER = /^Contents of (.+) \([^()\n]*\):\s*$/;
 
@@ -62,12 +53,12 @@ export function classifyPart(
     return { group: "Listings", label: "Skill listing" };
   if (/^Available agent types/.test(n)) return { group: "Listings", label: "Agent listing" };
   if (/^The following deferred/.test(n)) return { group: "Listings", label: "Deferred tool list" };
-  const hook = /^(SessionStart|SubagentStart)/.exec(n);
-  if (hook) {
-    const head = n.slice(0, HOOK_HEAD_CHARS);
-    const label = HOOKS.find(([re]) => re.test(head))?.[1] ?? "other hook";
-    return { group: "Hook output", label: `${label} (${hook[1]})` };
-  }
+  const hook = HOOK_EVENT.exec(n);
+  if (hook?.[1])
+    return {
+      group: "Hook output",
+      label: `${hook[1]} hook`,
+    };
   const header = n.split("\n", 1)[0] ?? "";
   const contents = ANNOTATED_HEADER.exec(header) ?? /^Contents of (\S+)/.exec(header);
   if (contents?.[1]) return { group: "Instructions", label: asLoaded(contents[1]) };
@@ -150,6 +141,7 @@ export function extractPieces(
   };
   const promptName = subagent ? "Subagent task" : "Your prompt";
   const prompts = (req.prompts ?? []).map((p) => p.trim()).filter((p) => p !== "");
+  const hookCount = new Map<string, number>();
   const hold = (name: string) => {
     const once = name === "Environment" || name === "Git status and user context";
     if (!(once && heldBack.includes(name))) heldBack.push(name);
@@ -189,7 +181,10 @@ export function extractPieces(
         hold(c.held);
         continue;
       }
-      pieces.push(piece("message", c.group, c.label, part));
+      const label =
+        c.group === "Hook output" ? `${c.label} ${(hookCount.get(c.label) ?? 0) + 1}` : c.label;
+      hookCount.set(c.label, (hookCount.get(c.label) ?? 0) + (c.group === "Hook output" ? 1 : 0));
+      pieces.push(piece("message", c.group, label, part));
       if (c.label === "Skill listing") found.listingText = part;
       if (c.label === "Agent listing") found.agentText = part;
       if (c.label === "Deferred tool list") found.deferredText = part;

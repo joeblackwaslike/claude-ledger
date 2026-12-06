@@ -116,7 +116,7 @@ describe("extractPieces", () => {
     expect(labels("Listings")).toEqual(["Skill listing", "Agent listing", "Deferred tool list"]);
     expect(labels("Instructions")).toContain("~/.claude/AGENTS.md");
     expect(labels("Instructions")).toContain("Instructions wrapper");
-    expect(labels("Hook output")).toEqual(["ponytail (SessionStart)"]);
+    expect(labels("Hook output")).toEqual(["SessionStart:startup hook 1"]);
     expect(labels("Tool definitions")).toEqual(["Read", "Edit", "Bash", "Grep"]);
     expect(labels("System prompt")).toEqual([
       "System prompt · block 0",
@@ -138,7 +138,7 @@ describe("extractPieces", () => {
     expect(JSON.stringify(sub.pieces.map((p) => p.payload))).not.toContain("SENTINEL-");
     expect(sub.heldBack).toContain("Subagent task");
     expect(sub.heldBack).toContain("Inherited messages (2)");
-    expect(sub.pieces.some((p) => p.label === "ponytail (SubagentStart)")).toBe(true);
+    expect(sub.pieces.some((p) => p.label === "SubagentStart:startup hook 1")).toBe(true);
   });
 
   test("hashes the same block identically across sessions", async () => {
@@ -160,7 +160,7 @@ describe("wrapped blocks", () => {
     const { pieces, heldBack } = await extract("wrapped.jsonl", false);
     const labels = (g: string) => pieces.filter((p) => p.group === g).map((p) => p.label);
     expect(labels("Listings")).toEqual(["Skill listing", "Agent listing", "Deferred tool list"]);
-    expect(labels("Hook output")).toEqual(["ponytail (SessionStart)"]);
+    expect(labels("Hook output")).toEqual(["SessionStart:startup hook 1"]);
     expect(labels("Instructions")).toEqual([
       "Instructions wrapper",
       "~/.claude/AGENTS.md",
@@ -211,7 +211,7 @@ describe("messages before the first reply", () => {
     );
     const labels = (g: string) => pieces.filter((p) => p.group === g).map((p) => p.label);
     expect(labels("Listings")).toEqual(["Skill listing", "Agent listing", "Deferred tool list"]);
-    expect(labels("Hook output")).toEqual(["ponytail (SessionStart)"]);
+    expect(labels("Hook output")).toEqual(["SessionStart:startup hook 1"]);
     expect(labels("Instructions")).toEqual(["Instructions wrapper", "~/.claude/AGENTS.md"]);
     expect(heldBack).toEqual(["Environment", "Git status and user context", "Your prompt"]);
     expect(listingText).toContain("- tdd:");
@@ -264,11 +264,11 @@ describe("classifyPart", () => {
   test("falls back to generic hook and other-context labels", () => {
     expect(classifyPart("SessionStart:x hook output: nothing known", asLoaded, false)).toEqual({
       group: "Hook output",
-      label: "other hook (SessionStart)",
+      label: "SessionStart:x hook",
     });
     expect(classifyPart("SubagentStart:x hook output: nothing known", asLoaded, true)).toEqual({
       group: "Hook output",
-      label: "other hook (SubagentStart)",
+      label: "SubagentStart:x hook",
     });
     expect(
       classifyPart("When you launch multiple agents, do so at once.", asLoaded, false),
@@ -280,29 +280,54 @@ describe("classifyPart", () => {
 });
 
 describe("hook labels", () => {
-  const header = (body: string) => `SessionStart:startup hook additional context: ${body}`;
-  const cases: [string, string][] = [
-    ["ADHD MODE ACTIVE", "i-have-adhd"],
-    ["PONYTAIL MODE ACTIVE", "ponytail"],
-    ["run bd prime now", "bd prime"],
-    ["<EXTREMELY_IMPORTANT>You have superpowers</EXTREMELY_IMPORTANT>", "superpowers"],
-    ["lessons-learned: persisted-output", "lessons-learned"],
-    ["error TS5023: unknown option", "tsc check (erroring)"],
-  ];
-  for (const [body, label] of cases) {
-    test(`labels a real-format header carrying ${label}`, () => {
-      expect(classifyPart(header(body), asLoaded, false)).toEqual({
-        group: "Hook output",
-        label: `${label} (SessionStart)`,
-      });
-    });
-  }
+  const MARKER = "ZZ-DISTINCT-MARKER-4471";
+  const hookPart = (event: string, body: string) => `${event} hook additional context: ${body}`;
+  const labelsOf = (parts: string[]) => {
+    const text = parts.join("\n");
+    const req = {
+      model: "m",
+      betas: [],
+      system: [],
+      tools: [],
+      prompts: ["a synthetic recorded prompt"],
+      messages: [
+        {
+          role: "user" as const,
+          content: [{ type: "text", text: `<system-reminder>\n${text}\n</system-reminder>` }],
+        },
+      ],
+    };
+    return extractPieces(req, asLoaded).pieces.map((p) => p.label);
+  };
 
-  test("falls back to other hook for an unknown body under the real header", () => {
-    expect(classifyPart(header("nothing we know about"), asLoaded, false)).toEqual({
-      group: "Hook output",
-      label: "other hook (SessionStart)",
-    });
+  test("numbers hooks by order of appearance within each event", () => {
+    expect(
+      labelsOf([
+        hookPart("SessionStart:startup", "Beta"),
+        hookPart("SessionStart:startup", "Gamma"),
+        hookPart("SessionStart:compact", "Delta"),
+      ]),
+    ).toEqual([
+      "SessionStart:startup hook 1",
+      "SessionStart:startup hook 2",
+      "SessionStart:compact hook 1",
+    ]);
+  });
+
+  test("no stored label carries any of the hook's output text", () => {
+    const labels = labelsOf([
+      hookPart("SessionStart:startup", `${MARKER} first line\nsecond`),
+      hookPart("SessionStart:startup", `\n# ${MARKER}-other`),
+      hookPart("SubagentStart:x", MARKER),
+    ]);
+    expect(labels).toHaveLength(3);
+    expect(labels.join("|")).not.toContain("ZZ");
+    expect(new Set(labels).size).toBe(3);
+  });
+
+  test("a bare event header without hook words still labels", () => {
+    const c = classifyPart(hookPart("SessionStart", "x"), asLoaded, false);
+    expect(c).toEqual({ group: "Hook output", label: "SessionStart hook" });
   });
 });
 
