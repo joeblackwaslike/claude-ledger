@@ -21,7 +21,7 @@
     "eslint": "^9.39.5",
     "eslint-import-resolver-typescript": "^4.4.6",
     "eslint-plugin-import-x": "^4.19.0",
-    "eslint-plugin-no-secrets": "^1.1.2",
+    "eslint-plugin-no-secrets": "^2.3.3",
     "eslint-plugin-sonarjs": "^3.0.7",
     "eslint-plugin-unicorn": "^56.0.1",
     "happy-dom": "^21.0.4",
