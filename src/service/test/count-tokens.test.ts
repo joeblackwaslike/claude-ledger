@@ -184,16 +184,85 @@ describe("countTokensClient", () => {
   });
 
   test("maps other statuses and network errors to fixed reasons", async () => {
-    const e500 = await failure(
-      countTokensClient({ readToken, fetchFn: scripted(() => json(500, {})).fetchFn })(REQ),
+    const e404 = await failure(
+      countTokensClient({ readToken, fetchFn: scripted(() => json(404, {})).fetchFn })(REQ),
     );
-    expect(e500.message).toBe("HTTP 500");
+    expect(e404.message).toBe("HTTP 404");
     const down = (async () => {
       throw new Error(`boom ${TOKEN}`);
     }) as unknown as typeof fetch;
     const eNet = await failure(countTokensClient({ readToken, fetchFn: down })(REQ));
     expect(eNet).toBeInstanceOf(CountFailed);
     expect(eNet.message).toBe("network error");
+  });
+
+  describe("transient server errors", () => {
+    const run = (statuses: number[], o: { deadlineMs?: number } = {}) => {
+      const { calls, fetchFn } = scripted(
+        ...statuses.map((st) => () => (st === 200 ? json(200, { input_tokens: 9 }) : json(st, {}))),
+      );
+      const waits: number[] = [];
+      const count = countTokensClient({
+        readToken,
+        fetchFn,
+        sleep: async (ms) => void waits.push(ms),
+        ...o,
+      });
+      return { calls, waits, count };
+    };
+
+    for (const status of [500, 502, 503, 504, 529])
+      test(`retries a ${status} and returns the count`, async () => {
+        const { calls, waits, count } = run([status, 200]);
+        expect(await count(REQ)).toBe(9);
+        expect(waits).toEqual([2000]);
+        expect(calls).toHaveLength(2);
+      });
+
+    test("honors retry-after on a 5xx", async () => {
+      const { fetchFn } = scripted(
+        () => json(503, {}, { "retry-after": "5" }),
+        () => json(200, { input_tokens: 2 }),
+      );
+      const waits: number[] = [];
+      const count = countTokensClient({
+        readToken,
+        fetchFn,
+        sleep: async (ms) => void waits.push(ms),
+      });
+      expect(await count(REQ)).toBe(2);
+      expect(waits).toEqual([5000]);
+    });
+
+    test("gives up after two retries with the last status", async () => {
+      const { calls, waits, count } = run([503]);
+      const e = await failure(count(REQ));
+      expect(e).toBeInstanceOf(CountFailed);
+      expect(e.message).toBe("HTTP 503");
+      expect(calls).toHaveLength(3);
+      expect(waits).toEqual([2000, 4000]);
+    });
+
+    test("each call gets its own retries", async () => {
+      const { count } = run([503, 200, 503, 200]);
+      expect(await count(REQ)).toBe(9);
+      expect(await count(REQ)).toBe(9);
+    });
+
+    test("does not retry other 4xx statuses", async () => {
+      for (const status of [403, 404, 413]) {
+        const { calls, waits, count } = run([status, 200]);
+        expect((await failure(count(REQ))).message).toBe(`HTTP ${status}`);
+        expect(calls).toHaveLength(1);
+        expect(waits).toEqual([]);
+      }
+    });
+
+    test("stops when the shared wait budget would be exceeded", async () => {
+      const { calls, count } = run([503], { deadlineMs: 1500 });
+      expect((await failure(count(REQ))).message).toBe("HTTP 503");
+      expect(calls).toHaveLength(1);
+    });
   });
 
   test("strips a field the endpoint rejects and retries", async () => {

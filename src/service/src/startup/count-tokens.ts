@@ -8,6 +8,7 @@ const EXTRA_INPUT = /^tools\.\d+\.(\w+): Extra inputs are not permitted/;
 const STRIPPABLE = new Set(["cache_control", "defer_loading"]);
 const MIN_WAIT_MS = 1000;
 const MAX_400_RETRIES = 5;
+const MAX_5XX_RETRIES = 2;
 
 export type CountRequest = {
   model: string;
@@ -54,7 +55,7 @@ const errorMessage = async (res: Response): Promise<string> => {
   }
 };
 
-/** Builds a `count_tokens` client that reads the token lazily once, retries 429s up to a deadline, and strips tool fields the endpoint rejects. */
+/** Builds a `count_tokens` client that reads the token lazily once, retries 429s up to a deadline and transient 5xx twice per call within the same wait budget, and strips tool fields the endpoint rejects. */
 export function countTokensClient(
   o: CountOptions = {},
 ): CountFn & { stripped: Set<string>; droppedBetas: Set<string> } {
@@ -92,6 +93,7 @@ export function countTokensClient(
         .join(","),
       "content-type": "application/json",
     });
+    let retries5xx = 0;
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -107,6 +109,14 @@ export function countTokensClient(
       if (res.status === 429) {
         const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * ((attempt % 5) + 1));
         if (waited + wait > deadlineMs) throw new CountFailed("rate limited");
+        waited += wait;
+        await sleep(wait);
+        continue;
+      }
+      if (res.status >= 500 && res.status <= 599 && retries5xx < MAX_5XX_RETRIES) {
+        retries5xx++;
+        const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * retries5xx);
+        if (waited + wait > deadlineMs) throw new CountFailed(`HTTP ${res.status}`);
         waited += wait;
         await sleep(wait);
         continue;
