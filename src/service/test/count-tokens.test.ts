@@ -351,6 +351,23 @@ describe("countTokensClient", () => {
       }
     });
 
+    test("a body that already errored does not stop the retry", async () => {
+      for (const status of [429, 503]) {
+        const broken = () =>
+          new Response(
+            new ReadableStream({
+              start(c) {
+                c.error(new Error("connection reset"));
+              },
+            }),
+            { status, headers: { "retry-after": "1" } },
+          );
+        const { fetchFn } = scripted(broken, () => json(200, { input_tokens: 4 }));
+        const count = countTokensClient({ readToken, fetchFn, sleep: async () => {} });
+        expect(await count(REQ)).toBe(4);
+      }
+    });
+
     test("does not retry other 4xx statuses", async () => {
       for (const status of [403, 404, 413]) {
         const { calls, waits, count } = run([status, 200]);

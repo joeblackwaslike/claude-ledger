@@ -46,6 +46,13 @@ const retryAfterMs = (res: Response): number | null => {
   return Number.isFinite(n) && n > 0 ? n * 1000 : null;
 };
 
+const discardBody = async (res: Response): Promise<void> => {
+  await res.body?.cancel().then(
+    () => undefined,
+    () => undefined,
+  );
+};
+
 const errorMessage = async (res: Response): Promise<string> => {
   try {
     const body = (await res.json()) as { error?: { message?: unknown } };
@@ -108,7 +115,7 @@ export function countTokensClient(
       }
       if (res.status === 429) {
         const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * ((attempt % 5) + 1));
-        await res.body?.cancel();
+        await discardBody(res);
         if (waited + wait > deadlineMs) throw new CountFailed("rate limited");
         waited += wait;
         await sleep(wait);
@@ -117,7 +124,7 @@ export function countTokensClient(
       if (res.status >= 500 && res.status <= 599 && retries5xx < MAX_5XX_RETRIES) {
         retries5xx++;
         const wait = Math.max(MIN_WAIT_MS, retryAfterMs(res) ?? 2000 * retries5xx);
-        await res.body?.cancel();
+        await discardBody(res);
         if (waited + wait > deadlineMs) throw new CountFailed(`HTTP ${res.status}`);
         waited += wait;
         await sleep(wait);
