@@ -20,7 +20,7 @@ const OTHER: [RegExp, string][] = [
   [/^When you launch multiple agents/, "Parallel-agents note"],
 ];
 
-const HOOK_EVENT = /^((?:SessionStart|SubagentStart)(?::[^\s:]+)?)(?:[ \t]+hook\b[^:\n]*:)?/;
+const HOOK_EVENT = /^(?:SessionStart|SubagentStart)(?::(?:startup|resume|clear|compact)(?![\w-]))?/;
 const MIN_PROMPT_CHARS = 12;
 const ANNOTATED_HEADER = /^Contents of (.+) \([^()\n]*\):\s*$/;
 
@@ -54,11 +54,7 @@ export function classifyPart(
   if (/^Available agent types/.test(n)) return { group: "Listings", label: "Agent listing" };
   if (/^The following deferred/.test(n)) return { group: "Listings", label: "Deferred tool list" };
   const hook = HOOK_EVENT.exec(n);
-  if (hook?.[1])
-    return {
-      group: "Hook output",
-      label: `${hook[1]} hook`,
-    };
+  if (hook) return { group: "Hook output", label: `${hook[0]} hook` };
   const header = n.split("\n", 1)[0] ?? "";
   const contents = ANNOTATED_HEADER.exec(header) ?? /^Contents of (\S+)/.exec(header);
   if (contents?.[1]) return { group: "Instructions", label: asLoaded(contents[1]) };
@@ -181,9 +177,12 @@ export function extractPieces(
         hold(c.held);
         continue;
       }
-      const label =
-        c.group === "Hook output" ? `${c.label} ${(hookCount.get(c.label) ?? 0) + 1}` : c.label;
-      hookCount.set(c.label, (hookCount.get(c.label) ?? 0) + (c.group === "Hook output" ? 1 : 0));
+      let label = c.label;
+      if (c.group === "Hook output") {
+        const n = (hookCount.get(c.label) ?? 0) + 1;
+        hookCount.set(c.label, n);
+        label = `${c.label} ${n}`;
+      }
       pieces.push(piece("message", c.group, label, part));
       if (c.label === "Skill listing") found.listingText = part;
       if (c.label === "Agent listing") found.agentText = part;

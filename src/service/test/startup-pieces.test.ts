@@ -264,11 +264,11 @@ describe("classifyPart", () => {
   test("falls back to generic hook and other-context labels", () => {
     expect(classifyPart("SessionStart:x hook output: nothing known", asLoaded, false)).toEqual({
       group: "Hook output",
-      label: "SessionStart:x hook",
+      label: "SessionStart hook",
     });
     expect(classifyPart("SubagentStart:x hook output: nothing known", asLoaded, true)).toEqual({
       group: "Hook output",
-      label: "SubagentStart:x hook",
+      label: "SubagentStart hook",
     });
     expect(
       classifyPart("When you launch multiple agents, do so at once.", asLoaded, false),
@@ -323,6 +323,20 @@ describe("hook labels", () => {
     expect(labels).toHaveLength(3);
     expect(labels.join("|")).not.toContain("ZZ");
     expect(new Set(labels).size).toBe(3);
+  });
+
+  test("an unrecognized matcher segment never reaches a label", () => {
+    const labels = labelsOf([
+      hookPart("SessionStart:ZZ-MARKER", "one"),
+      hookPart("SessionStart:startup-ZZ-MARKER", "two"),
+      hookPart("SessionStart:compact", "three"),
+    ]);
+    expect(labels).toEqual([
+      "SessionStart hook 1",
+      "SessionStart hook 2",
+      "SessionStart:compact hook 1",
+    ]);
+    expect(labels.join("|")).not.toContain("ZZ");
   });
 
   test("a bare event header without hook words still labels", () => {
