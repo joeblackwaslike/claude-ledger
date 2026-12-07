@@ -154,7 +154,7 @@ export function parseSettings(
 }
 
 export type BoundedRead =
-  | { state: "ok"; text: string; mtimeMs: number }
+  | { state: "ok"; bytes: Buffer; text: string; mtimeMs: number }
   | { state: "missing" | "invalid"; mtimeMs: number | null };
 
 const isMissing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOENT";
@@ -171,7 +171,8 @@ export async function readBounded(path: string): Promise<BoundedRead> {
     return { state: "invalid", mtimeMs: info.mtimeMs };
   }
   try {
-    return { state: "ok", text: await readFile(path, "utf8"), mtimeMs: info.mtimeMs };
+    const bytes = await readFile(path);
+    return { state: "ok", bytes, text: bytes.toString("utf8"), mtimeMs: info.mtimeMs };
   } catch (err) {
     return { state: isMissing(err) ? "missing" : "invalid", mtimeMs: info.mtimeMs };
   }

@@ -161,6 +161,43 @@ describe("planFor with a settings file that can't be read", () => {
     ).toEqual(unreadable);
   });
 
+  const FIFO_SKIP = Bun.spawnSync(["which", "mkfifo"]).exitCode !== 0;
+
+  test.skipIf(FIFO_SKIP)("a FIFO at the settings path returns a 409 without hanging", async () => {
+    const path = join(configDir, "settings.json");
+    writeFileSync(path, "{}");
+    const { input, root } = await inputFor(dir, tool);
+    rmSync(path);
+    Bun.spawnSync(["mkfifo", path]);
+    expect(
+      await planFor({
+        ...input,
+        tipId: "deny-tool-WebFetch",
+        scope: "user",
+        configDir,
+        root,
+        sessionCwd: dir,
+      }),
+    ).toEqual(unreadable);
+  });
+
+  test("a file grown past 1 MiB after the snapshot returns a 409", async () => {
+    const path = join(configDir, "settings.json");
+    writeFileSync(path, "{}");
+    const { input, root } = await inputFor(dir, tool);
+    writeFileSync(path, JSON.stringify({ pad: "x".repeat(1_048_576) }));
+    expect(
+      await planFor({
+        ...input,
+        tipId: "deny-tool-WebFetch",
+        scope: "user",
+        configDir,
+        root,
+        sessionCwd: dir,
+      }),
+    ).toEqual(unreadable);
+  });
+
   test.skipIf(process.getuid?.() === 0)(
     "a file with no read permission returns a 409",
     async () => {
@@ -184,6 +221,28 @@ describe("planFor with a settings file that can't be read", () => {
       }
     },
   );
+});
+
+describe("planFor with a tip that is already satisfied", () => {
+  const stale: PlanError = { error: "settings changed; reload", status: 409 };
+
+  test("a name-only tip is a 409 once the skill override is off", async () => {
+    writeFileSync(
+      join(configDir, "settings.json"),
+      JSON.stringify({ skillOverrides: { alpha: "off" } }),
+    );
+    const pieces = [{ ...piece("Listings", "your skills"), hash: null, text: "- alpha: a" }];
+    expect(await plan(dir, "skill-name-only-alpha", "user", pieces)).toEqual(stale);
+  });
+
+  test("a description cap tip is a 409 once the cap is tighter", async () => {
+    writeFileSync(
+      join(configDir, "settings.json"),
+      JSON.stringify({ skillListingMaxDescChars: 64 }),
+    );
+    const pieces = [piece("Listings", "Skill listing")];
+    expect(await plan(dir, "skill-listing-desc-chars", "user", pieces)).toEqual(stale);
+  });
 });
 
 describe("planFor", () => {
