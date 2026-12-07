@@ -133,6 +133,23 @@ final class ChangeJournalTests: XCTestCase {
         XCTAssertTrue(journal.entries.isEmpty)
     }
 
+    func testAFailedReconcileSaveRollsBackSoARetryStillFlagsTheEntry() throws {
+        let file = dir.appendingPathComponent("s.json")
+        try Data("{\"a\":3}".utf8).write(to: file)
+        let journal = journal()
+        let entry = pending(file: file, before: "{\"a\":1}", after: "{\"a\":2}")
+        try journal.begin(entry)
+        let support = dir.appendingPathComponent("sub")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path) }
+        XCTAssertThrowsError(try journal.reconcile())
+        XCTAssertEqual(journal.entries.map(\.state), [.pending])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path)
+        XCTAssertEqual(try journal.reconcile().map(\.id), [entry.id])
+        XCTAssertEqual(journal.entries.map(\.state), [.needsLook])
+    }
+
+
     func testAnUnreadableJournalRefusesEveryWriteAndIsNotOverwritten() throws {
         let url = dir.appendingPathComponent("j.json")
         let original = Data("[]".utf8)

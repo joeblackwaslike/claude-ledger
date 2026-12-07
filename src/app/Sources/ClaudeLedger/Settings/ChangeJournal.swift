@@ -86,6 +86,7 @@ class ChangeJournal {
     func reconcile() throws -> [JournalEntry] {
         try requireAvailable()
         var flagged: [JournalEntry] = []
+        let snapshot = entries
         for entry in entries where entry.state == .pending {
             let current = Self.read(entry.file)
             guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { continue }
@@ -98,7 +99,12 @@ class ChangeJournal {
                 flagged.append(entries[index])
             }
         }
-        try save()
+        do {
+            try save()
+        } catch {
+            entries = snapshot
+            throw error
+        }
         return flagged
     }
 
