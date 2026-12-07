@@ -29,6 +29,7 @@ final class UndoModel: ObservableObject {
     }
 
     @Published private(set) var rows: [Row] = []
+    @Published private(set) var notice: String?
     @Published private(set) var errors: [UUID: String] = [:]
 
     private let journal: ChangeJournal
@@ -51,6 +52,13 @@ final class UndoModel: ObservableObject {
     }
 
     func reload() {
+        if journal.loadFailure != nil {
+            notice = "Undo history can't be read. Changes still have backups in \(writer.backupFolderName)."
+        } else if journal.recoveredFromCorruption {
+            notice = "Undo history was damaged and has been reset; earlier changes still have backups."
+        } else {
+            notice = nil
+        }
         rows = journal.entries.reversed().map {
             Row(
                 id: $0.id, title: Self.title(of: $0.change), file: $0.file, time: $0.time,
@@ -61,8 +69,8 @@ final class UndoModel: ObservableObject {
 
     func undo(_ id: UUID) {
         do {
-            try writer.undo(id: id)
-            errors[id] = nil
+            let result = try writer.undo(id: id)
+            errors[id] = result.journalStale ? SettingsWriterError.staleJournalMessage : nil
             didChange()
         } catch {
             errors[id] = (error as? SettingsWriterError)?.userMessage ?? "Couldn't undo that change."
@@ -99,8 +107,11 @@ struct UndoSection: View {
 
     var body: some View {
         Section("Undo settings changes") {
+            if let notice = undo.notice {
+                Text(notice).font(.caption).foregroundStyle(Theme.warn)
+            }
             if undo.rows.isEmpty {
-                Text("Nothing applied yet.").foregroundStyle(.secondary)
+                if undo.notice == nil { Text("Nothing applied yet.").foregroundStyle(.secondary) }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {

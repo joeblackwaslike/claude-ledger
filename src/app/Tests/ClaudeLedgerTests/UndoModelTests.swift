@@ -26,6 +26,44 @@ final class UndoModelTests: XCTestCase {
         try writer.apply(.set(keyPath: [key], value: .bool(false)), target: file, expectedHash: hash, allowSymlink: false)
     }
 
+    func testAnUnreadableJournalSaysHistoryCantBeReadAndNamesTheBackupFolder() throws {
+        let url = root.appendingPathComponent("locked.json")
+        try Data("[]".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        let locked = ChangeJournal(url: url)
+        let model = UndoModel(journal: locked, writer: SettingsWriter(backupDir: root.appendingPathComponent("settings-backups"), journal: locked))
+        XCTAssertEqual(model.notice, "Undo history can't be read. Changes still have backups in settings-backups.")
+        XCTAssertFalse(model.notice?.contains(root.path) == true)
+    }
+
+    func testARecoveredJournalSaysHistoryWasResetAndBackupsRemain() throws {
+        let url = root.appendingPathComponent("damaged.json")
+        try Data("not json".utf8).write(to: url)
+        let damaged = ChangeJournal(url: url)
+        let model = UndoModel(journal: damaged, writer: SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: damaged))
+        XCTAssertEqual(model.notice, "Undo history was damaged and has been reset; earlier changes still have backups.")
+    }
+
+    func testAGenuinelyEmptyJournalHasNoNotice() {
+        let model = UndoModel(journal: journal, writer: writer)
+        XCTAssertNil(model.notice)
+        XCTAssertTrue(model.rows.isEmpty)
+    }
+
+    func testUndoTellsTheUserWhenTheJournalCouldNotBeUpdated() throws {
+        let stale = DiscardFailingJournal(url: root.appendingPathComponent("stale.json"))
+        let staleWriter = SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: stale, log: { _ in })
+        let hash = SettingsWriter.sha256Hex(try Data(contentsOf: file))
+        try staleWriter.apply(.set(keyPath: ["a"], value: .bool(false)), target: file, expectedHash: hash, allowSymlink: false)
+        var changed = 0
+        let model = UndoModel(journal: stale, writer: staleWriter, didChange: { changed += 1 })
+        let id = model.rows[0].id
+        model.undo(id)
+        XCTAssertEqual(changed, 1)
+        XCTAssertEqual(model.errors[id], SettingsWriterError.staleJournalMessage)
+    }
+
     func testListsNewestFirstAndUndoRestoresAndNotifies() throws {
         try applyOne("includeGitInstructions")
         try applyOne("autoMemoryEnabled")
@@ -110,5 +148,11 @@ final class UndoModelTests: XCTestCase {
         XCTAssertTrue(text.contains("careful"))
         XCTAssertTrue(text.contains("Takes effect in new sessions. If you just approved a permission in this project, check it's still there."))
         XCTAssertTrue(text.contains("This file isn't ignored by git; add it to .gitignore so it isn't committed."))
+    }
+}
+
+private final class DiscardFailingJournal: ChangeJournal {
+    override func discard(id: UUID) throws {
+        throw SettingsWriterError.ioFailure(operation: "discard", errno: 0)
     }
 }

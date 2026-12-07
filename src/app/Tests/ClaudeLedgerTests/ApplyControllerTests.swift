@@ -12,6 +12,12 @@ private final class RecordingWebView: WKWebView {
     }
 }
 
+private final class FinishFailingJournal: ChangeJournal {
+    override func finish(id: UUID) throws {
+        throw SettingsWriterError.ioFailure(operation: "finish", errno: 0)
+    }
+}
+
 @MainActor
 final class ApplyControllerTests: XCTestCase {
     private var root: URL!
@@ -198,6 +204,17 @@ final class ApplyControllerTests: XCTestCase {
         XCTAssertFalse(asked)
         XCTAssertEqual(messages, ["Couldn't read the settings file. Check that Claude Ledger is allowed to read it."])
         XCTAssertFalse(messages.joined().contains(root.path))
+    }
+
+    func testTellsTheUserWhenTheChangeWasMadeButTheUndoListMayBeStale() async throws {
+        let stale = FinishFailingJournal(url: root.appendingPathComponent("stale.json"))
+        let writer = SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: stale, log: { _ in })
+        let apply = try controller(plan: try planJSON(), writer: writer) { _ in true }
+        var messages: [String] = []
+        apply.showMessage = { messages.append($0) }
+        await send(apply)
+        XCTAssertTrue(try text().contains("\"includeGitInstructions\": false"))
+        XCTAssertEqual(messages, [SettingsWriterError.staleJournalMessage])
     }
 
     func testACancelledConfirmStillRefreshesThePage() async throws {

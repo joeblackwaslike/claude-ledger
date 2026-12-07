@@ -184,7 +184,8 @@ final class ApplyController: NSObject, WKScriptMessageHandler {
         }
         do {
             try valid.requireStillPinned()
-            try writer.apply(valid.change, target: valid.pinnedFile ?? valid.target, expectedHash: valid.fileHash, allowSymlink: valid.allowSymlink)
+            let result = try writer.apply(valid.change, target: valid.pinnedFile ?? valid.target, expectedHash: valid.fileHash, allowSymlink: valid.allowSymlink)
+            if result.journalStale { showMessage(SettingsWriterError.staleJournalMessage) }
         } catch SettingsWriterError.noChange {
             showMessage("Already set")
         } catch {
@@ -200,6 +201,8 @@ final class ApplyController: NSObject, WKScriptMessageHandler {
 }
 
 extension SettingsWriterError {
+    static let staleJournalMessage = "The change was made, but the undo list may be out of date."
+
     var userMessage: String {
         switch self {
         case .symlinkRefused: "That settings file or its folder is a symlink, so it was left alone."
