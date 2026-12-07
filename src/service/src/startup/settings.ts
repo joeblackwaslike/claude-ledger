@@ -125,7 +125,7 @@ function pick(parsed: Record<string, unknown>): {
       if (isRecord(v)) {
         for (const n of ENV_NAMES) if (n in v) out[`env.${n}`] = v[n];
       }
-    } else flatten(k, v, out, blockedLeaves);
+    } else if (!k.includes(".")) flatten(k, v, out, blockedLeaves);
   }
   return { values: out, blockedLeaves };
 }
@@ -153,30 +153,47 @@ export function parseSettings(
   }
 }
 
+export type BoundedRead =
+  | { state: "ok"; text: string; mtimeMs: number }
+  | { state: "missing" | "invalid"; mtimeMs: number | null };
+
+const isMissing = (err: unknown) => (err as NodeJS.ErrnoException).code === "ENOENT";
+
+/** Reads a regular file of at most 1 MiB as UTF-8. A path that doesn't exist is `missing`; any other failure, a non-regular file or an oversized one is `invalid`. */
+export async function readBounded(path: string): Promise<BoundedRead> {
+  let info: Awaited<ReturnType<typeof stat>>;
+  try {
+    info = await stat(path);
+  } catch (err) {
+    return { state: isMissing(err) ? "missing" : "invalid", mtimeMs: null };
+  }
+  if (!info.isFile() || info.size > MAX_SETTINGS_BYTES) {
+    return { state: "invalid", mtimeMs: info.mtimeMs };
+  }
+  try {
+    return { state: "ok", text: await readFile(path, "utf8"), mtimeMs: info.mtimeMs };
+  } catch (err) {
+    return { state: isMissing(err) ? "missing" : "invalid", mtimeMs: info.mtimeMs };
+  }
+}
+
 async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
-  const [symlink, parentSymlink] = await Promise.all([isLink(path), isLink(dirname(path))]);
-  const info = await stat(path).catch(() => null);
-  const mtimeMs = info?.mtimeMs ?? null;
+  const [symlink, parentSymlink, read] = await Promise.all([
+    isLink(path),
+    isLink(dirname(path)),
+    readBounded(path),
+  ]);
   const base = {
     scope,
     path,
     symlink,
     parentSymlink,
-    mtimeMs,
+    mtimeMs: read.mtimeMs,
     blocked: [] as string[],
     blockedLeaves: [] as string[],
   };
-  if (info && (!info.isFile() || info.size > MAX_SETTINGS_BYTES)) {
-    return { ...base, state: "invalid", values: {} };
-  }
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (err) {
-    const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
-    return { ...base, state: missing ? "missing" : "invalid", values: {} };
-  }
-  const parsed = parseSettings(text);
+  if (read.state !== "ok") return { ...base, state: read.state, values: {} };
+  const parsed = parseSettings(read.text);
   return parsed ? { ...base, state: "ok", ...parsed } : { ...base, state: "invalid", values: {} };
 }
 

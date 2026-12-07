@@ -50,6 +50,29 @@ function git(cwd: string, ...args: string[]) {
 }
 
 describe("readSettings", () => {
+  test("ignores a literal top-level key that contains a dot", async () => {
+    put(user(), {
+      "permissions.deny": ["WebFetch"],
+      "env.CLAUDE_CODE_DISABLE_CRON": "1",
+      "skillOverrides.alpha": "off",
+      "enabledPlugins.a@b": false,
+    });
+    const u = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(u?.values).toEqual({});
+  });
+
+  test("still reads the real nested forms and dotted skill names", async () => {
+    put(user(), {
+      permissions: { deny: ["WebFetch"] },
+      env: { CLAUDE_CODE_DISABLE_CRON: "1" },
+      skillOverrides: { "plugin.alpha": "off" },
+    });
+    const u = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(u?.values["permissions.deny"]).toEqual(["WebFetch"]);
+    expect(u?.values["env.CLAUDE_CODE_DISABLE_CRON"]).toBe("1");
+    expect(u?.values["skillOverrides.plugin.alpha"]).toBe("off");
+  });
+
   test("keeps only allowlisted keys", async () => {
     put(user(), {
       env: { ANTHROPIC_API_KEY: "sk-SECRET_9q", CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT: "1" },
