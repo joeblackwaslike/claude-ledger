@@ -159,6 +159,7 @@ struct SettingsWriter {
         let text = decoded?.body ?? ""
         let updated = try JSONSplice.apply(change, to: text)
         guard updated != text else { throw SettingsWriterError.noChange }
+        guard (try? JSONSplice.validate(updated)) != nil else { throw SettingsWriterError.invalidJSON }
         let inverse = try JSONSplice.inverse(of: change, in: text)
         let written = (decoded?.bom == true ? "\u{FEFF}" : "") + updated
 

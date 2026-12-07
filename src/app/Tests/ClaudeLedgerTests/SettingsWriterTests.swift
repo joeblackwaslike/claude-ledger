@@ -429,6 +429,17 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: backups.path))
     }
 
+    func testASpliceThatProducesInvalidJSONWritesNothing() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\":1}", to: file)
+        XCTAssertThrowsError(try writer.apply(.set(keyPath: ["b"], value: .number("NaN")), target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .invalidJSON)
+        }
+        XCTAssertEqual(try read(file), "{\"a\":1}")
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
