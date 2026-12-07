@@ -597,7 +597,7 @@ describe("auto memory tip", () => {
     expect(memory("/repo/MEMORY.md")).toEqual(["claude-md-exclude-repo-memory-md"]);
     expect(memory("~/.claude/MEMORY.md")).toEqual(["claude-md-exclude-claude-memory-md"]);
     expect(memory("/home/u/.claude/projects/x/notes/MEMORY.md")).toEqual([
-      "claude-md-exclude-claude-projects-x-notes-memory-md",
+      "claude-md-exclude-home-u-claude-projects-x-notes-memory-md",
     ]);
   });
 
