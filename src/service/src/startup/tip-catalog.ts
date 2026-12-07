@@ -34,6 +34,7 @@ export type Candidate = {
   whole: boolean;
   check?: { key: string; value?: unknown };
   atMost?: boolean;
+  alsoDone?: unknown[];
   locations?: { scope: Scope; applicable: boolean }[];
 };
 
@@ -374,6 +375,7 @@ function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] 
             change: setting(["skillOverrides", name], "name-only"),
             rows: [p.label],
             whole: false,
+            alsoDone: ["off"],
             ...fit,
           },
         ),
@@ -510,7 +512,7 @@ export function hookEntryLocations(
 ): { scope: Scope; applicable: boolean }[] {
   if (command === "") return [];
   const out: { scope: Scope; applicable: boolean }[] = [];
-  for (const scope of ["user", "local", "project"] as const) {
+  for (const scope of ["managed", "user", "local", "project"] as const) {
     const f = files.find((x) => x.scope === scope);
     const hooks = f?.state === "ok" && Array.isArray(f.values.hooks) ? f.values.hooks : [];
     const found = hooks.some(

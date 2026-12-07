@@ -355,6 +355,24 @@ describe("hooks", () => {
     expect(t?.warning).toContain("every copy");
   });
 
+  test("lists a managed copy as not applicable and warns about every copy", () => {
+    const i = input({
+      pieces: hookPiece,
+      hooks: new Map([[label, record("echo hi")]]),
+      files: files({
+        managed: { values: { hooks: [entry("echo hi")] } },
+        user: { values: { hooks: [entry("echo hi")] } },
+      }),
+    });
+    const t = tip(i, "hook-remove-sessionstart-startup-hook-1");
+    expect(t?.locations).toEqual([
+      { scope: "managed", applicable: false },
+      { scope: "user", applicable: true },
+    ]);
+    expect(t?.scopes).toEqual(["user"]);
+    expect(t?.warning).toContain("every copy");
+  });
+
   test("has no Apply for a hook only in project settings.json", () => {
     const i = input({
       pieces: hookPiece,
@@ -425,6 +443,17 @@ describe("listings, memory and mcp", () => {
       keyPath: ["skillOverrides", "alpha"],
       value: "name-only",
     });
+  });
+
+  test("treats an effective off override as already satisfying name-only", () => {
+    const i = input({
+      pieces: [listing("your skills", "- alpha: a")],
+      files: files({ user: { values: { "skillOverrides.alpha": "off" } } }),
+    });
+    const t = tip(i, "skill-name-only-alpha");
+    expect(t?.state).toBe("set");
+    expect(t?.apply).toBe(false);
+    expect(tip(i, "skill-off-alpha")?.state).toBe("set");
   });
 
   test("lists a skill once when two listing sources carry the same name", () => {

@@ -53,7 +53,8 @@ function settersOf(files: SettingsFile[], c: Candidate): SettingsFile[] {
     });
   const desired = change.op === "set" ? change.value : c.check?.value;
   if (desired === undefined) return ok;
-  return ok.filter((f) => f.values[key] === desired);
+  const accepted = c.alsoDone ? [desired, ...c.alsoDone] : [desired];
+  return ok.filter((f) => accepted.includes(f.values[key]));
 }
 
 function overriddenBy(files: SettingsFile[], c: Candidate): Scope | null {
@@ -68,7 +69,8 @@ function overriddenBy(files: SettingsFile[], c: Candidate): Scope | null {
     (f) =>
       f.state === "ok" && Object.hasOwn(f.values, key) && sameType(f.values[key], change.value),
   );
-  return eff !== undefined && eff.values[key] !== change.value ? eff.scope : null;
+  const accepted = c.alsoDone ? [change.value, ...c.alsoDone] : [change.value];
+  return eff !== undefined && !accepted.includes(eff.values[key]) ? eff.scope : null;
 }
 
 function stateOf(
