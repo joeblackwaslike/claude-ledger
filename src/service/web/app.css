@@ -459,12 +459,139 @@ td.bar i {
   margin: 0;
   padding: 0 14px 14px;
 }
-.retry .btn {
+.retry .btn,
+.outbar .btn {
   background: var(--panel);
   border: 1px solid var(--rule);
   border-radius: 7px;
   padding: 4px 12px;
 }
-.retry .btn:hover {
+.retry .btn:hover,
+.outbar .btn:hover {
   border-color: var(--ink-3);
+}
+.disc {
+  all: unset;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.disc::before {
+  content: "▸";
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.disc[aria-expanded="true"]::before {
+  content: "▾";
+}
+.disc:hover {
+  color: var(--ink);
+}
+.disc:focus-visible,
+.outbar .btn:focus-visible {
+  outline: 2px solid var(--sel);
+  outline-offset: 2px;
+}
+.outbar {
+  margin: 0 0 10px;
+}
+.piece,
+.piece > td {
+  padding: 6px 14px 10px;
+}
+.piece h3 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.piece pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px / 1.45 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  color: var(--ink-2);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.piece .stale {
+  margin: 0 0 4px;
+  color: var(--bad);
+  font-size: 11.5px;
+}
+.piece .empty {
+  margin: 0;
+  padding: 0;
+}
+[data-out-all] {
+  margin-bottom: 10px;
+}
+[data-out-all] .piece {
+  border-top: 1px solid var(--rule);
+  padding-inline: 2px;
+}
+.tips,
+.tips td {
+  padding: 2px 14px 8px 30px;
+}
+.tips-chip {
+  color: var(--ink-2);
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  padding: 1px 10px;
+  font-size: 11.5px;
+}
+.tips-chip:hover {
+  border-color: var(--ink-3);
+}
+.tips-chip:focus-visible {
+  outline: 2px solid var(--sel);
+  outline-offset: 2px;
+}
+.tips-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.tip {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+.tip p {
+  margin: 2px 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.tip .dim {
+  color: var(--ink-3);
+}
+.tip-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.tip-apply {
+  color: var(--ink);
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid var(--sel);
+  border-radius: 7px;
+  padding: 2px 12px;
+}
+.tip-warn {
+  color: var(--bad);
 }
