@@ -55,10 +55,17 @@ function ingestable(text: string, salt: string): string {
     .join("\n");
 }
 
-async function profiled(fixture: string, rel: string): Promise<string> {
+async function profiled(
+  fixture: string,
+  rel: string,
+  edit: (text: string) => string = (t) => t,
+): Promise<string> {
   const file = join(dir, "projects", rel);
   mkdirSync(join(file, ".."), { recursive: true });
-  writeFileSync(file, `${ingestable(await Bun.file(`${fixtures}/${fixture}`).text(), rel)}\n`);
+  writeFileSync(
+    file,
+    `${ingestable(edit(await Bun.file(`${fixtures}/${fixture}`).text()), rel)}\n`,
+  );
   await ingestFile(ledger, file, {});
   await profilePass(ledger, { home, log: () => {} });
   return file;
@@ -139,5 +146,18 @@ describe("startupOutput", () => {
     expect(out.filter((p) => p.hash !== null).map((p) => p.hash)).toEqual(
       stored?.pieces.map((p) => p.hash) ?? [],
     );
+  });
+
+  test("never returns a subagent's task text or earlier messages", async () => {
+    await profiled("subagent.jsonl", "p/o9/subagents/agent-x9.jsonl", (t) =>
+      t
+        .replace("SENTINEL-TASK-7731", "MARKER_SUBTASK_9k")
+        .replace("SENTINEL-INHERITED-7731", "MARKER_EARLIER_9k"),
+    );
+    const json = JSON.stringify(await startupOutput(ledger, "o9", "x9", home));
+    expect(json).not.toContain("MARKER_SUBTASK_9k");
+    expect(json).not.toContain("MARKER_EARLIER_9k");
+    expect(json).toContain("ALPHA HOOK ACTIVE synthetic text.");
+    expect(json).toContain("Synthetic rules block one");
   });
 });
