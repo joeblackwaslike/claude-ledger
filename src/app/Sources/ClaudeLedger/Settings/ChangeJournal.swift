@@ -27,6 +27,7 @@ class ChangeJournal {
     private let fileManager: FileManager
     private(set) var entries: [JournalEntry] = []
     private(set) var loadFailure: SettingsWriterError?
+    private(set) var recoveredFromCorruption = false
 
     init(url: URL, fileManager: FileManager = .default) {
         self.url = url
@@ -131,7 +132,12 @@ class ChangeJournal {
         }
         let aside = url.appendingPathExtension("corrupt")
         try? fileManager.removeItem(at: aside)
-        try? fileManager.moveItem(at: url, to: aside)
+        do {
+            try fileManager.moveItem(at: url, to: aside)
+            recoveredFromCorruption = true
+        } catch {
+            loadFailure = .ioFailure(operation: "quarantine-journal", errno: SettingsWriter.errnoCode(of: error))
+        }
     }
 
     private func save() throws {

@@ -56,6 +56,15 @@ struct SettingsWriter {
         }
     }
 
+    static func errnoCode(of error: Error) -> Int32 {
+        let nsError = error as NSError
+        if nsError.domain == NSPOSIXErrorDomain { return Int32(nsError.code) }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSPOSIXErrorDomain {
+            return Int32(underlying.code)
+        }
+        return 0
+    }
+
     static func failure(_ operation: String) -> SettingsWriterError {
         .ioFailure(operation: operation, errno: errno)
     }

@@ -168,6 +168,33 @@ final class ChangeJournalTests: XCTestCase {
         XCTAssertTrue(journal.entries.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(String(decoding: try Data(contentsOf: aside), as: UTF8.self), "{not json")
+        XCTAssertTrue(journal.recoveredFromCorruption)
+        XCTAssertNil(journal.loadFailure)
+    }
+
+    func testAHealthyOrMissingJournalIsNotFlaggedAsRecovered() throws {
+        XCTAssertFalse(ChangeJournal(url: dir.appendingPathComponent("missing.json")).recoveredFromCorruption)
+        let url = dir.appendingPathComponent("ok.json")
+        try Data("[]".utf8).write(to: url)
+        XCTAssertFalse(ChangeJournal(url: url).recoveredFromCorruption)
+    }
+
+    func testACorruptJournalThatCannotBeMovedAsideIsTreatedAsUnreadable() throws {
+        let url = dir.appendingPathComponent("j.json")
+        try Data("{not json".utf8).write(to: url)
+        let journal = ChangeJournal(url: url, fileManager: ImmovableFileManager())
+        XCTAssertFalse(journal.recoveredFromCorruption)
+        XCTAssertNotNil(journal.loadFailure)
+        XCTAssertThrowsError(try journal.begin(pending(file: dir.appendingPathComponent("s.json"), before: nil, after: "{}"))) {
+            XCTAssertEqual($0 as? SettingsWriterError, .journalUnavailable)
+        }
+        XCTAssertEqual(String(decoding: try Data(contentsOf: url), as: UTF8.self), "{not json")
+    }
+}
+
+private final class ImmovableFileManager: FileManager {
+    override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+        throw CocoaError(.fileWriteNoPermission)
     }
 }
 
