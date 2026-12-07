@@ -52,6 +52,11 @@ struct SettingsWriter {
         self.log = log
     }
 
+    private struct Snapshot {
+        let data: Data
+        let mode: mode_t
+    }
+
     static func readFile(atPath path: String) throws -> Data? {
         let descriptor = open(path, O_RDONLY)
         guard descriptor >= 0 else {
@@ -60,6 +65,10 @@ struct SettingsWriter {
             throw SettingsWriterError.ioFailure(operation: "read", errno: code)
         }
         defer { close(descriptor) }
+        return try readAll(descriptor)
+    }
+
+    private static func readAll(_ descriptor: Int32) throws -> Data {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 65_536)
         while true {
@@ -72,6 +81,47 @@ struct SettingsWriter {
             if count == 0 { return data }
             data.append(buffer, count: count)
         }
+    }
+
+    private static func writeAll(_ descriptor: Int32, _ data: Data) throws {
+        try data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            var offset = 0
+            while offset < raw.count {
+                let written = write(descriptor, base.advanced(by: offset), raw.count - offset)
+                if written < 0 {
+                    let code = errno
+                    if code == EINTR { continue }
+                    throw SettingsWriterError.ioFailure(operation: "write-temp", errno: code)
+                }
+                offset += written
+            }
+        }
+    }
+
+    private static func openDirectory(_ directory: URL, pinned: Bool) throws -> Int32? {
+        let descriptor = open(directory.path, O_RDONLY | O_DIRECTORY | (pinned ? O_NOFOLLOW : 0))
+        guard descriptor >= 0 else {
+            let code = errno
+            if code == ENOENT { return nil }
+            if pinned, code == ELOOP || code == ENOTDIR { throw SettingsWriterError.symlinkRefused }
+            throw SettingsWriterError.ioFailure(operation: "open-directory", errno: code)
+        }
+        return descriptor
+    }
+
+    private static func readEntry(in directory: Int32, name: String) throws -> Snapshot? {
+        let descriptor = openat(directory, name, O_RDONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else {
+            let code = errno
+            if code == ENOENT { return nil }
+            if code == ELOOP { throw SettingsWriterError.symlinkRefused }
+            throw SettingsWriterError.ioFailure(operation: "read", errno: code)
+        }
+        defer { close(descriptor) }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { throw failure("stat") }
+        return Snapshot(data: try readAll(descriptor), mode: info.st_mode & 0o7777)
     }
 
     static func errnoCode(of error: Error) -> Int32 {
@@ -189,7 +239,11 @@ struct SettingsWriter {
     private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool, operation: String) throws -> ApplyResult {
         onStage(.resolved)
         try journal.requireAvailable()
-        let original = try Self.readFile(atPath: file.path)
+        let directory = file.deletingLastPathComponent()
+        let name = file.lastPathComponent
+        var pinned = try Self.openDirectory(directory, pinned: !allowSymlink)
+        defer { if let pinned { close(pinned) } }
+        let original = try pinned.flatMap { try Self.readEntry(in: $0, name: name) }?.data
         let decoded = try original.map(decode)
         guard original.map(Self.sha256Hex) == expectedHash else { throw SettingsWriterError.hashMismatch }
         let text = decoded?.body ?? ""
@@ -211,7 +265,12 @@ struct SettingsWriter {
         )
         try journal.begin(entry)
         do {
-            try replace(file, with: Data(written.utf8), expectedHash: expectedHash)
+            if pinned == nil {
+                try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+                pinned = try Self.openDirectory(directory, pinned: !allowSymlink)
+            }
+            guard let descriptor = pinned else { throw SettingsWriterError.ioFailure(operation: "open-directory", errno: ENOENT) }
+            try replace(in: descriptor, name: name, with: Data(written.utf8), expectedHash: expectedHash)
         } catch {
             try? journal.discard(id: entry.id)
             throw error
@@ -225,24 +284,23 @@ struct SettingsWriter {
         return ApplyResult(entry: journal.entries.first { $0.id == entry.id } ?? entry, journalStale: false)
     }
 
-    private func replace(_ file: URL, with data: Data, expectedHash: String?) throws {
-        let directory = file.deletingLastPathComponent()
-        let existingMode = (try? fileManager.attributesOfItem(atPath: file.path)[.posixPermissions]) as? Int
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let temp = directory.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString).tmp")
-        guard fileManager.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw Self.failure("create-temp")
-        }
+    private func replace(in directory: Int32, name: String, with data: Data, expectedHash: String?) throws {
+        let tempName = ".\(name).\(UUID().uuidString).tmp"
+        let temp = openat(directory, tempName, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard temp >= 0 else { throw Self.failure("create-temp") }
+        defer { close(temp) }
         do {
-            try Self.synchronize(temp)
-            if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
+            try Self.writeAll(temp, data)
+            guard fsync(temp) == 0 else { throw Self.failure("sync-temp") }
             onStage(.beforeRename)
-            guard try Self.readFile(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
-                throw SettingsWriterError.hashMismatch
+            let current = try Self.readEntry(in: directory, name: name)
+            guard current.map({ Self.sha256Hex($0.data) }) == expectedHash else { throw SettingsWriterError.hashMismatch }
+            if let current {
+                guard fchmod(temp, current.mode) == 0 else { throw Self.failure("chmod-temp") }
             }
-            guard rename(temp.path, file.path) == 0 else { throw Self.failure("rename") }
+            guard renameat(directory, tempName, directory, name) == 0 else { throw Self.failure("rename") }
         } catch {
-            try? fileManager.removeItem(at: temp)
+            unlinkat(directory, tempName, 0)
             throw error
         }
     }

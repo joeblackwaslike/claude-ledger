@@ -520,6 +520,42 @@ final class SettingsWriterTests: XCTestCase {
     }
 
 
+    func testAProjectFolderSwappedForASymlinkAfterResolveIsNotWrittenThrough() throws {
+        let project = root.appendingPathComponent("proj")
+        let target = project.appendingPathComponent(".claude/settings.local.json")
+        let outside = root.appendingPathComponent("outside")
+        try write("{}", to: target)
+        try write("{}", to: outside.appendingPathComponent("settings.local.json"))
+        let swapping = SettingsWriter(backupDir: backups, journal: journal, onStage: { [fm] stage in
+            guard stage == .resolved else { return }
+            try? fm.moveItem(at: project.appendingPathComponent(".claude"), to: project.appendingPathComponent("moved"))
+            try? fm.createSymbolicLink(at: project.appendingPathComponent(".claude"), withDestinationURL: outside)
+        })
+        XCTAssertThrowsError(try swapping.apply(setB, target: target, expectedHash: SettingsWriter.sha256Hex(Data("{}".utf8)), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .symlinkRefused)
+        }
+        XCTAssertEqual(try read(outside.appendingPathComponent("settings.local.json")), "{}")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: outside.path), ["settings.local.json"])
+        XCTAssertTrue(journal.entries.isEmpty)
+    }
+
+    func testAProjectFolderSwappedForASymlinkJustBeforeTheRenameStillWritesOnlyTheOriginalFolder() throws {
+        let project = root.appendingPathComponent("proj")
+        let target = project.appendingPathComponent(".claude/settings.local.json")
+        let outside = root.appendingPathComponent("outside")
+        try write("{}", to: target)
+        try write("{}", to: outside.appendingPathComponent("settings.local.json"))
+        let swapping = SettingsWriter(backupDir: backups, journal: journal, onStage: { [fm] stage in
+            guard stage == .beforeRename else { return }
+            try? fm.moveItem(at: project.appendingPathComponent(".claude"), to: project.appendingPathComponent("moved"))
+            try? fm.createSymbolicLink(at: project.appendingPathComponent(".claude"), withDestinationURL: outside)
+        })
+        _ = try? swapping.apply(setB, target: target, expectedHash: SettingsWriter.sha256Hex(Data("{}".utf8)), allowSymlink: false)
+        XCTAssertEqual(try read(outside.appendingPathComponent("settings.local.json")), "{}")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: outside.path), ["settings.local.json"])
+    }
+
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
