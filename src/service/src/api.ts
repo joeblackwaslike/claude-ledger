@@ -16,7 +16,7 @@ import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
 import type { BreakdownJobs } from "./startup/breakdown";
 import { defaultRange, startupList } from "./startup/list";
-import { burnRatePerHour, menuTitle } from "./title";
+import { menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
 type Pace = "under" | "on" | "over" | "unknown";
@@ -145,12 +145,7 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 const RANGES = ["6h", "today", "week"] as const;
 const BURN_HOURS = { "6": 6, "24": 24 } as const;
 
-const titleFor = (ledger: Ledger, poller: QuotaPoller, at: Date) =>
-  menuTitle(
-    poller.snapshot(),
-    { fiveHour: burnRatePerHour(ledger, "5h", at), weekly: burnRatePerHour(ledger, "7d", at) },
-    at,
-  );
+const titleFor = (poller: QuotaPoller) => menuTitle(poller.snapshot());
 
 function burnView(ledger: Ledger, at: Date, hours: 6 | 24) {
   const series = burnSeries(ledger, at, hours);
@@ -193,7 +188,7 @@ function popoverBody(
   return {
     as_of: at.toISOString(),
     quota_state: poller.snapshot().state,
-    title: titleFor(ledger, poller, at),
+    title: titleFor(poller),
     account: { name: "main", plan: poller.plan() },
     incidents: incidents(ledger, at),
     insights: insights(ledger, at, today.allowance),
@@ -303,7 +298,7 @@ export function apiHandler(deps: {
         return reply({
           ...buildStatus(deps.ledger, at),
           quota: deps.poller.snapshot(),
-          title: titleFor(deps.ledger, deps.poller, at),
+          title: titleFor(deps.poller),
         });
       },
     },

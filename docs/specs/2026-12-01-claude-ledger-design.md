@@ -140,7 +140,7 @@ Retention: numbers are kept indefinitely. The database holds about 640 bytes per
 
 ## Menu bar and dropdown
 
-- **Title** (Joe: quota left; the rest is my call): the window that runs out first at the current pace, as `5h 38%` or `wk 62%`. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
+- **Title** (Joe: quota left; the rest is my call): the window with the least percent left (the 5-hour window on a tie), as `5h 38%` or `wk 62%`; changed from "the window that runs out first at the current pace" at Joe's request on 2026-12-07. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
 - **Dropdown:** the approved popover. From the top: a header with a live indicator and an incident banner, Recent insights with a pager, burn rate, meters for Week, Today and the short window, Projects, and a footer with the account chip and icons for incidents, dashboard and the gear menu. Full detail is in [DECISIONS.md](../ui/DECISIONS.md).
 - **Budget target:** 95% used at reset, rising to 100% in the last 24 hours.
 - **Project click** opens the dashboard as described above.
@@ -233,7 +233,7 @@ These are new: the process watcher, config measurement, findings, incidents with
 
 **Cutover for Joe.** On first run the app copies `~/.claude/quota-ledger/ledger.db` into its own data folder with SQLite's online backup API, through a read-only connection, because the live database is in WAL mode and a plain file copy can miss committed rows. It then backfills only what's missing after the copy. It never opens the old file for writing. After the app's numbers match the old service's numbers for one day, the builder unloads the old launchd job and leaves the old files in place.
 
-**Pace.** The pace is the trailing 6-hour burn rate, matching the dropdown's 6h burn view. "Runs out first" projects each window forward at that rate. The projection monitor uses the same formula.
+**Pace.** The pace is the trailing 6-hour burn rate, matching the dropdown's 6h burn view. The projection monitor uses the same formula.
 
 **Unisolated and recursive.** A `claude` process counts as unisolated when it was started by another `claude` process, or by a hook or background job, without `--setting-sources ""`. That flag is what stops it loading the user's hooks, plugins and settings. Missing `--no-session-persistence` or `--strict-mcp-config` is reported in the incident but doesn't trigger it. Recursion is a chain of two or more `claude` processes under one root, each started through a hook. The process table can't show hook firing directly. A child counts as hook-started when its parent is a shell whose parent is a `claude` process. When hooks are enabled, hook events confirm it.
 
