@@ -80,9 +80,10 @@ function installPaths(value: unknown): string[] {
   });
 }
 
-/** Maps `<event>\0<command>` to `<plugin>@<marketplace>` for every hook command declared in an installed plugin's `hooks/hooks.json`, read through `<configDir>/plugins/installed_plugins.json`. Commands are indexed verbatim, since transcripts keep `${CLAUDE_PLUGIN_ROOT}` unexpanded. Missing or invalid files are skipped. */
+/** Maps `<event>\0<command>` to `<plugin>@<marketplace>` for every hook command declared in an installed plugin's `hooks/hooks.json`, read through `<configDir>/plugins/installed_plugins.json`. Commands are indexed verbatim, since transcripts keep `${CLAUDE_PLUGIN_ROOT}` unexpanded. A command declared by more than one plugin for the same event is left out, so it resolves to no plugin. Missing or invalid files are skipped. */
 export async function pluginHookIndex(configDir: string): Promise<Map<string, string>> {
   const index = new Map<string, string>();
+  const shared = new Set<string>();
   const installed = asObject(await readJson(`${configDir}/plugins/installed_plugins.json`));
   const plugins = asObject(installed?.plugins) ?? {};
   for (const [id, value] of Object.entries(plugins)) {
@@ -96,12 +97,17 @@ export async function pluginHookIndex(configDir: string): Promise<Map<string, st
           if (!Array.isArray(hooks)) continue;
           for (const h of hooks) {
             const command = asObject(h)?.command;
-            if (typeof command === "string") index.set(`${event}${KEY_SEP}${command}`, id);
+            if (typeof command !== "string") continue;
+            const key = `${event}${KEY_SEP}${command}`;
+            const owner = index.get(key);
+            if (owner !== undefined && owner !== id) shared.add(key);
+            index.set(key, id);
           }
         }
       }
     }
   }
+  for (const key of shared) index.delete(key);
   return index;
 }
 

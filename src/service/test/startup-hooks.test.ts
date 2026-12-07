@@ -163,6 +163,27 @@ describe("plugin hook index", () => {
     expect(pluginOfHook(index, rec("Stop", "echo b"))).toBe("beta@mkt");
   });
 
+  test("returns null when two plugins declare the same command for the same event", async () => {
+    const a = plugin("a", declared);
+    const b = plugin("b", declared);
+    const c = plugin("c", {
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "echo c" }] }] },
+    });
+    writeFileSync(
+      `${home}/.claude/plugins/installed_plugins.json`,
+      JSON.stringify({
+        plugins: {
+          "alpha@mkt": [{ installPath: a }],
+          "beta@mkt": [{ installPath: b }],
+          "gamma@mkt": [{ installPath: c }],
+        },
+      }),
+    );
+    const index = await pluginHookIndex(`${home}/.claude`);
+    expect(pluginOfHook(index, rec("SessionStart", cmd))).toBeNull();
+    expect(pluginOfHook(index, rec("Stop", "echo c"))).toBe("gamma@mkt");
+  });
+
   test("reads installed plugins from the config dir it is given, not from home", async () => {
     const a = plugin("a", declared);
     const custom = `${home}/elsewhere`;
