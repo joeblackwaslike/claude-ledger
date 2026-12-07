@@ -140,7 +140,7 @@ Retention: numbers are kept indefinitely. The database holds about 640 bytes per
 
 ## Menu bar and dropdown
 
-- **Title** (Joe: quota left; the rest is my call): the window that runs out first at the current pace, as `5h 38%` or `wk 62%`. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
+- **Title** (Joe: quota left; the rest is my call): the window with the least percent left (the 5-hour window on a tie), as `5h 38%` or `wk 62%`; changed from "the window that runs out first at the current pace" at Joe's request on 2026-12-07. Ultra shows the weekly window. The number turns amber below 25% left and red below 10%. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01).
 - **Dropdown:** the approved popover. From the top: a header with a live indicator and an incident banner, Recent insights with a pager, burn rate, meters for Week, Today and the short window, Projects, and a footer with the account chip and icons for incidents, dashboard and the gear menu. Full detail is in [DECISIONS.md](../ui/DECISIONS.md).
 - **Budget target:** 95% used at reset, rising to 100% in the last 24 hours.
 - **Project click** opens the dashboard as described above.
