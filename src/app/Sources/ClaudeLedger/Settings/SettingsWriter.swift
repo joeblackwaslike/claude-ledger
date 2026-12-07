@@ -202,8 +202,9 @@ struct SettingsWriter {
             if case .array(let items)? = current, items.contains(.string(value)) {
                 throw SettingsWriterError.undoRefused(current: current, recorded: nil)
             }
-        default:
-            break
+        case .unsetPruning(let path, _):
+            let current = try JSONSplice.value(at: path, in: text)
+            guard current == nil else { throw SettingsWriterError.undoRefused(current: current, recorded: nil) }
         }
     }
 

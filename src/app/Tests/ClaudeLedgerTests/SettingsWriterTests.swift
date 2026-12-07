@@ -556,6 +556,34 @@ final class SettingsWriterTests: XCTestCase {
     }
 
 
+    func testUndoOfAPruningUnsetIsRefusedWhenTheLeafCameBack() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let applied = try writer.apply(.set(keyPath: ["a", "b", "c"], value: .number("5")), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: applied.id)
+        let pruneEntry = try XCTUnwrap(journal.entries.last)
+        guard case .unsetPruning = pruneEntry.change else { return XCTFail("\(pruneEntry.change)") }
+        let edited = "{\"a\":{\"b\":{\"c\":9}}}"
+        try write(edited, to: file)
+        XCTAssertThrowsError(try writer.undo(id: pruneEntry.id)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .undoRefused(current: .number("9"), recorded: nil))
+        }
+        XCTAssertEqual(try read(file), edited)
+    }
+
+    func testUndoOfAPruningUnsetAllowsLaterSiblings() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let applied = try writer.apply(.set(keyPath: ["a", "b", "c"], value: .number("5")), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: applied.id)
+        let pruneEntry = try XCTUnwrap(journal.entries.last)
+        try write("{\"a\":{\"b\":{\"d\":1}}}", to: file)
+        try writer.undo(id: pruneEntry.id)
+        XCTAssertEqual(try JSONSplice.value(at: ["a", "b", "c"], in: try read(file)), .number("5"))
+        XCTAssertEqual(try JSONSplice.value(at: ["a", "b", "d"], in: try read(file)), .number("1"))
+    }
+
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
