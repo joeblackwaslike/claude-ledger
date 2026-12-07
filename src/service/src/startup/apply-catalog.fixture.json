@@ -1,0 +1,461 @@
+[
+  {
+    "tipId": "deny-tool-Agent",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Agent"
+    }
+  },
+  {
+    "tipId": "deny-tool-Artifact",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Artifact"
+    }
+  },
+  {
+    "tipId": "deny-tool-AskUserQuestion",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "AskUserQuestion"
+    }
+  },
+  {
+    "tipId": "deny-tool-CronCreate",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "CronCreate"
+    }
+  },
+  {
+    "tipId": "deny-tool-CronDelete",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "CronDelete"
+    }
+  },
+  {
+    "tipId": "deny-tool-CronList",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "CronList"
+    }
+  },
+  {
+    "tipId": "deny-tool-EnterPlanMode",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "EnterPlanMode"
+    }
+  },
+  {
+    "tipId": "deny-tool-EnterWorktree",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "EnterWorktree"
+    }
+  },
+  {
+    "tipId": "deny-tool-ExitPlanMode",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "ExitPlanMode"
+    }
+  },
+  {
+    "tipId": "deny-tool-ExitWorktree",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "ExitWorktree"
+    }
+  },
+  {
+    "tipId": "deny-tool-Glob",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Glob"
+    }
+  },
+  {
+    "tipId": "deny-tool-Grep",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Grep"
+    }
+  },
+  {
+    "tipId": "deny-tool-ListMcpResourcesTool",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "ListMcpResourcesTool"
+    }
+  },
+  {
+    "tipId": "deny-tool-LSP",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "LSP"
+    }
+  },
+  {
+    "tipId": "deny-tool-Monitor",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Monitor"
+    }
+  },
+  {
+    "tipId": "deny-tool-NotebookEdit",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "NotebookEdit"
+    }
+  },
+  {
+    "tipId": "deny-tool-ReadMcpResourceTool",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "ReadMcpResourceTool"
+    }
+  },
+  {
+    "tipId": "deny-tool-SendMessage",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "SendMessage"
+    }
+  },
+  {
+    "tipId": "deny-tool-Skill",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Skill"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskCreate",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskCreate"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskGet",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskGet"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskList",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskList"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskOutput",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskOutput"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskStop",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskStop"
+    }
+  },
+  {
+    "tipId": "deny-tool-TaskUpdate",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TaskUpdate"
+    }
+  },
+  {
+    "tipId": "deny-tool-TodoWrite",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "TodoWrite"
+    }
+  },
+  {
+    "tipId": "deny-tool-ToolSearch",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "ToolSearch"
+    }
+  },
+  {
+    "tipId": "deny-tool-WebFetch",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "WebFetch"
+    }
+  },
+  {
+    "tipId": "deny-tool-WebSearch",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "WebSearch"
+    }
+  },
+  {
+    "tipId": "deny-tool-Workflow",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["permissions", "deny"],
+      "value": "Workflow"
+    }
+  },
+  {
+    "tipId": "env-disable-web-fetch",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_WEB_FETCH"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "env-disable-cron",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_CRON"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "env-disable-workflows",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_WORKFLOWS"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "env-disable-artifact",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_ARTIFACT"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "env-disable-background-tasks",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "include-git-instructions",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["includeGitInstructions"],
+      "value": false
+    }
+  },
+  {
+    "tipId": "simple-system-prompt",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "attribution-header",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_ATTRIBUTION_HEADER"],
+      "value": "0"
+    }
+  },
+  {
+    "tipId": "disable-cfc-prompt",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_CFC_PROMPT"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "skill-listing-budget",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillListingBudgetFraction"],
+      "value": 0.005
+    }
+  },
+  {
+    "tipId": "skill-listing-desc-chars",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillListingMaxDescChars"],
+      "value": 512
+    }
+  },
+  {
+    "tipId": "explore-plan-agents",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["env", "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS"],
+      "value": "1"
+    }
+  },
+  {
+    "tipId": "skill-off-alpha",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillOverrides", "alpha"],
+      "value": "off"
+    }
+  },
+  {
+    "tipId": "skill-name-only-alpha",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillOverrides", "alpha"],
+      "value": "name-only"
+    }
+  },
+  {
+    "tipId": "skill-off-beta",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillOverrides", "beta"],
+      "value": "off"
+    }
+  },
+  {
+    "tipId": "skill-name-only-beta",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["skillOverrides", "beta"],
+      "value": "name-only"
+    }
+  },
+  {
+    "tipId": "plugin-off-tool@market",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["enabledPlugins", "tool@market"],
+      "value": false
+    }
+  },
+  {
+    "tipId": "mcpjson-off-github",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "append",
+      "keyPath": ["disabledMcpjsonServers"],
+      "value": "github"
+    }
+  },
+  {
+    "tipId": "claude-ai-connectors",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["disableClaudeAiConnectors"],
+      "value": true
+    }
+  },
+  {
+    "tipId": "auto-memory",
+    "scopes": ["user", "local"],
+    "change": {
+      "op": "set",
+      "keyPath": ["autoMemoryEnabled"],
+      "value": false
+    }
+  },
+  {
+    "tipId": "hook-remove-sessionstart-startup-hook-1",
+    "scopes": ["user"],
+    "change": {
+      "op": "removeHook",
+      "event": "SessionStart",
+      "command": "echo representative"
+    }
+  }
+]

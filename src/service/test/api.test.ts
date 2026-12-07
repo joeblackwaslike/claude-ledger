@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { apiHandler, buildStatus } from "../src/api";
@@ -10,6 +10,7 @@ import { QuotaPoller } from "../src/poller";
 import { BreakdownJobs } from "../src/startup/breakdown";
 import { CountFailed, type CountFn, NoToken } from "../src/startup/count-tokens";
 import { NO_PROJECT } from "../src/startup/list";
+import { profilePass } from "../src/startup/profile";
 import type { UsageRow } from "../src/types";
 
 const NOW = new Date("2026-11-13T17:00:00Z");
@@ -473,11 +474,13 @@ describe("startup routes", () => {
       ledger,
       poller,
       ...(breakdowns ? { breakdowns } : {}),
+      home,
+      managedPath: join(dir, "managed-settings.json"),
       now: () => NOW,
       version: "t",
     });
     const call = (path: string) => handle(new Request(`http://x${path}`));
-    return { call, ledger };
+    return { call, ledger, home, file, dir };
   }
 
   const settled = async (call: (p: string) => Promise<Response>, path: string) => {
@@ -570,6 +573,54 @@ describe("startup routes", () => {
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toEqual({ error: "unknown session" });
     expect((await call("/startup/breakdown")).status).toBe(400);
+  });
+
+  test("output requires a session and serves its text uncached", async () => {
+    const { call, ledger, home } = await rig(ok);
+    expect((await call("/startup/output")).status).toBe(400);
+    expect(await profilePass(ledger, { home, log: () => {} })).toBe(1);
+    const r = await call("/startup/output?session=s1");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    const body = (await r.json()) as { pieces: { text: string }[] };
+    expect(body.pieces.length).toBeGreaterThan(0);
+    expect(JSON.stringify(body)).not.toContain("SENTINEL-PROMPT-7731");
+  });
+
+  test("tips and tip plans require a session, and a plan requires a tip and scope", async () => {
+    const { call } = await rig(ok);
+    expect((await call("/startup/tips")).status).toBe(400);
+    expect((await call("/startup/tips/plan")).status).toBe(400);
+    expect((await call("/startup/tips/plan?session=s1&tip=x")).status).toBe(400);
+    expect((await call("/startup/tips/plan?session=s1&tip=x&scope=project")).status).toBe(400);
+    expect((await call("/startup/tips?session=nope")).status).toBe(404);
+  });
+
+  test("tips come back uncached without starting a count job", async () => {
+    let counted = 0;
+    const { call, ledger, home, file, dir } = await rig(async (req) => {
+      counted++;
+      return JSON.stringify(req).length;
+    });
+    appendFileSync(file, `${JSON.stringify({ type: "system", cwd: join(dir, "proj") })}\n`);
+    expect(await profilePass(ledger, { home, log: () => {} })).toBe(1);
+    const r = await call("/startup/tips?session=s1");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    const body = (await r.json()) as {
+      tips: { id: string; saving: number | null }[];
+      reason?: string;
+    };
+    await Bun.sleep(100);
+    expect(counted).toBe(0);
+    expect(body.reason ?? "").toBe("");
+    expect(body.tips.length).toBeGreaterThan(0);
+    expect(body.tips.every((t) => t.saving === null)).toBe(true);
+    expect(body.tips.map((t) => t.id)).toContain("deny-tool-Grep");
+    const plan = await call("/startup/tips/plan?session=s1&tip=deny-tool-Grep&scope=user");
+    expect(plan.status).toBe(200);
+    expect(((await plan.json()) as { change: { value: string } }).change.value).toBe("Grep");
+    expect((await call("/startup/tips/plan?session=s1&tip=nope&scope=user")).status).toBe(404);
   });
 
   test("breakdown reports progress while counting", async () => {
