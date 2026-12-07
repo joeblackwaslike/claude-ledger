@@ -466,6 +466,50 @@ final class SettingsWriterTests: XCTestCase {
     }
 
 
+    func testUndoOfARestoredHookIsRefusedWhenTheHandlerWasEditedSince() throws {
+        let file = root.appendingPathComponent("settings.json")
+        let text = "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"only.sh\",\"timeout\":5}]}]}}"
+        try write(text, to: file)
+        let removed = try writer.apply(.removeHook(event: "Stop", command: "only.sh"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: removed.id)
+        let restoreEntry = try XCTUnwrap(journal.entries.last)
+        guard case .restoreHook = restoreEntry.change else { return XCTFail("\(restoreEntry.change)") }
+        try write(try read(file).replacingOccurrences(of: "\"timeout\": 5", with: "\"timeout\": 9").replacingOccurrences(of: "\"timeout\":5", with: "\"timeout\":9"), to: file)
+        let edited = try read(file)
+        XCTAssertTrue(edited.contains("9"))
+        XCTAssertThrowsError(try writer.undo(id: restoreEntry.id)) {
+            guard case .undoRefused? = $0 as? SettingsWriterError else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(try read(file), edited)
+        XCTAssertTrue(journal.entries.contains { $0.id == restoreEntry.id })
+    }
+
+    func testUndoOfARestoredHookStillWorksWhenNothingChanged() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"only.sh\",\"timeout\":5}]}]}}", to: file)
+        let removed = try writer.apply(.removeHook(event: "Stop", command: "only.sh"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: removed.id)
+        let restoreEntry = try XCTUnwrap(journal.entries.last)
+        XCTAssertNoThrow(try writer.undo(id: restoreEntry.id))
+        XCTAssertFalse(try read(file).contains("only.sh"))
+    }
+
+    func testUndoOfAnEntryRemovalIsRefusedWhenTheEntryIsBackByHand() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"permissions\":{\"deny\":[\"A\"]}}", to: file)
+        let appended = try writer.apply(.append(keyPath: ["permissions", "deny"], value: "B"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: appended.id)
+        let removalEntry = try XCTUnwrap(journal.entries.last)
+        guard case .removeEntry = removalEntry.change else { return XCTFail("\(removalEntry.change)") }
+        let back = "{\"permissions\":{\"deny\":[\"A\", \"B\"]}}"
+        try write(back, to: file)
+        XCTAssertThrowsError(try writer.undo(id: removalEntry.id)) {
+            guard case .undoRefused? = $0 as? SettingsWriterError else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(try read(file), back)
+    }
+
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)

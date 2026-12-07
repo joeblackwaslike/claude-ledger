@@ -98,6 +98,15 @@ enum JSONSplice {
         return document.value(of: node)
     }
 
+    static func hookHandler(event: String, command: String, in text: String) throws -> JSONValue? {
+        let document = try JSONDocument(text: text)
+        do {
+            return document.value(of: try document.singleHookMatch(event: event, command: command).handler)
+        } catch SpliceError.noMatch {
+            return nil
+        }
+    }
+
     static func inverse(of change: SettingsChange, in text: String) throws -> SettingsChange? {
         let document = try JSONDocument(text: text)
         switch change {

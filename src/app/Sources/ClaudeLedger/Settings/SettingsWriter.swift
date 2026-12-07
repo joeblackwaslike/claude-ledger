@@ -116,6 +116,17 @@ struct SettingsWriter {
                 throw SettingsWriterError.undoRefused(current: try JSONSplice.value(at: ["hooks", event], in: text), recorded: nil)
             } catch SpliceError.noMatch {
             }
+        case .restoreHook(let event, _, let recorded):
+            guard case .object(let members) = recorded,
+                  case .string(let command)? = members.last(where: { $0.key == "command" })?.value
+            else { throw SettingsWriterError.noInverse }
+            let current = try JSONSplice.hookHandler(event: event, command: command, in: text)
+            guard current == recorded else { throw SettingsWriterError.undoRefused(current: current, recorded: recorded) }
+        case .removeEntry(let path, let value):
+            let current = try JSONSplice.value(at: path, in: text)
+            if case .array(let items)? = current, items.contains(.string(value)) {
+                throw SettingsWriterError.undoRefused(current: current, recorded: nil)
+            }
         default:
             break
         }
