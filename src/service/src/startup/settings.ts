@@ -140,6 +140,19 @@ async function isLink(path: string): Promise<boolean> {
   }
 }
 
+/** Parses one settings file's text into its allowlisted values, or null when it isn't a JSON object. */
+export function parseSettings(
+  text: string,
+): Pick<SettingsFile, "blocked" | "blockedLeaves" | "values"> | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed)) return null;
+    return { blocked: blockedParents(parsed), ...pick(parsed) };
+  } catch {
+    return null;
+  }
+}
+
 async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
   const [symlink, parentSymlink] = await Promise.all([isLink(path), isLink(dirname(path))]);
   const info = await stat(path).catch(() => null);
@@ -163,13 +176,8 @@ async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
     const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
     return { ...base, state: missing ? "missing" : "invalid", values: {} };
   }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (!isRecord(parsed)) return { ...base, state: "invalid", values: {} };
-    return { ...base, state: "ok", blocked: blockedParents(parsed), ...pick(parsed) };
-  } catch {
-    return { ...base, state: "invalid", values: {} };
-  }
+  const parsed = parseSettings(text);
+  return parsed ? { ...base, state: "ok", ...parsed } : { ...base, state: "invalid", values: {} };
 }
 
 const GIT_HARDENING = [

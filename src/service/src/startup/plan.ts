@@ -1,6 +1,6 @@
 import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { sha256Hex, spawnGit } from "./settings";
+import { parseSettings, sha256Hex, spawnGit } from "./settings";
 import { buildTips, type TipChange, type TipsInput } from "./tips";
 
 export type Plan = {
@@ -18,7 +18,7 @@ export type Plan = {
   sessionCwd: string;
 };
 
-export type PlanError = { error: string; status: 400 | 404 };
+export type PlanError = { error: string; status: 400 | 404 | 409 };
 
 async function resolveTarget(
   scope: "user" | "local",
@@ -32,13 +32,19 @@ async function resolveTarget(
   return realpath(path).catch(() => path);
 }
 
-async function hashOf(path: string): Promise<string | null> {
+async function readBytes(path: string): Promise<Uint8Array | null> {
   try {
-    return sha256Hex(await readFile(path));
+    return await readFile(path);
   } catch {
     return null;
   }
 }
+
+const watchedKey = (change: Exclude<TipChange, { op: "info" }>) =>
+  change.op === "removeHook" ? "hooks" : change.keyPath.join(".");
+
+const sameValue = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 async function ignored(root: string, target: string): Promise<boolean | undefined> {
   try {
@@ -81,7 +87,14 @@ export async function planFor(
     return { error: "this tip can't be applied to that scope", status: 400 };
   const file = input.files.find((f) => f.scope === input.scope);
   const target = await resolveTarget(input.scope, input);
-  const fileHash = await hashOf(target);
+  const bytes = await readBytes(target);
+  const fileHash = bytes ? sha256Hex(bytes) : null;
+  const parsed = bytes
+    ? parseSettings(new TextDecoder().decode(bytes))
+    : { values: {} as Record<string, unknown> };
+  const key = watchedKey(change);
+  if (!parsed || !sameValue(parsed.values[key], file?.values[key]))
+    return { error: "settings changed; reload", status: 409 };
   const plan: Plan = {
     tipId: view.id,
     scope: input.scope,
@@ -89,7 +102,7 @@ export async function planFor(
     target,
     change,
     fileHash,
-    ...effectOf(change, file?.values ?? {}),
+    ...effectOf(change, parsed.values),
     saving: view.saving,
     sessionCwd: input.sessionCwd,
     ...(view.warning ? { warning: view.warning } : {}),

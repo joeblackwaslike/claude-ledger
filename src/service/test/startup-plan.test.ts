@@ -86,6 +86,48 @@ async function plan(
   return planFor({ ...input, tipId, scope, configDir, root, sessionCwd: cwd });
 }
 
+describe("planFor with a file rewritten after the tips were built", () => {
+  const tool = [piece("Tool definitions", "WebFetch")];
+  const file = () => join(configDir, "settings.json");
+
+  async function planAfterRewrite(before: unknown, after: string): Promise<Plan | PlanError> {
+    writeFileSync(file(), JSON.stringify(before));
+    const { input, root } = await inputFor(dir, tool);
+    writeFileSync(file(), after);
+    return planFor({
+      ...input,
+      tipId: "deny-tool-WebFetch",
+      scope: "user",
+      configDir,
+      root,
+      sessionCwd: dir,
+    });
+  }
+
+  test("an unrelated edit gives a hash and before/after from the same new bytes", async () => {
+    const body = JSON.stringify({ permissions: { deny: ["Grep"] }, theme: "dark" });
+    const p = (await planAfterRewrite({ permissions: { deny: ["Grep"] } }, body)) as Plan;
+    expect(p.fileHash).toBe(sha256Hex(new TextEncoder().encode(body)));
+    expect(p.before).toEqual(["Grep"]);
+    expect(p.after).toEqual(["Grep", "WebFetch"]);
+  });
+
+  test("an edit to the target key returns a 409 instead of a mixed plan", async () => {
+    const body = JSON.stringify({ permissions: { deny: ["Grep", "Bash"] } });
+    expect(await planAfterRewrite({ permissions: { deny: ["Grep"] } }, body)).toEqual({
+      error: "settings changed; reload",
+      status: 409,
+    });
+  });
+
+  test("a file rewritten to invalid JSON returns a 409", async () => {
+    expect(await planAfterRewrite({ permissions: { deny: ["Grep"] } }, "{nope")).toEqual({
+      error: "settings changed; reload",
+      status: 409,
+    });
+  });
+});
+
 describe("planFor", () => {
   test("plans a user deny with the target, change and file hash", async () => {
     const body = JSON.stringify({ permissions: { deny: ["Grep"] } });
