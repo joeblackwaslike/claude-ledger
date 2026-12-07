@@ -208,8 +208,8 @@ struct SettingsWriter {
             throw Self.failure("create-temp")
         }
         do {
-            if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
             try Self.synchronize(temp)
+            if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
             onStage(.beforeRename)
             guard try Self.readFile(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
                 throw SettingsWriterError.hashMismatch

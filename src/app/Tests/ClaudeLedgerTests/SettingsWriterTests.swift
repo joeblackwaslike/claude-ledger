@@ -510,6 +510,16 @@ final class SettingsWriterTests: XCTestCase {
     }
 
 
+    func testAReadOnlyTargetIsUpdatedAndStaysReadOnly() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\":1}", to: file, mode: 0o444)
+        _ = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertEqual(try read(file), "{\"a\":1, \"b\": 2}")
+        XCTAssertEqual(try mode(file), 0o444)
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".tmp") }, [])
+    }
+
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
