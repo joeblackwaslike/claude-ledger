@@ -233,7 +233,7 @@ These are new: the process watcher, config measurement, findings, incidents with
 
 **Cutover for Joe.** On first run the app copies `~/.claude/quota-ledger/ledger.db` into its own data folder with SQLite's online backup API, through a read-only connection, because the live database is in WAL mode and a plain file copy can miss committed rows. It then backfills only what's missing after the copy. It never opens the old file for writing. After the app's numbers match the old service's numbers for one day, the builder unloads the old launchd job and leaves the old files in place.
 
-**Pace.** The pace is the trailing 6-hour burn rate, matching the dropdown's 6h burn view. "Runs out first" projects each window forward at that rate. The projection monitor uses the same formula.
+**Pace.** The pace is the trailing 6-hour burn rate, matching the dropdown's 6h burn view. The projection monitor uses the same formula.
 
 **Unisolated and recursive.** A `claude` process counts as unisolated when it was started by another `claude` process, or by a hook or background job, without `--setting-sources ""`. That flag is what stops it loading the user's hooks, plugins and settings. Missing `--no-session-persistence` or `--strict-mcp-config` is reported in the incident but doesn't trigger it. Recursion is a chain of two or more `claude` processes under one root, each started through a hook. The process table can't show hook firing directly. A child counts as hook-started when its parent is a shell whose parent is a `claude` process. When hooks are enabled, hook events confirm it.
 

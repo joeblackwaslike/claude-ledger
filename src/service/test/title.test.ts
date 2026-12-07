@@ -65,6 +65,23 @@ describe("menuTitle", () => {
     expect(t.level).toBe(level as "normal");
   });
 
+  test("shows the five-hour window when weekly is not reported", () => {
+    const t = menuTitle(snap({ fiveHour: { usedPct: 62, resetsAt: inHours(3) } }));
+    expect(t).toEqual({ text: "5h 38%", window: "5h", leftPct: 38, level: "normal", badge: 0 });
+  });
+
+  test("usage over 100% clamps to 0% left and red", () => {
+    const t = menuTitle(snap({ weekly: { usedPct: 120, resetsAt: inHours(100) } }));
+    expect(t.text).toBe("wk 0%");
+    expect(t.level).toBe("red");
+  });
+
+  test("negative usage clamps to 100% left", () => {
+    const t = menuTitle(snap({ weekly: { usedPct: -5, resetsAt: inHours(100) } }));
+    expect(t.text).toBe("wk 100%");
+    expect(t.level).toBe("normal");
+  });
+
   test("percent rounds down for display", () => {
     const t = menuTitle(snap({ weekly: { usedPct: 62.4, resetsAt: inHours(100) } }));
     expect(t.text).toBe("wk 37%");
