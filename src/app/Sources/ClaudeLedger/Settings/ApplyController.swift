@@ -183,7 +183,8 @@ final class ApplyController: NSObject, WKScriptMessageHandler {
             valid = other
         }
         do {
-            try writer.apply(valid.change, target: valid.target, expectedHash: valid.fileHash, allowSymlink: valid.allowSymlink)
+            try valid.requireStillPinned()
+            try writer.apply(valid.change, target: valid.pinnedFile ?? valid.target, expectedHash: valid.fileHash, allowSymlink: valid.allowSymlink)
         } catch SettingsWriterError.noChange {
             showMessage("Already set")
         } catch {
@@ -246,14 +247,23 @@ extension String {
 }
 
 extension ValidatedPlan {
+    private var resolvedFile: URL {
+        allowSymlink ? target.resolvingSymlinksInPath() : target
+    }
+
+    func requireStillPinned() throws {
+        if let pinnedFile, pinnedFile != resolvedFile { throw SettingsWriterError.hashMismatch }
+    }
+
     /// Replaces the service's before and after with values worked out here from the file's current bytes, which must still match the plan's hash.
     func previewedFromFile() throws -> ValidatedPlan {
-        let file = allowSymlink ? target.resolvingSymlinksInPath() : target
+        let file = resolvedFile
         let data = FileManager.default.contents(atPath: file.path)
         guard data.map(SettingsWriter.sha256Hex) == fileHash else { throw SettingsWriterError.hashMismatch }
         let full = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
         let text = full.hasPrefix("\u{FEFF}") ? String(full.unicodeScalars.dropFirst()) : full
         var copy = self
+        copy.pinnedFile = file
         copy.before = nil
         copy.after = nil
         let path: [String]
@@ -283,7 +293,7 @@ extension ValidatedPlan {
     }
 
     var sheetText: String {
-        var lines = ["File: \(target.resolvingSymlinksInPath().path)"]
+        var lines = ["File: \((pinnedFile ?? resolvedFile).path)"]
         switch change {
         case .removeHook(let event, let command):
             lines += ["Remove the \(event) hook:", JSONValue.quote(command).capped()]

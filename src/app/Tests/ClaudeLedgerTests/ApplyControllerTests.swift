@@ -151,6 +151,41 @@ final class ApplyControllerTests: XCTestCase {
         XCTAssertEqual(model.rows.map(\.title), ["Cleared includeGitInstructions"])
     }
 
+    func testRefusesWhenTheSymlinkIsRetargetedAfterThePreview() async throws {
+        let fm = FileManager.default
+        let bytes = Data("{\n  \"model\": \"x\"\n}\n".utf8)
+        let a = root.appendingPathComponent("a.json"), b = root.appendingPathComponent("b.json")
+        try bytes.write(to: a)
+        try bytes.write(to: b)
+        try fm.removeItem(at: settings)
+        try fm.createSymbolicLink(at: settings, withDestinationURL: a)
+        var shown: String?
+        let apply = try controller(plan: try planJSON()) { plan in
+            shown = plan.sheetText
+            try? fm.removeItem(at: self.settings)
+            try? fm.createSymbolicLink(at: self.settings, withDestinationURL: b)
+            return true
+        }
+        var messages: [String] = []
+        apply.showMessage = { messages.append($0) }
+        await send(apply)
+        XCTAssertTrue(try XCTUnwrap(shown).contains(a.resolvingSymlinksInPath().path))
+        XCTAssertEqual(try Data(contentsOf: a), bytes)
+        XCTAssertEqual(try Data(contentsOf: b), bytes)
+        XCTAssertEqual(messages, [SettingsWriterError.hashMismatch.userMessage])
+    }
+
+    func testWritesTheFileThatWasShownWhenTheSymlinkIsStable() async throws {
+        let fm = FileManager.default
+        let a = root.appendingPathComponent("a.json")
+        try fm.moveItem(at: settings, to: a)
+        try fm.createSymbolicLink(at: settings, withDestinationURL: a)
+        let apply = try controller(plan: try planJSON()) { _ in true }
+        await send(apply)
+        XCTAssertTrue(try String(contentsOf: a, encoding: .utf8).contains("\"includeGitInstructions\": false"))
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: settings.path), a.path)
+    }
+
     func testACancelledConfirmStillRefreshesThePage() async throws {
         let apply = try controller(plan: try planJSON()) { _ in false }
         let web = RecordingWebView(frame: .zero, configuration: WKWebViewConfiguration())

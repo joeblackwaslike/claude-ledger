@@ -103,6 +103,7 @@ struct ValidatedPlan: Equatable {
     let allowSymlink: Bool
     var scopes: [String] = []
     var sessionCwd: String?
+    var pinnedFile: URL?
 }
 
 enum PlanRejection: Error, Equatable {
