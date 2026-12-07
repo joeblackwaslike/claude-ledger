@@ -62,9 +62,21 @@ enum SettingsChange: Codable, Equatable {
     case unsetPruning(keyPath: [String], createdFrom: Int)
 }
 
+extension SettingsChange {
+    var editedPath: [String] {
+        switch self {
+        case .set(let path, _), .append(let path, _), .unset(let path), .removeEntry(let path, _), .unsetPruning(let path, _):
+            return path
+        case .removeHook(let event, _), .restoreHook(let event, _, _):
+            return ["hooks", event]
+        }
+    }
+}
+
 enum JSONSplice {
     static func apply(_ change: SettingsChange, to text: String) throws -> String {
         let document = try JSONDocument(text: text)
+        try document.rejectDuplicateKeys(along: change.editedPath)
         switch change {
         case .set(let path, let value): return try document.set(path, value)
         case .append(let path, let value): return try document.append(path, value)
@@ -202,6 +214,17 @@ private struct JSONDocument {
             node = child
         }
         throw SpliceError.typeMismatch
+    }
+
+    func rejectDuplicateKeys(along path: [String]) throws {
+        var node = root
+        for key in path {
+            guard node.kind == .object else { return }
+            let names = node.members.map(\.key)
+            guard Set(names).count == names.count else { throw SpliceError.duplicateKey }
+            guard let child = node.member(key) else { return }
+            node = child
+        }
     }
 
     func array(at path: [String]) throws -> JSONNode? {

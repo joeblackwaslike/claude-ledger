@@ -440,6 +440,32 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: backups.path))
     }
 
+    func testDuplicateMemberNamesOnTheEditedPathAreRefused() throws {
+        let file = root.appendingPathComponent("settings.json")
+        let cases: [(String, SettingsChange)] = [
+            ("{\"b\":1,\"b\":2}", .unset(keyPath: ["b"])),
+            ("{\"b\":1,\"b\":2}", .set(keyPath: ["c"], value: .number("3"))),
+            ("{\"a\":{\"x\":1,\"x\":2}}", .set(keyPath: ["a", "y"], value: .number("3"))),
+            ("{\"hooks\":{\"Stop\":[],\"Stop\":[]}}", .removeHook(event: "Stop", command: "x.sh")),
+        ]
+        for (text, change) in cases {
+            try write(text, to: file)
+            XCTAssertThrowsError(try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+                XCTAssertEqual($0 as? SettingsWriterError, .invalidJSON, text)
+            }
+            XCTAssertEqual(try read(file), text)
+        }
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
+    func testDuplicateMemberNamesOffTheEditedPathAreAllowed() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"other\":{\"x\":1,\"x\":2},\"a\":1}", to: file)
+        XCTAssertNoThrow(try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false))
+    }
+
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)

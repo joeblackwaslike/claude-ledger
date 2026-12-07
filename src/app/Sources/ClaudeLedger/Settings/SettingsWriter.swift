@@ -157,7 +157,12 @@ struct SettingsWriter {
         let decoded = try original.map(decode)
         guard original.map(Self.sha256Hex) == expectedHash else { throw SettingsWriterError.hashMismatch }
         let text = decoded?.body ?? ""
-        let updated = try JSONSplice.apply(change, to: text)
+        let updated: String
+        do {
+            updated = try JSONSplice.apply(change, to: text)
+        } catch SpliceError.duplicateKey {
+            throw SettingsWriterError.invalidJSON
+        }
         guard updated != text else { throw SettingsWriterError.noChange }
         guard (try? JSONSplice.validate(updated)) != nil else { throw SettingsWriterError.invalidJSON }
         let inverse = try JSONSplice.inverse(of: change, in: text)

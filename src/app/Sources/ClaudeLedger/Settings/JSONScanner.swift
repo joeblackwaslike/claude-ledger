@@ -5,6 +5,7 @@ enum SpliceError: Error, Equatable {
     case typeMismatch
     case noMatch
     case ambiguous
+    case duplicateKey
 }
 
 struct JSONNode {
