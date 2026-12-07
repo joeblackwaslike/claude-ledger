@@ -76,6 +76,8 @@ enum ChangeStore {
     static let writer = SettingsWriter(backupDir: supportDir.appendingPathComponent("settings-backups", isDirectory: true), journal: journal)
 
     static func reconcileAtLaunch() {
+        if journal.recoveredFromCorruption { logger.error("settings change journal was corrupt and was set aside") }
+        if journal.loadFailure != nil { logger.error("settings change journal is unreadable") }
         do {
             let flagged = try journal.reconcile()
             if !flagged.isEmpty { logger.error("\(flagged.count) settings changes need a look") }
@@ -208,6 +210,7 @@ extension SettingsWriterError {
             "Can't undo: the setting is now \(current.compact), but Claude Ledger set it to \(recorded.compact). Change it by hand if you still want it back."
         case .danglingSymlink: "The settings file is a symlink that points nowhere."
         case .undoUnavailable: "This change can't be undone any more."
+        case .journalUnavailable: "The change record couldn't be read, so nothing was written."
         case .ioFailure: "Couldn't write the settings file."
         }
     }

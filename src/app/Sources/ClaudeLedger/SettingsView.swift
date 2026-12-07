@@ -83,7 +83,7 @@ final class UndoModel: ObservableObject {
         case .append(let path, let value): "Added \(JSONValue.quote(value)) to \(path.joined(separator: "."))"
         case .removeHook(let event, _): "Removed a \(event) hook"
         case .restoreHook(let event, _, _): "Restored a \(event) hook"
-        case .unset(let path): "Cleared \(path.joined(separator: "."))"
+        case .unset(let path), .unsetPruning(let path, _): "Cleared \(path.joined(separator: "."))"
         case .removeEntry(let path, let value): "Removed \(JSONValue.quote(value)) from \(path.joined(separator: "."))"
         }
     }
