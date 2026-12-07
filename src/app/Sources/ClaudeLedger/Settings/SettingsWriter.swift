@@ -10,6 +10,7 @@ enum SettingsWriterError: Error, Equatable {
     case undoRefused(current: JSONValue?, recorded: JSONValue?)
     case danglingSymlink
     case undoUnavailable
+    case journalUnavailable
     case ioFailure(operation: String, errno: Int32)
 }
 
@@ -142,6 +143,7 @@ struct SettingsWriter {
     @discardableResult
     private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
         onStage(.resolved)
+        try journal.requireAvailable()
         let original = try Self.readFile(atPath: file.path)
         let decoded = try original.map(decode)
         guard original.map(Self.sha256Hex) == expectedHash else { throw SettingsWriterError.hashMismatch }

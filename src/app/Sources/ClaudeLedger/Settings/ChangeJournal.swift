@@ -25,15 +25,21 @@ class ChangeJournal {
 
     private let url: URL
     private let fileManager: FileManager
-    private(set) var entries: [JournalEntry]
+    private(set) var entries: [JournalEntry] = []
+    private(set) var loadFailure: SettingsWriterError?
 
     init(url: URL, fileManager: FileManager = .default) {
         self.url = url
         self.fileManager = fileManager
-        entries = Self.load(url, fileManager)
+        load()
+    }
+
+    func requireAvailable() throws {
+        if loadFailure != nil { throw SettingsWriterError.journalUnavailable }
     }
 
     func begin(_ entry: PendingEntry) throws {
+        try requireAvailable()
         var pending = entry
         pending.state = .pending
         entries.append(pending)
@@ -46,6 +52,7 @@ class ChangeJournal {
     }
 
     func finish(id: UUID) throws {
+        try requireAvailable()
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         let snapshot = entries
         compact(index, as: .done)
@@ -58,6 +65,7 @@ class ChangeJournal {
     }
 
     func discard(id: UUID) throws {
+        try requireAvailable()
         let snapshot = entries
         entries.removeAll { $0.id == id }
         do {
@@ -69,11 +77,13 @@ class ChangeJournal {
     }
 
     func clearNeedsLook(id: UUID) throws {
+        try requireAvailable()
         guard entries.contains(where: { $0.id == id && $0.state == .needsLook }) else { return }
         try discard(id: id)
     }
 
     func reconcile() throws -> [JournalEntry] {
+        try requireAvailable()
         var flagged: [JournalEntry] = []
         for entry in entries where entry.state == .pending {
             let current = Self.read(entry.file)
@@ -104,15 +114,24 @@ class ChangeJournal {
         FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) }
     }
 
-    private static func load(_ url: URL, _ fileManager: FileManager) -> [JournalEntry] {
-        guard let data = fileManager.contents(atPath: url.path) else { return [] }
+    private func load() {
+        let data: Data?
+        do {
+            data = try SettingsWriter.readFile(atPath: url.path)
+        } catch {
+            loadFailure = (error as? SettingsWriterError) ?? .ioFailure(operation: "read", errno: 0)
+            return
+        }
+        guard let data else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let entries = try? decoder.decode([JournalEntry].self, from: data) { return entries }
+        if let decoded = try? decoder.decode([JournalEntry].self, from: data) {
+            entries = decoded
+            return
+        }
         let aside = url.appendingPathExtension("corrupt")
         try? fileManager.removeItem(at: aside)
         try? fileManager.moveItem(at: url, to: aside)
-        return []
     }
 
     private func save() throws {

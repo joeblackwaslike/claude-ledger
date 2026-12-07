@@ -413,6 +413,22 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: backups.path))
     }
 
+    func testAnUnavailableJournalBlocksTheWriteBeforeAnythingIsTouched() throws {
+        let url = root.appendingPathComponent("support/settings-changes.json")
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: url)
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        let blocked = SettingsWriter(backupDir: backups, journal: ChangeJournal(url: url))
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        XCTAssertThrowsError(try blocked.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .journalUnavailable)
+        }
+        XCTAssertEqual(try read(file), "{}")
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)

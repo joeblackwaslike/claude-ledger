@@ -133,6 +133,32 @@ final class ChangeJournalTests: XCTestCase {
         XCTAssertTrue(journal.entries.isEmpty)
     }
 
+    func testAnUnreadableJournalRefusesEveryWriteAndIsNotOverwritten() throws {
+        let url = dir.appendingPathComponent("j.json")
+        let original = Data("[]".utf8)
+        try original.write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        let journal = ChangeJournal(url: url)
+        XCTAssertEqual(journal.loadFailure, .ioFailure(operation: "read", errno: EACCES))
+        let entry = pending(file: dir.appendingPathComponent("s.json"), before: nil, after: "{}")
+        XCTAssertThrowsError(try journal.begin(entry)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .journalUnavailable)
+        }
+        XCTAssertThrowsError(try journal.discard(id: entry.id))
+        XCTAssertThrowsError(try journal.finish(id: entry.id))
+        XCTAssertThrowsError(try journal.reconcile())
+        XCTAssertThrowsError(try journal.clearNeedsLook(id: entry.id))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testAMissingJournalStartsEmptyAndAvailable() throws {
+        let journal = ChangeJournal(url: dir.appendingPathComponent("never.json"))
+        XCTAssertNil(journal.loadFailure)
+        XCTAssertTrue(journal.entries.isEmpty)
+    }
+
     func testACorruptJournalIsMovedAsideAndOverwritesAnEarlierCorruptCopy() throws {
         let url = dir.appendingPathComponent("j.json")
         let aside = url.appendingPathExtension("corrupt")
