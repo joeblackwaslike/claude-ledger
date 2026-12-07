@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
-import { join } from "node:path";
-import { parseSettings, readBounded, sha256Hex, spawnGit } from "./settings";
+import { dirname, join } from "node:path";
+import { isLink, parseSettings, readBounded, sha256Hex, spawnGit } from "./settings";
 import { buildTips, type TipChange, type TipsInput } from "./tips";
 
 export type Plan = {
@@ -79,6 +79,9 @@ export async function planFor(
     return { error: "this tip can't be applied to that scope", status: 400 };
   const file = input.files.find((f) => f.scope === input.scope);
   const target = await resolveTarget(input.scope, input);
+  const [symlink, parentSymlink] = await Promise.all([isLink(target), isLink(dirname(target))]);
+  if (input.scope === "local" && (symlink || parentSymlink))
+    return { error: "settings changed; reload", status: 409 };
   const read = await readBounded(target);
   if (read.state === "invalid")
     return { error: "settings could not be read; check the file and retry", status: 409 };
@@ -89,7 +92,9 @@ export async function planFor(
   if (!parsed || !sameValue(parsed.values[key], file?.values[key]))
     return { error: "settings changed; reload", status: 409 };
   const files = file
-    ? input.files.map((f) => (f === file ? { ...file, state: read.state, ...parsed } : f))
+    ? input.files.map((f) =>
+        f === file ? { ...file, symlink, parentSymlink, state: read.state, ...parsed } : f,
+      )
     : input.files;
   const view = buildTips({ ...input, files }).find((t) => t.view.id === input.tipId)?.view;
   if (!view?.apply || !view.scopes.includes(input.scope))

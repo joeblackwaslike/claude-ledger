@@ -132,7 +132,7 @@ function pick(parsed: Record<string, unknown>): {
 
 const MAX_SETTINGS_BYTES = 1_048_576;
 
-async function isLink(path: string): Promise<boolean> {
+export async function isLink(path: string): Promise<boolean> {
   try {
     return (await lstat(path)).isSymbolicLink();
   } catch {

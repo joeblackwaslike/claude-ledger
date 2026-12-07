@@ -136,6 +136,56 @@ describe("planFor with a file rewritten after the tips were built", () => {
   });
 });
 
+describe("planFor with a local file replaced by a symlink after the snapshot", () => {
+  const tool = [piece("Tool definitions", "WebFetch")];
+
+  test("a local settings file turned into a symlink returns a 409", async () => {
+    const main = repo("linked");
+    mkdirSync(join(main, ".claude"));
+    const local = join(main, ".claude", "settings.local.json");
+    const body = JSON.stringify({ permissions: { deny: ["Grep"] } });
+    writeFileSync(local, body);
+    const { input, root } = await inputFor(main, tool);
+    const other = join(dir, "other.json");
+    writeFileSync(other, body);
+    rmSync(local);
+    symlinkSync(other, local);
+    expect(
+      await planFor({
+        ...input,
+        tipId: "deny-tool-WebFetch",
+        scope: "local",
+        configDir,
+        root,
+        sessionCwd: main,
+      }),
+    ).toEqual({ error: "settings changed; reload", status: 409 });
+  });
+
+  test("a local .claude directory turned into a symlink returns a 409", async () => {
+    const main = repo("linkeddir");
+    mkdirSync(join(main, ".claude"));
+    const body = JSON.stringify({ permissions: { deny: ["Grep"] } });
+    writeFileSync(join(main, ".claude", "settings.local.json"), body);
+    const { input, root } = await inputFor(main, tool);
+    const elsewhere = join(dir, "elsewhere");
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "settings.local.json"), body);
+    rmSync(join(main, ".claude"), { recursive: true });
+    symlinkSync(elsewhere, join(main, ".claude"));
+    expect(
+      await planFor({
+        ...input,
+        tipId: "deny-tool-WebFetch",
+        scope: "local",
+        configDir,
+        root,
+        sessionCwd: main,
+      }),
+    ).toEqual({ error: "settings changed; reload", status: 409 });
+  });
+});
+
 describe("planFor with a settings file that can't be read", () => {
   const tool = [piece("Tool definitions", "WebFetch")];
   const unreadable: PlanError = {
