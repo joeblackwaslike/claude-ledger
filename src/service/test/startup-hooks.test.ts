@@ -207,21 +207,58 @@ describe("plugin hook index", () => {
     expect(pluginOfHook(index, rec("SubagentStart", cmd))).toBeNull();
   });
 
-  test("skips invalid JSON", async () => {
-    const a = plugin("a", "{nope");
+  test("skips a missing manifest and treats unreadable installed_plugins.json as no plugins", async () => {
     const b = plugin("b", declared);
     writeFileSync(
       `${home}/.claude/plugins/installed_plugins.json`,
       JSON.stringify({
-        plugins: {
-          "alpha@mkt": [{ installPath: a }],
-          "beta@mkt": [{ installPath: b }, { installPath: `${home}/missing` }],
-        },
+        plugins: { "beta@mkt": [{ installPath: b }, { installPath: `${home}/missing` }] },
       }),
     );
     const index = await pluginHookIndex(`${home}/.claude`);
     expect(pluginOfHook(index, rec("SessionStart", cmd))).toBe("beta@mkt");
     writeFileSync(`${home}/.claude/plugins/installed_plugins.json`, "garbage");
     expect((await pluginHookIndex(`${home}/.claude`)).size).toBe(0);
+  });
+
+  test("resolves nothing when a manifest exists but is invalid JSON", async () => {
+    const a = plugin("a", "{nope");
+    const b = plugin("b", declared);
+    writeFileSync(
+      `${home}/.claude/plugins/installed_plugins.json`,
+      JSON.stringify({
+        plugins: { "alpha@mkt": [{ installPath: a }], "beta@mkt": [{ installPath: b }] },
+      }),
+    );
+    const index = await pluginHookIndex(`${home}/.claude`);
+    expect(pluginOfHook(index, rec("SessionStart", cmd))).toBeNull();
+  });
+
+  test("resolves nothing when installed_plugins.json is invalid JSON", async () => {
+    const b = plugin("b", declared);
+    writeFileSync(`${home}/.claude/plugins/installed_plugins.json`, "garbage");
+    expect(b).toBeTruthy();
+    const index = await pluginHookIndex(`${home}/.claude`);
+    expect(pluginOfHook(index, rec("SessionStart", cmd))).toBeNull();
+  });
+
+  test("resolves nothing when a manifest is oversized or not a regular file", async () => {
+    const a = plugin("a", `${" ".repeat(1_048_577)}{}`);
+    const b = plugin("b", declared);
+    writeFileSync(
+      `${home}/.claude/plugins/installed_plugins.json`,
+      JSON.stringify({
+        plugins: { "alpha@mkt": [{ installPath: a }], "beta@mkt": [{ installPath: b }] },
+      }),
+    );
+    expect(
+      pluginOfHook(await pluginHookIndex(`${home}/.claude`), rec("SessionStart", cmd)),
+    ).toBeNull();
+
+    rmSync(`${a}/hooks/hooks.json`);
+    mkdirSync(`${a}/hooks/hooks.json`);
+    expect(
+      pluginOfHook(await pluginHookIndex(`${home}/.claude`), rec("SessionStart", cmd)),
+    ).toBeNull();
   });
 });

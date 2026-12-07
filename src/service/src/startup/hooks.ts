@@ -1,5 +1,6 @@
 import type { OutputPiece } from "./output";
 import { readHead } from "./request";
+import { readBounded } from "./settings";
 
 export type HookRecord = { event: string; hookName: string; command: string; content: string };
 
@@ -64,11 +65,15 @@ function asObject(v: unknown): Record<string, unknown> | null {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 }
 
-async function readJson(file: string): Promise<unknown> {
+type JsonRead = { ok: true; value: unknown } | { ok: false; missing: boolean };
+
+async function readJson(file: string): Promise<JsonRead> {
+  const read = await readBounded(file);
+  if (read.state !== "ok") return { ok: false, missing: read.state === "missing" };
   try {
-    return JSON.parse(await Bun.file(file).text());
+    return { ok: true, value: JSON.parse(read.text) };
   } catch {
-    return null;
+    return { ok: false, missing: false };
   }
 }
 
@@ -80,15 +85,26 @@ function installPaths(value: unknown): string[] {
   });
 }
 
-/** Maps `<event>\0<command>` to `<plugin>@<marketplace>` for every hook command declared in an installed plugin's `hooks/hooks.json`, read through `<configDir>/plugins/installed_plugins.json`. Commands are indexed verbatim, since transcripts keep `${CLAUDE_PLUGIN_ROOT}` unexpanded. A command declared by more than one plugin for the same event is left out, so it resolves to no plugin. Missing or invalid files are skipped. */
-export async function pluginHookIndex(configDir: string): Promise<Map<string, string>> {
-  const index = new Map<string, string>();
+export type PluginHookIndex = Map<string, string> & { complete?: boolean };
+
+/** Maps `<event>\0<command>` to `<plugin>@<marketplace>` for every hook command declared in an installed plugin's `hooks/hooks.json`, read through `<configDir>/plugins/installed_plugins.json`. Commands are indexed verbatim, since transcripts keep `${CLAUDE_PLUGIN_ROOT}` unexpanded. A command declared by more than one plugin for the same event is left out, so it resolves to no plugin. A file that doesn't exist is skipped. A file that exists but can't be read, is oversized or isn't a regular file, or isn't valid JSON marks the index `complete: false`, and `pluginOfHook` then resolves nothing. */
+export async function pluginHookIndex(configDir: string): Promise<PluginHookIndex> {
+  const index: PluginHookIndex = new Map();
+  index.complete = true;
   const shared = new Set<string>();
-  const installed = asObject(await readJson(`${configDir}/plugins/installed_plugins.json`));
+  const load = async (file: string): Promise<Record<string, unknown> | null> => {
+    const read = await readJson(file);
+    if (!read.ok) {
+      if (!read.missing) index.complete = false;
+      return null;
+    }
+    return asObject(read.value);
+  };
+  const installed = await load(`${configDir}/plugins/installed_plugins.json`);
   const plugins = asObject(installed?.plugins) ?? {};
   for (const [id, value] of Object.entries(plugins)) {
     for (const dir of installPaths(value)) {
-      const file = asObject(await readJson(`${dir}/hooks/hooks.json`));
+      const file = await load(`${dir}/hooks/hooks.json`);
       const events = asObject(file?.hooks) ?? {};
       for (const [event, groups] of Object.entries(events)) {
         if (!Array.isArray(groups)) continue;
@@ -111,7 +127,8 @@ export async function pluginHookIndex(configDir: string): Promise<Map<string, st
   return index;
 }
 
-/** Returns the plugin that declared a hook record's command for its event, or null. */
-export function pluginOfHook(index: Map<string, string>, record: HookRecord): string | null {
+/** Returns the plugin that declared a hook record's command for its event, or null, always null when the index is incomplete. */
+export function pluginOfHook(index: PluginHookIndex, record: HookRecord): string | null {
+  if (index.complete === false) return null;
   return index.get(`${record.event}${KEY_SEP}${record.command}`) ?? null;
 }
