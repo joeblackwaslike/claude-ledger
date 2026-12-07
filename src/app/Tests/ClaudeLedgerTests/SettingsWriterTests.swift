@@ -304,15 +304,19 @@ final class SettingsWriterTests: XCTestCase {
     func testRehashRightBeforeRenameRefusesAChangedFile() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{\"a\":1}", to: file)
-        let racing = RacingFileManager(racing: file.path)
-        let racy = SettingsWriter(backupDir: backups, journal: journal, fileManager: racing)
+        var raced = 0
+        let racy = SettingsWriter(backupDir: backups, journal: journal, onStage: { stage in
+            guard stage == .beforeRename else { return }
+            raced += 1
+            try? Data("{\"a\":2}".utf8).write(to: file)
+        })
         XCTAssertThrowsError(try racy.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
             XCTAssertEqual($0 as? SettingsWriterError, .hashMismatch)
         }
-        XCTAssertEqual(try read(file), "{\"a\":1}")
+        XCTAssertEqual(try read(file), "{\"a\":2}")
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".tmp") }, [])
         XCTAssertTrue(journal.entries.isEmpty)
-        XCTAssertGreaterThanOrEqual(racing.reads, 2)
+        XCTAssertEqual(raced, 1)
     }
 
     func testUndoRefusedWhenAHookRemovedHereIsBackByHand() throws {
@@ -396,6 +400,19 @@ final class SettingsWriterTests: XCTestCase {
         }
     }
 
+    func testUnreadableTargetIsNotTreatedAsMissing() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\":1}", to: file, mode: 0o000)
+        defer { try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path) }
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: nil, allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .ioFailure(operation: "read", errno: EACCES))
+        }
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        XCTAssertEqual(try read(file), "{\"a\":1}")
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
@@ -438,23 +455,6 @@ final class SettingsWriterTests: XCTestCase {
 private final class FailingFinishJournal: ChangeJournal {
     override func finish(id: UUID) throws {
         throw SettingsWriterError.ioFailure(operation: "finish", errno: 0)
-    }
-}
-
-private final class RacingFileManager: FileManager {
-    let racing: String
-    private(set) var reads = 0
-
-    init(racing: String) {
-        self.racing = racing
-        super.init()
-    }
-
-    override func contents(atPath path: String) -> Data? {
-        let data = super.contents(atPath: path)
-        guard path == racing else { return data }
-        reads += 1
-        return reads >= 2 ? Data("{\"a\":2}".utf8) : data
     }
 }
 

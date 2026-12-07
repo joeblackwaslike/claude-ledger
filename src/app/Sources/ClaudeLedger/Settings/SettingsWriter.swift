@@ -14,16 +14,45 @@ enum SettingsWriterError: Error, Equatable {
 }
 
 struct SettingsWriter {
+    enum Stage {
+        case resolved
+        case beforeRename
+    }
+
     static let backupsPerFile = 20
 
     private let backupDir: URL
     private let journal: ChangeJournal
     private let fileManager: FileManager
+    private let onStage: (Stage) -> Void
 
-    init(backupDir: URL, journal: ChangeJournal, fileManager: FileManager = .default) {
+    init(backupDir: URL, journal: ChangeJournal, fileManager: FileManager = .default, onStage: @escaping (Stage) -> Void = { _ in }) {
         self.backupDir = backupDir
         self.journal = journal
         self.fileManager = fileManager
+        self.onStage = onStage
+    }
+
+    static func readFile(atPath path: String) throws -> Data? {
+        let descriptor = open(path, O_RDONLY)
+        guard descriptor >= 0 else {
+            let code = errno
+            if code == ENOENT { return nil }
+            throw SettingsWriterError.ioFailure(operation: "read", errno: code)
+        }
+        defer { close(descriptor) }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        while true {
+            let count = read(descriptor, &buffer, buffer.count)
+            if count < 0 {
+                let code = errno
+                if code == EINTR { continue }
+                throw SettingsWriterError.ioFailure(operation: "read", errno: code)
+            }
+            if count == 0 { return data }
+            data.append(buffer, count: count)
+        }
     }
 
     static func failure(_ operation: String) -> SettingsWriterError {
@@ -51,7 +80,7 @@ struct SettingsWriter {
             throw SettingsWriterError.undoUnavailable
         }
         let file = try resolve(URL(fileURLWithPath: entry.file), allowSymlink: entry.allowSymlink)
-        guard let data = fileManager.contents(atPath: file.path) else { throw SettingsWriterError.hashMismatch }
+        guard let data = try Self.readFile(atPath: file.path) else { throw SettingsWriterError.hashMismatch }
         let decoded = try decode(data)
         try verifyUndoable(entry.change, in: decoded.body)
         try perform(inverse, at: file, expectedHash: Self.sha256Hex(data), allowSymlink: entry.allowSymlink)
@@ -112,7 +141,8 @@ struct SettingsWriter {
 
     @discardableResult
     private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
-        let original = fileManager.contents(atPath: file.path)
+        onStage(.resolved)
+        let original = try Self.readFile(atPath: file.path)
         let decoded = try original.map(decode)
         guard original.map(Self.sha256Hex) == expectedHash else { throw SettingsWriterError.hashMismatch }
         let text = decoded?.body ?? ""
@@ -152,7 +182,8 @@ struct SettingsWriter {
         do {
             if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
             try Self.synchronize(temp)
-            guard fileManager.contents(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
+            onStage(.beforeRename)
+            guard try Self.readFile(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
                 throw SettingsWriterError.hashMismatch
             }
             guard rename(temp.path, file.path) == 0 else { throw Self.failure("rename") }
