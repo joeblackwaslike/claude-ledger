@@ -16,6 +16,10 @@ import type { QuotaPoller } from "./poller";
 import { projects, shortMeter, todayMeter, weekMeter } from "./popover-data";
 import type { BreakdownJobs } from "./startup/breakdown";
 import { defaultRange, startupList } from "./startup/list";
+import { startupOutput } from "./startup/output";
+import { planFor } from "./startup/plan";
+import { tipsFor } from "./startup/tips";
+import { MANAGED_SETTINGS_PATH, type TipsDeps, tipsContext } from "./startup/tips-route";
 import { menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
@@ -268,6 +272,46 @@ function breakdownBody(jobs: BreakdownJobs | undefined, url: URL): Response {
   return reply({ error: r.error }, r.error === "internal error" ? 500 : 502);
 }
 
+async function outputBody(ledger: Ledger, home: string | undefined, url: URL): Promise<Response> {
+  const session = url.searchParams.get("session");
+  if (!session) return reply({ error: "session is required" }, 400);
+  if (home === undefined) return reply({ error: "startup text unavailable" }, 503);
+  return reply(await startupOutput(ledger, session, url.searchParams.get("agent") || null, home));
+}
+
+async function tipsBody(deps: TipsDeps | null, url: URL): Promise<Response> {
+  const session = url.searchParams.get("session");
+  if (!session) return reply({ error: "session is required" }, 400);
+  if (!deps) return reply({ error: "tips unavailable" }, 503);
+  const ctx = await tipsContext(deps, session, url.searchParams.get("agent") || null);
+  if (!("input" in ctx))
+    return reply(
+      ctx.status === 404 ? { error: ctx.reason } : { tips: [], reason: ctx.reason },
+      ctx.status,
+    );
+  return reply({ tips: tipsFor(ctx.input) });
+}
+
+async function planBody(deps: TipsDeps | null, url: URL): Promise<Response> {
+  const session = url.searchParams.get("session");
+  const tipId = url.searchParams.get("tip");
+  const scope = url.searchParams.get("scope");
+  if (!session || !tipId || (scope !== "user" && scope !== "local"))
+    return reply({ error: "session, tip and scope (user|local) are required" }, 400);
+  if (!deps) return reply({ error: "tips unavailable" }, 503);
+  const ctx = await tipsContext(deps, session, url.searchParams.get("agent") || null);
+  if (!("input" in ctx)) return reply({ error: ctx.reason }, ctx.status === 200 ? 404 : ctx.status);
+  const plan = await planFor({
+    ...ctx.input,
+    tipId,
+    scope,
+    configDir: deps.configDir,
+    root: ctx.root,
+    sessionCwd: ctx.cwd,
+  });
+  return "error" in plan ? reply({ error: plan.error }, plan.status) : reply(plan);
+}
+
 function projectsBody(ledger: Ledger): Response {
   const rows = ledger.db
     .query(
@@ -281,10 +325,23 @@ export function apiHandler(deps: {
   ledger: Ledger;
   poller: QuotaPoller;
   breakdowns?: BreakdownJobs;
+  home?: string;
+  configDir?: string;
+  managedPath?: string;
   now?: () => Date;
   version: string;
 }): (r: Request) => Promise<Response> {
   const now = deps.now ?? (() => new Date());
+  const tipsDeps: TipsDeps | null =
+    deps.home === undefined
+      ? null
+      : {
+          ledger: deps.ledger,
+          home: deps.home,
+          configDir: deps.configDir ?? `${deps.home}/.claude`,
+          managedPath: deps.managedPath ?? MANAGED_SETTINGS_PATH,
+          ...(deps.breakdowns ? { breakdowns: deps.breakdowns } : {}),
+        };
   const sharesFor = sharesCache(deps.ledger);
   const routes: Record<
     string,
@@ -326,6 +383,12 @@ export function apiHandler(deps: {
       method: "GET",
       run: (_req, url) => breakdownBody(deps.breakdowns, url),
     },
+    "/startup/output": {
+      method: "GET",
+      run: (_req, url) => outputBody(deps.ledger, deps.home, url),
+    },
+    "/startup/tips": { method: "GET", run: (_req, url) => tipsBody(tipsDeps, url) },
+    "/startup/tips/plan": { method: "GET", run: (_req, url) => planBody(tipsDeps, url) },
     "/projects": { method: "GET", run: () => projectsBody(deps.ledger) },
     "/alerts/pause": {
       method: "POST",

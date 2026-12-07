@@ -19,6 +19,7 @@ import { startSocketServer } from "./socket";
 import { BreakdownJobs } from "./startup/breakdown";
 import { countTokensClient } from "./startup/count-tokens";
 import { profilePass } from "./startup/profile";
+import { MANAGED_SETTINGS_PATH } from "./startup/tips-route";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
 
@@ -131,7 +132,15 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
   });
   const server = await startSocketServer(
     config.socketDir,
-    apiHandler({ ledger, poller, breakdowns, version: pkg.version }),
+    apiHandler({
+      ledger,
+      poller,
+      breakdowns,
+      home: homedir(),
+      configDir: join(homedir(), ".claude"),
+      managedPath: MANAGED_SETTINGS_PATH,
+      version: pkg.version,
+    }),
   );
   const shutdown = () => {
     server.stop();

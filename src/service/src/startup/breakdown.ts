@@ -208,6 +208,15 @@ export class BreakdownJobs {
     return { state: "running", progress: started };
   }
 
+  /** Returns the finished breakdown when one is ready from the cache, else null; never starts or queues a count job. */
+  peek(sessionId: string, agentId: string | null): Breakdown | null {
+    const k = keyOf(sessionId, agentId);
+    if (this.running.has(k)) return null;
+    const profile = loadProfile(this.o.ledger, sessionId, agentId);
+    if (!profile || !(profile.current || this.refreshed.has(k))) return null;
+    return fromCache(this.o.ledger, sessionId, agentId, profile);
+  }
+
   private hasStartupRow(sessionId: string, agentId: string | null): boolean {
     return (
       this.o.ledger.db

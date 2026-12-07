@@ -97,6 +97,25 @@ describe("get", () => {
   });
 });
 
+describe("peek", () => {
+  test("returns null without starting a job, then the breakdown once counted", async () => {
+    await ingestFixture("session.jsonl", "p/peek1.jsonl");
+    await profilePass(ledger, { home, log });
+    let made = 0;
+    const j = jobs(() => {
+      made++;
+      return fake;
+    });
+    expect(j.peek("peek1", null)).toBeNull();
+    expect(j.peek("nope", null)).toBeNull();
+    await Bun.sleep(100);
+    expect(made).toBe(0);
+    expect(bodies).toHaveLength(0);
+    await settle(j, "peek1");
+    expect(j.peek("peek1", null)?.groups.length).toBeGreaterThan(0);
+  });
+});
+
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 function profileOf(over: Partial<LoadedProfile> = {}): LoadedProfile {

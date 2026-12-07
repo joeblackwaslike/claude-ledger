@@ -1,0 +1,8 @@
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"SessionStart","hookName":"SessionStart:startup","command":"/home/u/.claude/plugins/cache/mkt/alpha/1.0/hooks/run.sh","content":"ALPHA synthetic text.","durationMs":5,"exitCode":0,"stderr":"","stdout":"ALPHA synthetic text.","toolUseID":"t1"}}
+{"type":"attachment","attachment":{"type":"hook_additional_context","hookEvent":"SessionStart","hookName":"SessionStart:startup","content":"BETA synthetic text.","toolUseID":"t2"}}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"UserPromptSubmit","hookName":"UserPromptSubmit","command":"echo prompt","content":"PROMPT synthetic text.","toolUseID":"t3"}}
+{"type":"attachment","attachment":{"type":"hook_non_blocking_error","hookEvent":"SessionStart","hookName":"SessionStart:startup","command":"false","content":"ERR synthetic"}}
+{"type":"attachment","attachment":{"type":"skill_listing","content":"LISTING synthetic"}}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"SubagentStart","hookName":"SubagentStart:Explore","command":"echo sub","content":"SUB synthetic text.","toolUseID":"t4"}}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"SessionStart","hookName":"SessionStart:startup","command":"echo same-one","content":"SAME synthetic text.","toolUseID":"t5"}}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"SessionStart","hookName":"SessionStart:startup","command":"echo same-two","content":"SAME synthetic text.","toolUseID":"t6"}}
