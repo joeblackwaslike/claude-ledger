@@ -59,6 +59,7 @@ enum SettingsChange: Codable, Equatable {
     case restoreHook(event: String, matcher: String?, entry: JSONValue)
     case unset(keyPath: [String])
     case removeEntry(keyPath: [String], value: String)
+    case unsetPruning(keyPath: [String], createdFrom: Int)
 }
 
 enum JSONSplice {
@@ -71,6 +72,7 @@ enum JSONSplice {
         case .restoreHook(let event, let matcher, let entry): return try document.restoreHook(event: event, matcher: matcher, entry: entry)
         case .unset(let path): return try document.unset(path)
         case .removeEntry(let path, let value): return try document.removeEntry(path, value)
+        case .unsetPruning(let path, let createdFrom): return try document.unsetPruning(path, createdFrom: createdFrom)
         }
     }
 
@@ -90,9 +92,11 @@ enum JSONSplice {
         case .set(let path, _):
             switch try document.lookup(path) {
             case .found(let node, _, _): return .set(keyPath: path, value: document.value(of: node))
-            case .missing(_, let remaining): return .unset(keyPath: Array(path.prefix(path.count - remaining.count + 1)))
+            case .missing(_, let remaining):
+                guard remaining.count > 1 else { return .unset(keyPath: path) }
+                return .unsetPruning(keyPath: path, createdFrom: path.count - remaining.count)
             }
-        case .unset(let path):
+        case .unset(let path), .unsetPruning(let path, _):
             guard case .found(let node, _, _) = try document.lookup(path) else { return nil }
             return .set(keyPath: path, value: document.value(of: node))
         case .append(let path, let value):
@@ -225,6 +229,17 @@ private struct JSONDocument {
         guard case .found(_, let parent, let index) = try lookup(path) else { throw SpliceError.noMatch }
         let ranges = parent.members.map { $0.keyRange.lowerBound..<$0.value.range.upperBound }
         return removeItem(from: parent, ranges: ranges, at: index)
+    }
+
+    func unsetPruning(_ path: [String], createdFrom: Int) throws -> String {
+        var text = try unset(path)
+        for depth in stride(from: path.count - 2, through: createdFrom, by: -1) {
+            let document = try JSONDocument(text: text)
+            let ancestor = Array(path.prefix(depth + 1))
+            guard case .found(let node, _, _) = try document.lookup(ancestor), node.kind == .object, node.members.isEmpty else { break }
+            text = try document.unset(ancestor)
+        }
+        return text
     }
 
     func append(_ path: [String], _ entry: String) throws -> String {

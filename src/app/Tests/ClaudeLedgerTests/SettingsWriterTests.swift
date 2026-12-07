@@ -351,14 +351,49 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertEqual(try read(file), "{\"a\": 1, \"b\": 7}")
     }
 
-    func testUndoOfASetOnAMissingNestedPathRemovesTheFirstCreatedKey() throws {
+    func testUndoOfASetOnAMissingNestedPathPrunesTheCreatedAncestors() throws {
         let file = root.appendingPathComponent("settings.json")
         try write("{\"a\": {\"keep\": 1}}", to: file)
         let change = SettingsChange.set(keyPath: ["a", "b", "c"], value: .number("5"))
         let entry = try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)
-        XCTAssertEqual(entry.inverse, .unset(keyPath: ["a", "b"]))
+        XCTAssertEqual(entry.inverse, .unsetPruning(keyPath: ["a", "b", "c"], createdFrom: 1))
         try writer.undo(id: entry.id)
         XCTAssertEqual(try read(file), "{\"a\": {\"keep\": 1}}")
+    }
+
+    func testUndoOfANestedSetKeepsAnExternallyAddedSiblingOfACreatedParent() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let change = SettingsChange.set(keyPath: ["permissions", "defaultMode"], value: .string("plan"))
+        let entry = try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)
+        let edited = try JSONSplice.apply(.append(keyPath: ["permissions", "deny"], value: "Read"), to: try read(file))
+        try write(edited, to: file)
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try JSONSplice.value(at: ["permissions", "deny"], in: try read(file)), .array([.string("Read")]))
+        XCTAssertNil(try JSONSplice.value(at: ["permissions", "defaultMode"], in: try read(file)))
+    }
+
+    func testUndoOfANestedSetKeepsLaterSiblingsAtEveryCreatedLevel() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\":{\"keep\":1}}", to: file)
+        let entry = try writer.apply(.set(keyPath: ["a", "b", "c"], value: .number("5")), target: file, expectedHash: try hash(file), allowSymlink: false)
+        let edited = try JSONSplice.apply(.set(keyPath: ["a", "b", "d"], value: .number("6")), to: try read(file))
+        try write(edited, to: file)
+        try writer.undo(id: entry.id)
+        let text = try read(file)
+        XCTAssertEqual(try JSONSplice.value(at: ["a", "b", "d"], in: text), .number("6"))
+        XCTAssertEqual(try JSONSplice.value(at: ["a", "keep"], in: text), .number("1"))
+        XCTAssertNil(try JSONSplice.value(at: ["a", "b", "c"], in: text))
+    }
+
+    func testUndoOfANestedSetWithNoLaterEditsRestoresTheOriginalBytes() throws {
+        let file = root.appendingPathComponent("settings.json")
+        for original in ["{}", "{\n  \"a\": {\n    \"keep\": 1\n  }\n}\n"] {
+            try write(original, to: file)
+            let entry = try writer.apply(.set(keyPath: ["a", "b", "c"], value: .number("5")), target: file, expectedHash: try hash(file), allowSymlink: false)
+            try writer.undo(id: entry.id)
+            XCTAssertEqual(try read(file), original)
+        }
     }
 
     func testBackupPruningFailureDoesNotBlockTheChange() throws {
