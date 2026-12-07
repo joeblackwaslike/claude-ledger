@@ -1,7 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { parseSettings, sha256Hex, spawnGit } from "./settings";
-import { buildTips, type TipChange, type TipsInput } from "./tips";
+import { buildTips, scopeWritable, type TipChange, type TipsInput } from "./tips";
 
 export type Plan = {
   tipId: string;
@@ -35,8 +35,9 @@ async function resolveTarget(
 async function readBytes(path: string): Promise<Uint8Array | null> {
   try {
     return await readFile(path);
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
 }
 
@@ -87,7 +88,12 @@ export async function planFor(
     return { error: "this tip can't be applied to that scope", status: 400 };
   const file = input.files.find((f) => f.scope === input.scope);
   const target = await resolveTarget(input.scope, input);
-  const bytes = await readBytes(target);
+  let bytes: Uint8Array | null;
+  try {
+    bytes = await readBytes(target);
+  } catch {
+    return { error: "settings could not be read; check the file and retry", status: 409 };
+  }
   const fileHash = bytes ? sha256Hex(bytes) : null;
   const parsed = bytes
     ? parseSettings(new TextDecoder().decode(bytes))
@@ -95,6 +101,12 @@ export async function planFor(
   const key = watchedKey(change);
   if (!parsed || !sameValue(parsed.values[key], file?.values[key]))
     return { error: "settings changed; reload", status: 409 };
+  if (file) {
+    const fresh = { ...file, state: bytes ? ("ok" as const) : ("missing" as const), ...parsed };
+    const files = input.files.map((f) => (f === file ? fresh : f));
+    if (!scopeWritable(files, change, input.scope))
+      return { error: "settings changed; reload", status: 409 };
+  }
   const plan: Plan = {
     tipId: view.id,
     scope: input.scope,

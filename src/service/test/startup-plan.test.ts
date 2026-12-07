@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -120,12 +121,69 @@ describe("planFor with a file rewritten after the tips were built", () => {
     });
   });
 
+  test("a parent rewritten to the wrong type returns a 409", async () => {
+    expect(await planAfterRewrite({}, JSON.stringify({ permissions: "invalid" }))).toEqual({
+      error: "settings changed; reload",
+      status: 409,
+    });
+  });
+
   test("a file rewritten to invalid JSON returns a 409", async () => {
     expect(await planAfterRewrite({ permissions: { deny: ["Grep"] } }, "{nope")).toEqual({
       error: "settings changed; reload",
       status: 409,
     });
   });
+});
+
+describe("planFor with a settings file that can't be read", () => {
+  const tool = [piece("Tool definitions", "WebFetch")];
+  const unreadable: PlanError = {
+    error: "settings could not be read; check the file and retry",
+    status: 409,
+  };
+
+  test("a directory at the settings path returns a 409, not a missing file", async () => {
+    const path = join(configDir, "settings.json");
+    writeFileSync(path, "{}");
+    const { input, root } = await inputFor(dir, tool);
+    rmSync(path);
+    mkdirSync(path);
+    expect(
+      await planFor({
+        ...input,
+        tipId: "deny-tool-WebFetch",
+        scope: "user",
+        configDir,
+        root,
+        sessionCwd: dir,
+      }),
+    ).toEqual(unreadable);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a file with no read permission returns a 409",
+    async () => {
+      const path = join(configDir, "settings.json");
+      writeFileSync(path, "{}");
+      const { input, root } = await inputFor(dir, tool);
+      chmodSync(path, 0o000);
+      try {
+        expect(
+          await planFor({
+            ...input,
+            tipId: "deny-tool-WebFetch",
+            scope: "user",
+            configDir,
+            root,
+            sessionCwd: dir,
+          }),
+        ).toEqual(unreadable);
+      } finally {
+        chmodSync(path, 0o600);
+      }
+    },
+  );
 });
 
 describe("planFor", () => {

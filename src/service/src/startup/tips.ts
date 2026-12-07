@@ -111,16 +111,23 @@ function winsPrecedence(files: SettingsFile[], change: TipChange, scope: Scope):
   return eff.scope !== "managed" && RANK[scope] <= RANK[eff.scope];
 }
 
-/** Returns the scopes a tip can be written to now: not an invalid file, not a symlinked project-local target, no wrong-typed value already in the key, and no higher-precedence file setting a different value that would win over the write. */
+/** Reports whether one scope's file can take the change now: not invalid, not a symlinked project-local target, no wrong-typed or malformed value in the key, and no higher-precedence file setting a different value that would win over the write. */
+export function scopeWritable(
+  files: SettingsFile[],
+  change: TipChange,
+  scope: "user" | "local",
+): boolean {
+  if (!winsPrecedence(files, change, scope)) return false;
+  const f = files.find((x) => x.scope === scope);
+  if (!f || f.state === "invalid") return false;
+  if (scope === "local" && (f.symlink || f.parentSymlink)) return false;
+  return typeFits(f, change);
+}
+
+/** Returns the scopes a tip can be written to now. */
 export function writableScopes(files: SettingsFile[], c: Candidate): ("user" | "local")[] {
   if (c.change.op === "info") return [];
-  return c.tip.scopes.filter((scope) => {
-    if (!winsPrecedence(files, c.change, scope)) return false;
-    const f = files.find((x) => x.scope === scope);
-    if (!f || f.state === "invalid") return false;
-    if (scope === "local" && (f.symlink || f.parentSymlink)) return false;
-    return typeFits(f, c.change);
-  });
+  return c.tip.scopes.filter((scope) => scopeWritable(files, c.change, scope));
 }
 
 function savingOf(c: Candidate, tokens: Map<string, number>): number | null {
