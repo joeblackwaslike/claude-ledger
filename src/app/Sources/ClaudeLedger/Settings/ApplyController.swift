@@ -236,6 +236,10 @@ extension JSONValue {
 }
 
 extension String {
+    var hasControlCharacters: Bool {
+        unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
     func capped(at limit: Int = 300) -> String {
         count > limit ? String(prefix(limit)) + "..." : self
     }
@@ -285,8 +289,9 @@ extension ValidatedPlan {
             lines += ["Remove the \(event) hook:", JSONValue.quote(command).capped()]
         case .set(let path, let value):
             lines += ["Setting: \(path.joined(separator: "."))", "Before: \(before.compact)", "After: \((after ?? value).compact)"]
-        case .append(let path, _):
-            lines += ["Setting: \(path.joined(separator: "."))", "Before: \(before.compact)", "After: \(after.compact)"]
+        case .append(let path, let value):
+            lines += ["Setting: \(path.joined(separator: "."))", "Adds: \(value.hasControlCharacters ? JSONValue.quote(value) : value)"]
+            lines += ["Before: \(before.compact)", "After: \(after.compact)"]
         default:
             break
         }

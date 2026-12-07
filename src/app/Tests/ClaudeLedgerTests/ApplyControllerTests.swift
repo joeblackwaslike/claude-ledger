@@ -393,6 +393,21 @@ final class ApplySheetTextTests: XCTestCase {
         XCTAssertFalse(text.contains("\u{1b}"))
     }
 
+    func testAppendedValueSitsOnItsOwnLineEvenWhenTheListIsLong() {
+        let long = JSONValue.array((0..<60).map { .string("Tool\($0)") })
+        var plan = validated(.append(keyPath: ["permissions", "deny"], value: "WebFetch"))
+        plan.before = long
+        plan.after = .array(((0..<60).map { .string("Tool\($0)") }) + [.string("WebFetch")])
+        let text = plan.sheetText
+        XCTAssertTrue(text.components(separatedBy: "\n").contains("Adds: WebFetch"), text)
+        XCTAssertGreaterThan(long.compact.count, 300)
+    }
+
+    func testAppendedValueWithControlCharactersIsQuoted() {
+        let text = validated(.append(keyPath: ["disabledMcpjsonServers"], value: "a\nb")).sheetText
+        XCTAssertTrue(text.contains(#"Adds: "a\nb""#), text)
+    }
+
     func testLongHookCommandAndWarningAreCappedAt300Characters() {
         let long = String(repeating: "x", count: 900)
         let text = validated(.removeHook(event: "SessionStart", command: long), warning: long).sheetText
