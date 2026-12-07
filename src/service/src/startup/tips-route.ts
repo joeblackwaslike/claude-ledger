@@ -52,6 +52,7 @@ export async function tipsContext(
       files,
       tokens: tokenMap(d.breakdowns?.peek(sessionId, agentId) ?? null),
       home: d.home,
+      configDir: d.configDir,
       sessionStart: profile.ts ?? "",
     },
   };

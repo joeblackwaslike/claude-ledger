@@ -52,7 +52,8 @@ function settersOf(files: SettingsFile[], c: Candidate): SettingsFile[] {
       return Array.isArray(v) && v.includes(change.value);
     });
   const desired = change.op === "set" ? change.value : c.check?.value;
-  if (desired === undefined) return ok;
+  if (desired === undefined)
+    return c.check?.valid ? ok.filter((f) => c.check?.valid?.(f.values[key])) : ok;
   const accepted = c.alsoDone ? [desired, ...c.alsoDone] : [desired];
   return ok.filter((f) => accepted.includes(f.values[key]));
 }

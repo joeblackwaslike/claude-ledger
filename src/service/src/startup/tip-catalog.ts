@@ -24,6 +24,7 @@ export type CatalogInput = {
   hooks: Map<string, HookRecord>;
   files: SettingsFile[];
   home: string;
+  configDir?: string;
   pluginHooks: Map<string, string>;
 };
 
@@ -32,7 +33,7 @@ export type Candidate = {
   change: TipChange;
   rows: string[];
   whole: boolean;
-  check?: { key: string; value?: unknown };
+  check?: { key: string; value?: unknown; valid?: (value: unknown) => boolean };
   atMost?: boolean;
   alsoDone?: unknown[];
   locations?: { scope: Scope; applicable: boolean }[];
@@ -387,6 +388,11 @@ function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] 
 
 const MCP_TOOL = /^mcp__(.+?)__/;
 
+function isPositiveInteger(v: unknown): boolean {
+  if (typeof v === "number") return Number.isInteger(v) && v > 0;
+  return typeof v === "string" && /^\d+$/.test(v) && Number(v) > 0;
+}
+
 function mcpTips(pieces: OutputPiece[]): Candidate[] {
   const servers = new Map<string, string[]>();
   for (const label of labelsOf(pieces, "Tool definitions")) {
@@ -447,7 +453,7 @@ function mcpTips(pieces: OutputPiece[]): Candidate[] {
           change: { op: "info" },
           rows: info,
           whole: false,
-          check: { key: "env.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH" },
+          check: { key: "env.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", valid: isPositiveInteger },
           scopes: [],
         },
       ),
@@ -462,11 +468,19 @@ function instructionPath(label: string, home: string): string | null {
   return path;
 }
 
-function memoryTips(pieces: OutputPiece[], home: string): Candidate[] {
+function isAutoMemory(label: string, home: string, configDir: string): boolean {
+  const path = label.startsWith("~/") ? `${home}${label.slice(1)}` : label;
+  const prefix = `${configDir}/projects/`;
+  if (!path.startsWith(prefix)) return false;
+  const [slug, dir, file, ...rest] = path.slice(prefix.length).split("/");
+  return !!slug && slug !== ".." && dir === "memory" && file === "MEMORY.md" && rest.length === 0;
+}
+
+function memoryTips(pieces: OutputPiece[], home: string, configDir: string): Candidate[] {
   const out: Candidate[] = [];
   const seen = new Set<string>();
   for (const label of labelsOf(pieces, "Instructions")) {
-    if (label.endsWith("/MEMORY.md")) {
+    if (isAutoMemory(label, home, configDir)) {
       if (!seen.has("auto-memory")) {
         seen.add("auto-memory");
         out.push(
@@ -594,7 +608,7 @@ export function candidates(input: CatalogInput): Candidate[] {
     ...systemTips(input.pieces),
     ...listingTips(input.pieces, input.files),
     ...mcpTips(input.pieces),
-    ...memoryTips(input.pieces, input.home),
+    ...memoryTips(input.pieces, input.home, input.configDir ?? `${input.home}/.claude`),
     ...hookTips(input),
   ];
 }

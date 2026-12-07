@@ -566,6 +566,50 @@ describe("listings, memory and mcp", () => {
   });
 });
 
+describe("mcp description length", () => {
+  const withValue = (value: unknown) =>
+    input({
+      pieces: [piece("Listings", "Deferred tool list")],
+      files: files({
+        user: { values: { "env.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH": value } },
+      }),
+    });
+
+  test.each([[null], ["abc"], ["0"], [0], [-5], [1.5], [""]])("%p does not count as set", (v) => {
+    expect(tip(withValue(v), "mcp-description-length")?.state).toBe("not-set");
+  });
+
+  test.each([["2000"], [2000]])("%p counts as set", (v) => {
+    expect(tip(withValue(v), "mcp-description-length")?.state).toBe("set");
+  });
+});
+
+describe("auto memory tip", () => {
+  const memory = (label: string) =>
+    tipsFor(input({ pieces: [piece("Instructions", label)] })).map((t) => t.id);
+
+  test("offers it for a MEMORY.md under the config dir's projects memory folder", () => {
+    expect(memory("~/.claude/projects/-Users-u-repo/memory/MEMORY.md")).toEqual(["auto-memory"]);
+    expect(memory("/home/u/.claude/projects/x/memory/MEMORY.md")).toEqual(["auto-memory"]);
+  });
+
+  test("uses the exclude tip for any other MEMORY.md", () => {
+    expect(memory("/repo/MEMORY.md")).toEqual(["claude-md-exclude-repo-memory-md"]);
+    expect(memory("~/.claude/MEMORY.md")).toEqual(["claude-md-exclude-claude-memory-md"]);
+    expect(memory("/home/u/.claude/projects/x/notes/MEMORY.md")).toEqual([
+      "claude-md-exclude-claude-projects-x-notes-memory-md",
+    ]);
+  });
+
+  test("honours a custom config dir", () => {
+    const i = input({
+      configDir: "/cfg",
+      pieces: [piece("Instructions", "/cfg/projects/x/memory/MEMORY.md")],
+    });
+    expect(tipsFor(i).map((t) => t.id)).toEqual(["auto-memory"]);
+  });
+});
+
 describe("catalog", () => {
   test("every tip carries the verified version and a code.claude.com docs URL", () => {
     const i = input({
