@@ -268,6 +268,26 @@ describe("projectRoot", () => {
     expect(await projectRoot(join(wt, "sub"))).toBe(main);
   });
 
+  test("returns an unquoted path for a folder with a space and a non-ASCII character", async () => {
+    const main = join(dir, "proj é");
+    mkdirSync(join(main, "sub"), { recursive: true });
+    git(main, "init", "-q");
+    writeFileSync(join(main, "a.txt"), "a");
+    git(main, "add", "a.txt");
+    git(main, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init");
+    const wt = join(dir, "wt é");
+    git(main, "worktree", "add", "-q", wt, "-b", "feat-u");
+    expect(await projectRoot(join(main, "sub"))).toBe(main);
+    expect(await projectRoot(wt)).toBe(main);
+  });
+
+  test("returns the whole path when the folder name contains a newline", async () => {
+    const main = join(dir, "proj\nnl");
+    mkdirSync(main, { recursive: true });
+    git(main, "init", "-q");
+    expect(await projectRoot(main)).toBe(main);
+  });
+
   test("falls back to cwd outside a repo", async () => {
     const plain = join(dir, "plain");
     mkdirSync(plain);
@@ -309,7 +329,9 @@ describe("git hardening", () => {
     const log = fakeGit();
     await projectRoot(join(dir, "anywhere"));
     const line = readFileSync(log, "utf8").trim();
-    expect(line).toBe(`0|${FLAGS.join(" ")} -C ${join(dir, "anywhere")} worktree list --porcelain`);
+    expect(line).toBe(
+      `0|${FLAGS.join(" ")} -C ${join(dir, "anywhere")} worktree list --porcelain -z`,
+    );
   });
 
   test("the plan's check-ignore runs git with the same hardening", async () => {

@@ -195,11 +195,11 @@ export function spawnGit(cwd: string, args: string[], stdout: "pipe" | "ignore")
 /** Resolves the folder Claude Code reads project settings from: the main checkout from any subfolder or worktree, else the cwd. */
 export async function projectRoot(cwd: string): Promise<string> {
   try {
-    const proc = spawnGit(cwd, ["worktree", "list", "--porcelain"], "pipe");
+    const proc = spawnGit(cwd, ["worktree", "list", "--porcelain", "-z"], "pipe");
     const out = await new Response(proc.stdout).text();
     if ((await proc.exited) !== 0) return cwd;
-    const line = out.split("\n").find((l) => l.startsWith("worktree "));
-    return line ? line.slice("worktree ".length) : cwd;
+    const first = out.split("\0")[0] ?? "";
+    return first.startsWith("worktree ") ? first.slice("worktree ".length) : cwd;
   } catch {
     return cwd;
   }
