@@ -40,6 +40,14 @@ async function fetchPieces(session: string, agent: string | null): Promise<Loade
   }
 }
 
+function commandListing(label: string, scope: string, pieces: OutputPiece[]): OutputPiece | null {
+  if (label !== "Command listing" || scope !== "Listings") return null;
+  const sources = pieces.filter((p) => p.listing === "command");
+  if (sources.length === 0) return null;
+  const text = sources.map((p) => `${p.label}\n${p.text}`).join("\n\n");
+  return { group: "Listings", label, hash: null, text, stale: false };
+}
+
 function note(text: string, className = "empty"): HTMLElement {
   const p = document.createElement("p");
   p.className = className;
@@ -102,7 +110,9 @@ export function mountOutput(host: HTMLElement, session: string, agent: string | 
     row.after(el);
     const r = await load();
     if (!r.ok) return slot.replaceChildren(note(r.message, "empty err"));
-    const found = r.pieces.find((p) => keyOf(scopeOf(p), p.label) === keyOf(scope, label));
+    const found =
+      commandListing(label, scope, r.pieces) ??
+      r.pieces.find((p) => keyOf(scopeOf(p), p.label) === keyOf(scope, label));
     slot.replaceChildren(...(found ? body(found) : [note("No text for this row.")]));
   }
 
@@ -118,6 +128,7 @@ export function mountOutput(host: HTMLElement, session: string, agent: string | 
     button.setAttribute("aria-expanded", "true");
     slot.replaceChildren(note("Loading…"));
     const r = await load();
+    if (button.getAttribute("aria-expanded") !== "true") return;
     if (!r.ok) return slot.replaceChildren(note(r.message, "empty err"));
     const tokens = new Map(
       rows().map((row) => [

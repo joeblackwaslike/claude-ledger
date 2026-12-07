@@ -124,6 +124,29 @@ export function mountTips(
       });
   }
 
+  let loadedOnce = false;
+
+  const clearStatus = () => {
+    for (const el of host.querySelectorAll("[data-tips-status]")) el.remove();
+  };
+
+  function showFailure() {
+    clearStatus();
+    const line = document.createElement("p");
+    line.className = "empty err";
+    line.setAttribute("data-tips-status", "");
+    line.textContent = loadedOnce ? "Couldn't refresh tips. " : "Couldn't load trim tips. ";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", () => void refresh());
+    line.append(retry);
+    const bar = host.querySelector(".outbar");
+    if (bar) bar.before(line);
+    else host.append(line);
+  }
+
   async function refresh() {
     const mine = ++run;
     const q = new URLSearchParams({ session });
@@ -131,10 +154,17 @@ export function mountTips(
     try {
       const r = await getJson<{ tips?: TipView[]; reason?: string }>(`startup/tips?${q}`);
       if (stopped || mine !== run) return;
-      paint(r.status === 200 && !r.body.reason ? (r.body.tips ?? []) : []);
+      if (!r.body.reason && r.status !== 200) {
+        console.error("Tips request answered", r.status);
+        return showFailure();
+      }
+      clearStatus();
+      loadedOnce = true;
+      paint(r.body.reason ? [] : (r.body.tips ?? []));
     } catch (e) {
       if (stopped || mine !== run) return;
       console.error("Tips request failed", failureText(e), e);
+      showFailure();
     }
   }
 

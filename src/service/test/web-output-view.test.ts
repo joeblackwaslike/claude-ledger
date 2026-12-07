@@ -15,8 +15,10 @@ const stub = (name: string, value: unknown) => {
 
 let urls: string[] = [];
 let answer: { status: number; body: unknown } = { status: 200, body: { pieces: [] } };
+let gate: Promise<void> | null = null;
 const fakeFetch = (async (url: string) => {
   urls.push(url);
+  if (gate) await gate;
   return new Response(JSON.stringify(answer.body), { status: answer.status });
 }) as unknown as typeof fetch;
 
@@ -233,5 +235,59 @@ describe("startup piece text viewer", () => {
     const stale = host.querySelectorAll("[data-out-all] .stale");
     expect(stale.length).toBe(1);
     expect(stale[0]?.textContent).toBe("This text changed since the session was profiled.");
+  });
+
+  test("clicking Show all text again while loading leaves the panel collapsed", async () => {
+    let release: () => void = () => {};
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { host, out } = mount({ pieces });
+    const first = out.showAll();
+    await out.showAll();
+    release();
+    await first;
+    gate = null;
+    expect(host.querySelector("[data-show-all]")?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector("[data-out-all]")?.children.length).toBe(0);
+  });
+
+  describe("command listing row", () => {
+    const sourcePieces = [
+      piece({ group: "Listings", label: "Skill listing", hash: "hs", text: "- a" }),
+      piece({
+        group: "Listings",
+        label: "plugin · one",
+        hash: null,
+        text: "- s1",
+        listing: "skill",
+      }),
+      piece({
+        group: "Listings",
+        label: "plugin · one",
+        hash: null,
+        text: "- c1",
+        listing: "command",
+      }),
+      piece({ group: "Listings", label: "user", hash: null, text: "- c2", listing: "command" }),
+    ];
+
+    test("shows the command sources in send order, each under its source label", async () => {
+      const { host, out } = mount({ pieces: sourcePieces });
+      await out.toggleRow("Command listing", "Listings");
+      expect(detailText(host)).toEqual(["plugin · one\n- c1\n\nuser\n- c2"]);
+    });
+
+    test("keeps the fallback when no command source exists", async () => {
+      const { host, out } = mount({ pieces: sourcePieces.filter((p) => p.listing !== "command") });
+      await out.toggleRow("Command listing", "Listings");
+      expect(host.querySelector("[data-detail]")?.textContent).toBe("No text for this row.");
+    });
+
+    test("leaves the skill listing row as it was", async () => {
+      const { host, out } = mount({ pieces: sourcePieces });
+      await out.toggleRow("Skill listing", "Listings");
+      expect(detailText(host)).toEqual(["- a"]);
+    });
   });
 });

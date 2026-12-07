@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { OutputPiece } from "../src/startup/output";
 import type { TipView } from "../src/startup/tips";
@@ -17,10 +17,15 @@ const native = globalThis as unknown as Record<string, unknown>;
 
 let urls: string[] = [];
 let tipsAnswer: unknown = { tips: [] };
+let tipsStatus = 200;
+let tipsReject = false;
 let piecesAnswer: OutputPiece[] = [];
 const fakeFetch = (async (url: string) => {
   urls.push(url);
-  if (url.includes("startup/tips")) return new Response(JSON.stringify(tipsAnswer));
+  if (url.includes("startup/tips")) {
+    if (tipsReject) throw new TypeError("network down");
+    return new Response(JSON.stringify(tipsAnswer), { status: tipsStatus });
+  }
   if (url.includes("startup/output")) return new Response(JSON.stringify({ pieces: piecesAnswer }));
   return new Response(JSON.stringify(breakdown));
 }) as unknown as typeof fetch;
@@ -107,6 +112,8 @@ const posted: unknown[] = [];
 
 beforeEach(() => {
   urls = [];
+  tipsStatus = 200;
+  tipsReject = false;
   posted.length = 0;
   native.webkit = {
     messageHandlers: { ledgerApply: { postMessage: (m: unknown) => posted.push(m) } },
@@ -282,6 +289,78 @@ describe("refresh", () => {
     const host = mountHost();
     await mountTips(host, "s1", null).refresh();
     expect(host.querySelectorAll("[data-tips]").length).toBe(0);
+  });
+});
+
+describe("tips failures", () => {
+  const status = (host: HTMLElement) => host.querySelector("[data-tips-status]");
+  const retry = (host: HTMLElement) =>
+    host.querySelector("[data-tips-status] button") as HTMLElement | null;
+  const quiet = () => {
+    const spy = spyOn(console, "error").mockImplementation(() => {});
+    return { errors: spy.mock.calls as unknown[][], restore: () => spy.mockRestore() };
+  };
+
+  test("a non-200 answer on first load shows the load error with Retry, and Retry recovers", async () => {
+    const log = quiet();
+    tipsStatus = 500;
+    tipsAnswer = { error: "boom" };
+    const host = mountHost();
+    const view = mountTips(host, "s1", null);
+    await view.refresh();
+    log.restore();
+    expect(status(host)?.textContent).toContain("Couldn't load trim tips.");
+    expect(retry(host)?.textContent).toBe("Retry");
+    expect(log.errors.length).toBe(1);
+    expect(String(log.errors[0]?.join(" "))).not.toContain("s1");
+    tipsStatus = 200;
+    tipsAnswer = { tips: [tip()] };
+    retry(host)?.click();
+    await Bun.sleep(20);
+    expect(status(host)).toBeNull();
+    expect(host.querySelectorAll("[data-tips]").length).toBe(1);
+  });
+
+  test("a rejected request on first load shows the load error with Retry", async () => {
+    const log = quiet();
+    tipsReject = true;
+    const host = mountHost();
+    await mountTips(host, "s1", null).refresh();
+    log.restore();
+    expect(status(host)?.textContent).toContain("Couldn't load trim tips.");
+    expect(retry(host)).not.toBeNull();
+  });
+
+  test("a failed refresh after a good load keeps the tips and says it couldn't refresh", async () => {
+    const { host, view } = await loadTips([tip()]);
+    const log = quiet();
+    tipsStatus = 503;
+    await view.refresh();
+    tipsStatus = 200;
+    tipsReject = true;
+    await view.refresh();
+    log.restore();
+    expect(host.querySelectorAll("[data-tips]").length).toBe(1);
+    expect(status(host)?.textContent).toContain("Couldn't refresh tips.");
+    expect(status(host)?.textContent).not.toContain("Couldn't load");
+    expect(host.querySelectorAll("[data-tips-status]").length).toBe(1);
+    tipsReject = false;
+    tipsAnswer = { tips: [tip()] };
+    retry(host)?.click();
+    await Bun.sleep(20);
+    expect(status(host)).toBeNull();
+  });
+
+  test("an answer with a reason stays the empty state, with no error", async () => {
+    const log = quiet();
+    tipsStatus = 404;
+    tipsAnswer = { reason: "unknown-session" };
+    const host = mountHost();
+    await mountTips(host, "s1", null).refresh();
+    log.restore();
+    expect(status(host)).toBeNull();
+    expect(host.querySelectorAll("[data-tips]").length).toBe(0);
+    expect(log.errors.length).toBe(0);
   });
 });
 
