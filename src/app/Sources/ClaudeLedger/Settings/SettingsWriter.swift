@@ -1,0 +1,175 @@
+import CryptoKit
+import Foundation
+
+enum SettingsWriterError: Error, Equatable {
+    case symlinkRefused
+    case hashMismatch
+    case invalidJSON
+    case noChange
+    case noInverse
+    case undoRefused(current: JSONValue?, recorded: JSONValue?)
+    case danglingSymlink
+    case undoUnavailable
+    case ioFailure
+}
+
+struct SettingsWriter {
+    static let backupsPerFile = 20
+
+    private let backupDir: URL
+    private let journal: ChangeJournal
+    private let fileManager: FileManager
+
+    init(backupDir: URL, journal: ChangeJournal, fileManager: FileManager = .default) {
+        self.backupDir = backupDir
+        self.journal = journal
+        self.fileManager = fileManager
+    }
+
+    static func synchronize(_ file: URL) throws {
+        let handle = try FileHandle(forUpdating: file)
+        defer { try? handle.close() }
+        try handle.synchronize()
+    }
+
+    static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    @discardableResult
+    func apply(_ change: SettingsChange, target: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
+        let resolved = try resolve(target, allowSymlink: allowSymlink)
+        return try perform(change, at: resolved, expectedHash: expectedHash, allowSymlink: allowSymlink)
+    }
+
+    func undo(id: UUID) throws {
+        guard let entry = journal.entries.first(where: { $0.id == id }), entry.state == .done, let inverse = entry.inverse else {
+            throw SettingsWriterError.undoUnavailable
+        }
+        let file = try resolve(URL(fileURLWithPath: entry.file), allowSymlink: entry.allowSymlink)
+        guard let data = fileManager.contents(atPath: file.path) else { throw SettingsWriterError.hashMismatch }
+        let decoded = try decode(data)
+        try verifyUndoable(entry.change, in: decoded.body)
+        try perform(inverse, at: file, expectedHash: Self.sha256Hex(data), allowSymlink: entry.allowSymlink)
+        try? journal.discard(id: entry.id)
+    }
+
+    private func verifyUndoable(_ change: SettingsChange, in text: String) throws {
+        switch change {
+        case .set(let path, let recorded):
+            let current = try JSONSplice.value(at: path, in: text)
+            guard current == recorded else { throw SettingsWriterError.undoRefused(current: current, recorded: recorded) }
+        case .append(let path, let value):
+            let current = try JSONSplice.value(at: path, in: text)
+            guard case .array(let items)? = current, items.contains(.string(value)) else {
+                throw SettingsWriterError.undoRefused(current: current, recorded: .string(value))
+            }
+        case .unset(let path):
+            let current = try JSONSplice.value(at: path, in: text)
+            guard current == nil else { throw SettingsWriterError.undoRefused(current: current, recorded: nil) }
+        case .removeHook(let event, let command):
+            do {
+                _ = try JSONSplice.apply(.removeHook(event: event, command: command), to: text)
+                throw SettingsWriterError.undoRefused(current: try JSONSplice.value(at: ["hooks", event], in: text), recorded: nil)
+            } catch SpliceError.noMatch {
+            }
+        default:
+            break
+        }
+    }
+
+    private func resolve(_ target: URL, allowSymlink: Bool) throws -> URL {
+        if allowSymlink {
+            let resolved = target.resolvingSymlinksInPath()
+            if isSymlink(resolved) { throw SettingsWriterError.danglingSymlink }
+            return resolved
+        }
+        if isSymlink(target) || isSymlink(target.deletingLastPathComponent()) { throw SettingsWriterError.symlinkRefused }
+        return target
+    }
+
+    private func isSymlink(_ url: URL) -> Bool {
+        (try? fileManager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeSymbolicLink
+    }
+
+    private struct DecodedText {
+        let bom: Bool
+        let full: String
+        var body: String { bom ? String(full.unicodeScalars.dropFirst()) : full }
+    }
+
+    private func decode(_ data: Data) throws -> DecodedText {
+        let full = String(decoding: data, as: UTF8.self)
+        guard Data(full.utf8) == data else { throw SettingsWriterError.invalidJSON }
+        let decoded = DecodedText(bom: data.starts(with: [0xEF, 0xBB, 0xBF]), full: full)
+        guard (try? JSONSplice.validate(decoded.body)) != nil else { throw SettingsWriterError.invalidJSON }
+        return decoded
+    }
+
+    @discardableResult
+    private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
+        let original = fileManager.contents(atPath: file.path)
+        let decoded = try original.map(decode)
+        guard original.map(Self.sha256Hex) == expectedHash else { throw SettingsWriterError.hashMismatch }
+        let text = decoded?.body ?? ""
+        let updated = try JSONSplice.apply(change, to: text)
+        guard updated != text else { throw SettingsWriterError.noChange }
+        let inverse = try JSONSplice.inverse(of: change, in: text)
+        let written = (decoded?.bom == true ? "\u{FEFF}" : "") + updated
+
+        if let original { try backUp(original, of: file) }
+        let entry = JournalEntry(
+            id: UUID(), file: file.path, change: change, inverse: inverse, time: Date(),
+            state: .pending, before: decoded?.full, after: written, allowSymlink: allowSymlink
+        )
+        try journal.begin(entry)
+        do {
+            try replace(file, with: Data(written.utf8), expectedHash: expectedHash)
+        } catch {
+            try? journal.discard(id: entry.id)
+            throw error
+        }
+        do {
+            try journal.finish(id: entry.id)
+        } catch {
+            return entry
+        }
+        return journal.entries.first { $0.id == entry.id } ?? entry
+    }
+
+    private func replace(_ file: URL, with data: Data, expectedHash: String?) throws {
+        let directory = file.deletingLastPathComponent()
+        let existingMode = (try? fileManager.attributesOfItem(atPath: file.path)[.posixPermissions]) as? Int
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let temp = directory.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString).tmp")
+        guard fileManager.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw SettingsWriterError.ioFailure
+        }
+        do {
+            if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
+            try Self.synchronize(temp)
+            guard fileManager.contents(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
+                throw SettingsWriterError.hashMismatch
+            }
+            guard rename(temp.path, file.path) == 0 else { throw SettingsWriterError.ioFailure }
+        } catch {
+            try? fileManager.removeItem(at: temp)
+            throw error
+        }
+    }
+
+    private func backUp(_ data: Data, of file: URL) throws {
+        try fileManager.createDirectory(at: backupDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupDir.path)
+        let prefix = String(Self.sha256Hex(Data(file.path.utf8)).prefix(16)) + "-"
+        let stamp = String(format: "%020llu", UInt64(Date().timeIntervalSince1970 * 1_000_000))
+        let backup = backupDir.appendingPathComponent(prefix + stamp + "-" + UUID().uuidString.prefix(4) + ".json")
+        guard fileManager.createFile(atPath: backup.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw SettingsWriterError.ioFailure
+        }
+        let mine = try fileManager.contentsOfDirectory(atPath: backupDir.path).filter { $0.hasPrefix(prefix) }.sorted()
+        for name in mine.dropLast(Self.backupsPerFile) {
+            try? fileManager.removeItem(at: backupDir.appendingPathComponent(name))
+        }
+    }
+}

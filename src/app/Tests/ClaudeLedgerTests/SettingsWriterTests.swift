@@ -1,0 +1,428 @@
+import XCTest
+@testable import ClaudeLedger
+
+final class SettingsWriterTests: XCTestCase {
+    private var root: URL!
+    private var backups: URL!
+    private var journal: ChangeJournal!
+    private var writer: SettingsWriter!
+    private let fm = FileManager.default
+
+    override func setUpWithError() throws {
+        root = fm.temporaryDirectory.appendingPathComponent("ql-writer-\(UUID().uuidString)")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        backups = root.appendingPathComponent("backups")
+        journal = ChangeJournal(url: root.appendingPathComponent("support/settings-changes.json"))
+        writer = SettingsWriter(backupDir: backups, journal: journal)
+    }
+
+    override func tearDownWithError() throws {
+        try? fm.removeItem(at: root)
+    }
+
+    private func write(_ text: String, to url: URL, mode: Int = 0o644) throws {
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+        try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+    }
+
+    private func read(_ url: URL) throws -> String {
+        String(decoding: try Data(contentsOf: url), as: UTF8.self)
+    }
+
+    private func hash(_ url: URL) throws -> String {
+        SettingsWriter.sha256Hex(try Data(contentsOf: url))
+    }
+
+    private func mode(_ url: URL) throws -> Int? {
+        try fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+    }
+
+    private let setB = SettingsChange.set(keyPath: ["b"], value: .number("2"))
+
+    func testSha256MatchesKnownVector() {
+        XCTAssertEqual(
+            SettingsWriter.sha256Hex(Data("abc".utf8)),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        )
+    }
+
+    func testAppliesAndRecordsDoneEntry() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\n  \"a\": 1\n}\n", to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertEqual(try read(file), "{\n  \"a\": 1,\n  \"b\": 2\n}\n")
+        XCTAssertEqual(entry.state, .done)
+        XCTAssertNil(entry.before)
+        XCTAssertEqual(journal.entries.map(\.id), [entry.id])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".tmp") }, [])
+    }
+
+    func testRefusesOnHashMismatch() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: "deadbeef", allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .hashMismatch)
+        }
+        XCTAssertEqual(try read(file), "{}")
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
+    func testNilExpectedHashRequiresMissingFile() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: nil, allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .hashMismatch)
+        }
+        let missing = root.appendingPathComponent("gone.json")
+        XCTAssertThrowsError(try writer.apply(setB, target: missing, expectedHash: "abc", allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .hashMismatch)
+        }
+    }
+
+    func testRefusesInvalidJSON() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{oops", to: file)
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .invalidJSON)
+        }
+        XCTAssertEqual(try read(file), "{oops")
+        XCTAssertTrue(journal.entries.isEmpty)
+    }
+
+    func testWrongTypedParentWritesNothing() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"permissions\":\"x\"}", to: file)
+        let change = SettingsChange.append(keyPath: ["permissions", "deny"], value: "Read")
+        XCTAssertThrowsError(try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SpliceError, .typeMismatch)
+        }
+        XCTAssertEqual(try read(file), "{\"permissions\":\"x\"}")
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
+    func testAlreadyAppliedChangeThrowsNoChange() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"b\":2}", to: file)
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .noChange)
+        }
+    }
+
+    func testWritesThroughUserSymlinkAndKeepsTheLink() throws {
+        let real = root.appendingPathComponent("dotfiles/settings.json")
+        try write("{\"a\":1}", to: real)
+        let link = root.appendingPathComponent("home/settings.json")
+        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: real)
+        let entry = try writer.apply(setB, target: link, expectedHash: try hash(real), allowSymlink: true)
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: link.path), real.path)
+        XCTAssertEqual(try read(real), "{\"a\":1, \"b\": 2}")
+        XCTAssertEqual(URL(fileURLWithPath: entry.file).resolvingSymlinksInPath().path, real.resolvingSymlinksInPath().path)
+    }
+
+    func testRefusesSymlinkedProjectFile() throws {
+        let real = root.appendingPathComponent("elsewhere/settings.local.json")
+        try write("{}", to: real)
+        let link = root.appendingPathComponent("proj/.claude/settings.local.json")
+        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: real)
+        XCTAssertThrowsError(try writer.apply(setB, target: link, expectedHash: try hash(real), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .symlinkRefused)
+        }
+        XCTAssertEqual(try read(real), "{}")
+    }
+
+    func testRefusesSymlinkedProjectFolder() throws {
+        let realDir = root.appendingPathComponent("elsewhere")
+        try write("{}", to: realDir.appendingPathComponent("settings.local.json"))
+        let proj = root.appendingPathComponent("proj")
+        try fm.createDirectory(at: proj, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: proj.appendingPathComponent(".claude"), withDestinationURL: realDir)
+        let target = proj.appendingPathComponent(".claude/settings.local.json")
+        XCTAssertThrowsError(try writer.apply(setB, target: target, expectedHash: try hash(target), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .symlinkRefused)
+        }
+        XCTAssertEqual(try read(realDir.appendingPathComponent("settings.local.json")), "{}")
+    }
+
+    func testCreatesMissingLocalFileAndFolder() throws {
+        let target = root.appendingPathComponent("proj/.claude/settings.local.json")
+        let entry = try writer.apply(setB, target: target, expectedHash: nil, allowSymlink: false)
+        XCTAssertEqual(try read(target), "{\n  \"b\": 2\n}\n")
+        XCTAssertEqual(try mode(target), 0o600)
+        XCTAssertNil(entry.before)
+        XCTAssertFalse(fm.fileExists(atPath: backups.path))
+    }
+
+    func testBackupIsOwnerOnlyAndPrunedTo20() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        for i in 0..<25 {
+            let change = SettingsChange.set(keyPath: ["k\(i)"], value: .number("\(i)"))
+            _ = try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)
+        }
+        let names = try fm.contentsOfDirectory(atPath: backups.path)
+        XCTAssertEqual(names.count, 20)
+        for name in names {
+            XCTAssertEqual(try mode(backups.appendingPathComponent(name)), 0o600)
+        }
+        XCTAssertEqual(try mode(backups), 0o700)
+        let newest = try names.sorted().last.map { try read(backups.appendingPathComponent($0)) }
+        XCTAssertTrue(try XCTUnwrap(newest).contains("\"k23\""))
+        XCTAssertFalse(try XCTUnwrap(newest).contains("\"k24\""))
+    }
+
+    func testBackupsArePrunedPerTargetFile() throws {
+        let one = root.appendingPathComponent("one.json")
+        let two = root.appendingPathComponent("two.json")
+        try write("{}", to: one)
+        try write("{}", to: two)
+        _ = try writer.apply(setB, target: one, expectedHash: try hash(one), allowSymlink: false)
+        for i in 0..<21 {
+            let change = SettingsChange.set(keyPath: ["k\(i)"], value: .null)
+            _ = try writer.apply(change, target: two, expectedHash: try hash(two), allowSymlink: false)
+        }
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: backups.path).count, 21)
+    }
+
+    func testKeepsOriginalFileMode() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file, mode: 0o640)
+        _ = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertEqual(try mode(file), 0o640)
+    }
+
+    func testUndoRestoresOneKeyAndKeepsLaterEdits() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\n  \"a\": 1\n}\n", to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        let edited = try JSONSplice.apply(.set(keyPath: ["c"], value: .number("3")), to: try read(file))
+        try write(edited, to: file)
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try read(file), "{\n  \"a\": 1,\n  \"c\": 3\n}\n")
+        XCTAssertFalse(journal.entries.contains { $0.id == entry.id })
+        XCTAssertEqual(journal.entries.count, 1)
+    }
+
+    func testUndoRestoresPreviousValueOfExistingKey() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"b\": 1, \"z\": 0}", to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try read(file), "{\"b\": 1, \"z\": 0}")
+    }
+
+    func testUndoRefusesWhenValueChanged() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\": 1}", to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        try write(try read(file).replacingOccurrences(of: "\"b\": 2", with: "\"b\": 9"), to: file)
+        XCTAssertThrowsError(try writer.undo(id: entry.id)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .undoRefused(current: .number("9"), recorded: .number("2")))
+        }
+        XCTAssertTrue(try read(file).contains("\"b\": 9"))
+        XCTAssertTrue(journal.entries.contains { $0.id == entry.id })
+    }
+
+    func testUndoOfHookRemovalRestoresHandler() throws {
+        let file = root.appendingPathComponent("settings.json")
+        let text = "{\"hooks\":{\"Stop\":[{\"matcher\":\"m\",\"hooks\":[{\"type\":\"command\",\"command\":\"only.sh\"}]}]}}"
+        try write(text, to: file)
+        let entry = try writer.apply(.removeHook(event: "Stop", command: "only.sh"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertFalse(try read(file).contains("only.sh"))
+        try writer.undo(id: entry.id)
+        let restored = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try read(file).utf8)) as? NSDictionary)
+        let original = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary)
+        XCTAssertEqual(restored, original)
+    }
+
+    func testUndoOfAppendRemovesEntry() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"permissions\":{\"deny\":[\"A\"]}}", to: file)
+        let entry = try writer.apply(.append(keyPath: ["permissions", "deny"], value: "B"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try read(file), "{\"permissions\":{\"deny\":[\"A\"]}}")
+    }
+
+    func testPreservesLeadingBOMAndRoundTripsThroughUndo() throws {
+        let file = root.appendingPathComponent("settings.json")
+        let original = Data([0xEF, 0xBB, 0xBF]) + Data("{\"a\":1}".utf8)
+        try original.write(to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        let written = try Data(contentsOf: file)
+        XCTAssertEqual(Array(written.prefix(3)), [0xEF, 0xBB, 0xBF])
+        XCTAssertEqual(String(decoding: written.dropFirst(3), as: UTF8.self), "{\"a\":1, \"b\": 2}")
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    func testRefusesDanglingSymlinkAndKeepsTheLink() throws {
+        let link = root.appendingPathComponent("home/settings.json")
+        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let missing = root.appendingPathComponent("nowhere/settings.json")
+        try fm.createSymbolicLink(at: link, withDestinationURL: missing)
+        XCTAssertThrowsError(try writer.apply(setB, target: link, expectedHash: nil, allowSymlink: true)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .danglingSymlink)
+        }
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: link.path), missing.path)
+        XCTAssertTrue(journal.entries.isEmpty)
+    }
+
+    func testUndoRefusedWhenProjectFolderBecameSymlink() throws {
+        let target = root.appendingPathComponent("proj/.claude/settings.local.json")
+        let entry = try writer.apply(setB, target: target, expectedHash: nil, allowSymlink: false)
+        let folder = root.appendingPathComponent("proj/.claude")
+        let moved = root.appendingPathComponent("moved")
+        try fm.moveItem(at: folder, to: moved)
+        try fm.createSymbolicLink(at: folder, withDestinationURL: moved)
+        XCTAssertThrowsError(try writer.undo(id: entry.id)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .symlinkRefused)
+        }
+        XCTAssertTrue(try read(moved.appendingPathComponent("settings.local.json")).contains("\"b\""))
+    }
+
+    func testUndoRefusedForUnknownOrPendingEntry() throws {
+        XCTAssertThrowsError(try writer.undo(id: UUID())) {
+            XCTAssertEqual($0 as? SettingsWriterError, .undoUnavailable)
+        }
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"b\":2}", to: file)
+        let pending = JournalEntry(
+            id: UUID(), file: file.path, change: setB, inverse: .unset(keyPath: ["b"]), time: Date(),
+            state: .pending, before: "{}", after: "{\"b\":2}"
+        )
+        try journal.begin(pending)
+        XCTAssertThrowsError(try writer.undo(id: pending.id)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .undoUnavailable)
+        }
+        XCTAssertEqual(try read(file), "{\"b\":2}")
+    }
+
+    func testRehashRightBeforeRenameRefusesAChangedFile() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\":1}", to: file)
+        let racing = RacingFileManager(racing: file.path)
+        let racy = SettingsWriter(backupDir: backups, journal: journal, fileManager: racing)
+        XCTAssertThrowsError(try racy.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .hashMismatch)
+        }
+        XCTAssertEqual(try read(file), "{\"a\":1}")
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".tmp") }, [])
+        XCTAssertTrue(journal.entries.isEmpty)
+        XCTAssertGreaterThanOrEqual(racing.reads, 2)
+    }
+
+    func testUndoRefusedWhenAHookRemovedHereIsBackByHand() throws {
+        let file = root.appendingPathComponent("settings.json")
+        let removed = "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"only.sh\"}]}]}}"
+        try write(removed, to: file)
+        let entry = try writer.apply(.removeHook(event: "Stop", command: "only.sh"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try write(removed, to: file)
+        let before = try read(file)
+        XCTAssertThrowsError(try writer.undo(id: entry.id)) {
+            guard case .undoRefused? = $0 as? SettingsWriterError else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(try read(file), before)
+        XCTAssertTrue(journal.entries.contains { $0.id == entry.id })
+    }
+
+    func testUndoRefusedWhenAnAppendedEntryWasDeletedByHand() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"permissions\":{\"deny\":[\"A\"]}}", to: file)
+        let entry = try writer.apply(.append(keyPath: ["permissions", "deny"], value: "B"), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try write("{\"permissions\":{\"deny\":[\"A\"]}}", to: file)
+        XCTAssertThrowsError(try writer.undo(id: entry.id)) {
+            guard case .undoRefused? = $0 as? SettingsWriterError else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(try read(file), "{\"permissions\":{\"deny\":[\"A\"]}}")
+    }
+
+    func testUndoOfUnsetRefusedWhenTheKeyCameBack() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\": 1, \"b\": 2}", to: file)
+        let entry = try writer.apply(.unset(keyPath: ["b"]), target: file, expectedHash: try hash(file), allowSymlink: false)
+        try write("{\"a\": 1, \"b\": 7}", to: file)
+        XCTAssertThrowsError(try writer.undo(id: entry.id)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .undoRefused(current: .number("7"), recorded: nil))
+        }
+        XCTAssertEqual(try read(file), "{\"a\": 1, \"b\": 7}")
+    }
+
+    func testUndoOfASetOnAMissingNestedPathRemovesTheFirstCreatedKey() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{\"a\": {\"keep\": 1}}", to: file)
+        let change = SettingsChange.set(keyPath: ["a", "b", "c"], value: .number("5"))
+        let entry = try writer.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertEqual(entry.inverse, .unset(keyPath: ["a", "b"]))
+        try writer.undo(id: entry.id)
+        XCTAssertEqual(try read(file), "{\"a\": {\"keep\": 1}}")
+    }
+
+    func testBackupPruningFailureDoesNotBlockTheChange() throws {
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let stubborn = StubbornRemoveFileManager(guarding: backups.path)
+        let tolerant = SettingsWriter(backupDir: backups, journal: journal, fileManager: stubborn)
+        for i in 0..<23 {
+            let change = SettingsChange.set(keyPath: ["k\(i)"], value: .number("\(i)"))
+            XCTAssertNoThrow(try tolerant.apply(change, target: file, expectedHash: try hash(file), allowSymlink: false))
+        }
+        XCTAssertTrue(try read(file).contains("\"k22\""))
+        XCTAssertGreaterThan(stubborn.refusals, 0)
+    }
+
+    func testJournalFinishFailureStillReportsTheWrite() throws {
+        let failing = FailingFinishJournal(url: root.appendingPathComponent("support2/j.json"))
+        let writer = SettingsWriter(backupDir: backups, journal: failing)
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertEqual(entry.state, .pending)
+        XCTAssertEqual(try read(file), "{\n  \"b\": 2\n}")
+        XCTAssertEqual(failing.entries.map(\.state), [.pending])
+    }
+}
+
+private final class FailingFinishJournal: ChangeJournal {
+    override func finish(id: UUID) throws {
+        throw SettingsWriterError.ioFailure
+    }
+}
+
+private final class RacingFileManager: FileManager {
+    let racing: String
+    private(set) var reads = 0
+
+    init(racing: String) {
+        self.racing = racing
+        super.init()
+    }
+
+    override func contents(atPath path: String) -> Data? {
+        let data = super.contents(atPath: path)
+        guard path == racing else { return data }
+        reads += 1
+        return reads >= 2 ? Data("{\"a\":2}".utf8) : data
+    }
+}
+
+private final class StubbornRemoveFileManager: FileManager {
+    let guarded: String
+    private(set) var refusals = 0
+
+    init(guarding guarded: String) {
+        self.guarded = guarded
+        super.init()
+    }
+
+    override func removeItem(at url: URL) throws {
+        if url.path.hasPrefix(guarded) {
+            refusals += 1
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        try super.removeItem(at: url)
+    }
+}

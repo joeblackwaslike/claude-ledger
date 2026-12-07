@@ -1,0 +1,136 @@
+import Foundation
+
+enum JournalState: String, Codable {
+    case pending
+    case done
+    case needsLook
+}
+
+struct JournalEntry: Codable, Equatable, Identifiable {
+    var id: UUID
+    var file: String
+    var change: SettingsChange
+    var inverse: SettingsChange?
+    var time: Date
+    var state: JournalState
+    var before: String?
+    var after: String?
+    var allowSymlink = false
+}
+
+typealias PendingEntry = JournalEntry
+
+class ChangeJournal {
+    static let maxEntries = 100
+
+    private let url: URL
+    private let fileManager: FileManager
+    private(set) var entries: [JournalEntry]
+
+    init(url: URL, fileManager: FileManager = .default) {
+        self.url = url
+        self.fileManager = fileManager
+        entries = Self.load(url, fileManager)
+    }
+
+    func begin(_ entry: PendingEntry) throws {
+        var pending = entry
+        pending.state = .pending
+        entries.append(pending)
+        do {
+            try save()
+        } catch {
+            entries.removeLast()
+            throw error
+        }
+    }
+
+    func finish(id: UUID) throws {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+        let snapshot = entries
+        compact(index, as: .done)
+        do {
+            try save()
+        } catch {
+            entries = snapshot
+            throw error
+        }
+    }
+
+    func discard(id: UUID) throws {
+        let snapshot = entries
+        entries.removeAll { $0.id == id }
+        do {
+            try save()
+        } catch {
+            entries = snapshot
+            throw error
+        }
+    }
+
+    func clearNeedsLook(id: UUID) throws {
+        guard entries.contains(where: { $0.id == id && $0.state == .needsLook }) else { return }
+        try discard(id: id)
+    }
+
+    func reconcile() throws -> [JournalEntry] {
+        var flagged: [JournalEntry] = []
+        for entry in entries where entry.state == .pending {
+            let current = Self.read(entry.file)
+            guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { continue }
+            if current == entry.after {
+                compact(index, as: .done)
+            } else if current == entry.before {
+                entries.remove(at: index)
+            } else {
+                entries[index].state = .needsLook
+                flagged.append(entries[index])
+            }
+        }
+        try save()
+        return flagged
+    }
+
+    private func compact(_ index: Int, as state: JournalState) {
+        entries[index].state = state
+        entries[index].before = nil
+        entries[index].after = nil
+        while entries.count > Self.maxEntries, let oldest = entries.firstIndex(where: { $0.state == .done }) {
+            entries.remove(at: oldest)
+        }
+    }
+
+    private static func read(_ path: String) -> String? {
+        FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    private static func load(_ url: URL, _ fileManager: FileManager) -> [JournalEntry] {
+        guard let data = fileManager.contents(atPath: url.path) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let entries = try? decoder.decode([JournalEntry].self, from: data) { return entries }
+        let aside = url.appendingPathExtension("corrupt")
+        try? fileManager.removeItem(at: aside)
+        try? fileManager.moveItem(at: url, to: aside)
+        return []
+    }
+
+    private func save() throws {
+        let directory = url.deletingLastPathComponent()
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(entries)
+        let temp = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        guard fileManager.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw SettingsWriterError.ioFailure
+        }
+        do {
+            try SettingsWriter.synchronize(temp)
+            guard rename(temp.path, url.path) == 0 else { throw SettingsWriterError.ioFailure }
+        } catch {
+            try? fileManager.removeItem(at: temp)
+            throw error
+        }
+    }
+}
