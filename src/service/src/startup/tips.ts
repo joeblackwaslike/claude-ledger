@@ -39,6 +39,13 @@ function settersOf(files: SettingsFile[], c: Candidate): SettingsFile[] {
   const key = c.check?.key ?? flatKey(change);
   if (key === null) return [];
   const ok = files.filter((f) => f.state === "ok" && Object.hasOwn(f.values, key));
+  if (c.atMost && change.op === "set") {
+    const [eff] = ok;
+    const v = eff?.values[key];
+    return eff && typeof v === "number" && typeof change.value === "number" && v <= change.value
+      ? [eff]
+      : [];
+  }
   if (change.op === "append")
     return ok.filter((f) => {
       const v = f.values[key];
@@ -51,7 +58,11 @@ function settersOf(files: SettingsFile[], c: Candidate): SettingsFile[] {
 
 function overriddenBy(files: SettingsFile[], c: Candidate): Scope | null {
   const { change } = c;
-  if (change.op !== "set") return null;
+  if (c.check?.value !== undefined) {
+    const eff = files.find((f) => f.state === "ok" && Object.hasOwn(f.values, c.check?.key ?? ""));
+    return eff !== undefined && eff.values[c.check.key] !== c.check.value ? eff.scope : null;
+  }
+  if (change.op !== "set" || c.atMost) return null;
   const key = change.keyPath.join(".");
   const eff = files.find(
     (f) =>
@@ -79,6 +90,7 @@ function typeFits(file: SettingsFile, change: TipChange): boolean {
   if (change.op !== "set" && change.op !== "append") return true;
   if (file.blocked.includes(change.keyPath[0] ?? "")) return false;
   const key = change.keyPath.join(".");
+  if (file.blockedLeaves.includes(key)) return false;
   if (!Object.hasOwn(file.values, key)) return true;
   const current = file.values[key];
   return change.op === "append" ? Array.isArray(current) : sameType(current, change.value);

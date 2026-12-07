@@ -11,6 +11,7 @@ export type SettingsFile = {
   parentSymlink: boolean;
   mtimeMs: number | null;
   blocked: string[];
+  blockedLeaves: string[];
   values: Record<string, unknown>;
 };
 
@@ -61,13 +62,20 @@ function underPrefix(key: string): boolean {
   return PREFIXES.some((p) => key.startsWith(p) && key.length > p.length);
 }
 
-function flatten(prefix: string, node: unknown, out: Record<string, unknown>): void {
+function flatten(
+  prefix: string,
+  node: unknown,
+  out: Record<string, unknown>,
+  blockedLeaves: string[],
+): void {
   if (underPrefix(prefix)) {
     if (!isRecord(node) && !Array.isArray(node)) out[prefix] = node;
+    else blockedLeaves.push(prefix);
     return;
   }
   if (prefix !== "hooks" && isRecord(node) && !EXACT.has(prefix)) {
-    for (const [k, v] of Object.entries(node)) flatten(prefix ? `${prefix}.${k}` : k, v, out);
+    for (const [k, v] of Object.entries(node))
+      flatten(prefix ? `${prefix}.${k}` : k, v, out, blockedLeaves);
     return;
   }
   if (allowed(prefix)) out[prefix] = node;
@@ -105,17 +113,21 @@ function blockedParents(parsed: Record<string, unknown>): string[] {
   return PARENTS.filter((p) => Object.hasOwn(parsed, p) && !isRecord(parsed[p]));
 }
 
-function pick(parsed: Record<string, unknown>): Record<string, unknown> {
+function pick(parsed: Record<string, unknown>): {
+  values: Record<string, unknown>;
+  blockedLeaves: string[];
+} {
   const out: Record<string, unknown> = {};
+  const blockedLeaves: string[] = [];
   for (const [k, v] of Object.entries(parsed)) {
     if (k === "hooks") out.hooks = reduceHooks(v);
     else if (k === "env") {
       if (isRecord(v)) {
         for (const n of ENV_NAMES) if (n in v) out[`env.${n}`] = v[n];
       }
-    } else flatten(k, v, out);
+    } else flatten(k, v, out, blockedLeaves);
   }
-  return out;
+  return { values: out, blockedLeaves };
 }
 
 const MAX_SETTINGS_BYTES = 1_048_576;
@@ -132,7 +144,15 @@ async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
   const [symlink, parentSymlink] = await Promise.all([isLink(path), isLink(dirname(path))]);
   const info = await stat(path).catch(() => null);
   const mtimeMs = info?.mtimeMs ?? null;
-  const base = { scope, path, symlink, parentSymlink, mtimeMs, blocked: [] as string[] };
+  const base = {
+    scope,
+    path,
+    symlink,
+    parentSymlink,
+    mtimeMs,
+    blocked: [] as string[],
+    blockedLeaves: [] as string[],
+  };
   if (info && (!info.isFile() || info.size > MAX_SETTINGS_BYTES)) {
     return { ...base, state: "invalid", values: {} };
   }
@@ -146,7 +166,7 @@ async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
   try {
     const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed)) return { ...base, state: "invalid", values: {} };
-    return { ...base, state: "ok", blocked: blockedParents(parsed), values: pick(parsed) };
+    return { ...base, state: "ok", blocked: blockedParents(parsed), ...pick(parsed) };
   } catch {
     return { ...base, state: "invalid", values: {} };
   }

@@ -1,7 +1,7 @@
 import deniableTools from "./deniable-tools.json";
 import { type HookRecord, pluginOfHook } from "./hooks";
 import type { OutputPiece } from "./output";
-import type { Scope, SettingsFile } from "./settings";
+import { effective, type Scope, type SettingsFile } from "./settings";
 
 export type TipChange =
   | { op: "set"; keyPath: string[]; value: unknown }
@@ -33,6 +33,7 @@ export type Candidate = {
   rows: string[];
   whole: boolean;
   check?: { key: string; value?: unknown };
+  atMost?: boolean;
   locations?: { scope: Scope; applicable: boolean }[];
 };
 
@@ -231,11 +232,17 @@ function skillNames(text: string): string[] {
   return [...names];
 }
 
-function pluginKey(files: SettingsFile[], prefix: string): string | null {
+function pluginKey(files: SettingsFile[], prefix: string): string | "ambiguous" | null {
+  const marker = `enabledPlugins.${prefix}@`;
+  const ids = new Set<string>();
   for (const f of files)
     for (const key of Object.keys(f.values))
-      if (key.startsWith(`enabledPlugins.${prefix}@`)) return key.slice("enabledPlugins.".length);
-  return null;
+      if (key.startsWith(marker)) ids.add(key.slice("enabledPlugins.".length));
+  const enabled = [...ids].filter(
+    (id) => effective(files, `enabledPlugins.${id}`)?.value !== false,
+  );
+  if (enabled.length > 1) return "ambiguous";
+  return enabled[0] ?? [...ids][0] ?? null;
 }
 
 const PLUGIN_WARNING = "Turns off the whole plugin: its skills, agents, hooks and MCP servers.";
@@ -258,6 +265,20 @@ function pluginOff(id: string, plugin: string, rows: string[]): Candidate {
   );
 }
 
+function ambiguousPlugin(name: string, rows: string[]): Candidate {
+  return make(
+    `plugin-off-${name}`,
+    "plugins",
+    {
+      title: `Turn off plugin ${name}`,
+      removes: "Everything the plugin adds at startup.",
+      warning:
+        "More than one enabled plugin has this name, so Claude Ledger can't pick one. Use /plugin.",
+    },
+    { change: { op: "info" }, rows, whole: true, scopes: [] },
+  );
+}
+
 function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] {
   const labels = pieces.map((p) => p.label);
   const out: Candidate[] = [];
@@ -275,6 +296,7 @@ function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] 
           change: setting(["skillListingBudgetFraction"], 0.005),
           rows: ["Skill listing"],
           whole: false,
+          atMost: true,
         },
       ),
       make(
@@ -288,6 +310,7 @@ function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] 
           change: setting(["skillListingMaxDescChars"], 512),
           rows: ["Skill listing"],
           whole: false,
+          atMost: true,
         },
       ),
     );
@@ -311,8 +334,11 @@ function listingTips(pieces: OutputPiece[], files: SettingsFile[]): Candidate[] 
   for (const p of pieces) {
     if (p.group !== "Listings" || p.hash !== null) continue;
     if (p.label.startsWith(PLUGIN_PREFIX)) {
-      const plugin = pluginKey(files, p.label.slice(PLUGIN_PREFIX.length));
-      if (plugin && !seen.has(plugin)) {
+      const name = p.label.slice(PLUGIN_PREFIX.length);
+      const plugin = pluginKey(files, name);
+      if (plugin === "ambiguous") {
+        out.push(ambiguousPlugin(name, [p.label]));
+      } else if (plugin && !seen.has(plugin)) {
         seen.add(plugin);
         out.push(pluginOff(`plugin-off-${plugin}`, plugin, [p.label]));
       }

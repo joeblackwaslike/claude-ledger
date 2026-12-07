@@ -29,6 +29,7 @@ function files(over: Partial<Record<Scope, Partial<SettingsFile>>> = {}): Settin
     parentSymlink: false,
     mtimeMs: null,
     blocked: [],
+    blockedLeaves: [],
     values: {},
     ...(over[scope] ? { state: "ok" as const, mtimeMs: BEFORE, ...over[scope] } : {}),
   }));
@@ -587,5 +588,143 @@ describe("catalog", () => {
       ["your skills", 9],
     ]);
     expect(tokenMap(null).size).toBe(0);
+  });
+});
+
+describe("strictness-directional listing tips", () => {
+  const pieces = [piece("Listings", "Skill listing")];
+  const cases: [string, string, number, number, number][] = [
+    ["skill-listing-budget", "skillListingBudgetFraction", 0.001, 0.005, 0.01],
+    ["skill-listing-desc-chars", "skillListingMaxDescChars", 128, 512, 1024],
+  ];
+
+  for (const [id, key, below, equal, above] of cases) {
+    const at = (value: number, scope: Scope = "user") =>
+      tip(input({ pieces, files: files({ [scope]: { values: { [key]: value } } }) }), id);
+
+    test(`${id} is set and has no Apply when the effective value is stricter`, () => {
+      const t = at(below);
+      expect(t?.state).toBe("set");
+      expect(t?.apply).toBe(false);
+    });
+
+    test(`${id} is set when the effective value equals the proposed one`, () => {
+      const t = at(equal);
+      expect(t?.state).toBe("set");
+      expect(t?.apply).toBe(false);
+    });
+
+    test(`${id} stays not-set with Apply when the effective value is looser`, () => {
+      const t = at(above);
+      expect(t?.state).toBe("not-set");
+    });
+
+    test(`${id} judges only the highest-precedence file`, () => {
+      const t = tip(
+        input({
+          pieces,
+          files: files({
+            local: { values: { [key]: above } },
+            user: { values: { [key]: below } },
+          }),
+        }),
+        id,
+      );
+      expect(t?.state).not.toBe("set");
+    });
+  }
+});
+
+describe("check-based info tips follow precedence", () => {
+  const label = "SessionStart:startup hook 1";
+  const hookPiece = [piece("Hook output", label)];
+  const disable = (v: boolean) => ({ values: { disableAllHooks: v } });
+
+  test("a local false overrides a user true", () => {
+    const t = tip(
+      input({ pieces: hookPiece, files: files({ user: disable(true), local: disable(false) }) }),
+      "hooks-disable-all",
+    );
+    expect(t?.state).toBe("overridden");
+    expect(t?.overriddenBy).toBe("local");
+  });
+
+  test("a local true with a user false is set", () => {
+    const t = tip(
+      input({ pieces: hookPiece, files: files({ user: disable(false), local: disable(true) }) }),
+      "hooks-disable-all",
+    );
+    expect(t?.state).toBe("set");
+  });
+});
+
+describe("plugin tip target resolution", () => {
+  const pieces = [piece("Listings", "plugin · tool", "- tool:gamma: g")];
+  const withFiles = (over: Partial<Record<Scope, Partial<SettingsFile>>>) =>
+    buildTips(input({ pieces, files: files(over) }));
+
+  test("targets the enabled id when another id of the same name is off", () => {
+    const built = withFiles({
+      local: { values: { "enabledPlugins.tool@old": false } },
+      user: { values: { "enabledPlugins.tool@current": true } },
+    });
+    const b = built.find((x) => x.view.id.startsWith("plugin-off-"));
+    expect(b?.view.id).toBe("plugin-off-tool@current");
+    expect(b?.change).toEqual({
+      op: "set",
+      keyPath: ["enabledPlugins", "tool@current"],
+      value: false,
+    });
+  });
+
+  test("an id already off everywhere is state set with no Apply", () => {
+    const b = withFiles({
+      user: { values: { "enabledPlugins.tool@old": false } },
+    }).find((x) => x.view.id.startsWith("plugin-off-"));
+    expect(b?.view.state).toBe("set");
+    expect(b?.view.apply).toBe(false);
+  });
+
+  test("an id switched off in a higher file does not count as enabled", () => {
+    const b = withFiles({
+      local: { values: { "enabledPlugins.tool@a": false } },
+      user: { values: { "enabledPlugins.tool@a": true, "enabledPlugins.tool@b": true } },
+    }).find((x) => x.view.id.startsWith("plugin-off-"));
+    expect(b?.view.id).toBe("plugin-off-tool@b");
+  });
+
+  test("two enabled ids make the tip info-only", () => {
+    const b = withFiles({
+      user: { values: { "enabledPlugins.tool@a": true, "enabledPlugins.tool@b": true } },
+    }).find((x) => x.view.id.startsWith("plugin-off-"));
+    expect(b?.change).toEqual({ op: "info" });
+    expect(b?.view.scopes).toEqual([]);
+    expect(b?.view.apply).toBe(false);
+  });
+});
+
+describe("malformed leaves", () => {
+  const pieces = [piece("Listings", "your skills", "- alpha: a")];
+
+  test("a scope whose skillOverrides leaf is malformed gets no Apply and is not set", () => {
+    const t = tip(
+      input({
+        pieces,
+        files: files({ user: { blockedLeaves: ["skillOverrides.alpha"] } }),
+      }),
+      "skill-off-alpha",
+    );
+    expect(t?.state).toBe("not-set");
+    expect(t?.scopes).toEqual(["local"]);
+  });
+
+  test("a malformed leaf in every writable scope leaves no scope", () => {
+    const blockedLeaves = ["skillOverrides.alpha"];
+    const t = tip(
+      input({ pieces, files: files({ user: { blockedLeaves }, local: { blockedLeaves } }) }),
+      "skill-off-alpha",
+    );
+    expect(t?.scopes).toEqual([]);
+    expect(t?.apply).toBe(false);
   });
 });

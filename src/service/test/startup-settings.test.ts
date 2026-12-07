@@ -146,6 +146,21 @@ describe("readSettings", () => {
     expect(l?.blocked).toEqual([]);
   });
 
+  test("records object and array leaves under prefixed keys by path without their payload", async () => {
+    put(user(), {
+      skillOverrides: { alpha: ["PAYLOAD-a"], beta: "off", gamma: { x: "PAYLOAD-g" } },
+      enabledPlugins: { "t@m": [] },
+    });
+    const u = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(u?.blockedLeaves).toEqual([
+      "skillOverrides.alpha",
+      "skillOverrides.gamma",
+      "enabledPlugins.t@m",
+    ]);
+    expect(u?.values["skillOverrides.beta"]).toBe("off");
+    expect(JSON.stringify(u)).not.toContain("PAYLOAD");
+  });
+
   test("reports a missing file", async () => {
     const u = (await readSettings(paths())).find((f) => f.scope === "project");
     expect(u?.state).toBe("missing");

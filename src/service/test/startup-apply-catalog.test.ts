@@ -28,6 +28,7 @@ const file = (
   parentSymlink: false,
   mtimeMs: null,
   blocked: [],
+  blockedLeaves: [],
   values,
 });
 
