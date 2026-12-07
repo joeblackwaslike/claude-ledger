@@ -11,6 +11,8 @@ import {
   pollDelay,
 } from "./breakdown-model";
 import { esc, int, k, pct, when } from "./format";
+import { disclosure, mountOutput, rowAttrs } from "./output-view";
+import { mountTips } from "./tips-view";
 
 const short = (id: string) => id.slice(0, 8);
 const tilde = (label: string) => label.replace(/^\/Users\/[^/]+\//, "~/");
@@ -51,7 +53,7 @@ function listingsCard(b: Breakdown, groupTokens: number): string {
   const rows = listRows
     .map(
       (r) =>
-        `<div class="lc-g lc-row"><span>${esc(r.name)}</span><span class="r dim">${int(r.count)}</span><span class="r num">${int(r.tokens)}</span><span class="bar">${bar(r.tokens, max)}</span></div>`,
+        `<div class="lc-g lc-row"${rowAttrs("Listings", r.name, r.tokens)}><span>${disclosure(esc(r.name))}</span><span class="r dim">${int(r.count)}</span><span class="r num">${int(r.tokens)}</span><span class="bar">${bar(r.tokens, max)}</span></div>`,
     )
     .join("");
   const blocks = l.bySource
@@ -61,7 +63,7 @@ function listingsCard(b: Breakdown, groupTokens: number): string {
       const body = byTokensDesc(s.rows)
         .map(
           (r) =>
-            `<div class="lc-g lc-row"><span>${sourceLabel(r.source)}</span><span class="r dim">${int(r.entries)}</span><span class="r num">${int(r.tokens)}</span><span class="bar">${bar(r.tokens, top)}</span></div>`,
+            `<div class="lc-g lc-row"${rowAttrs(s.listing, r.source, r.tokens)}><span>${disclosure(sourceLabel(r.source))}</span><span class="r dim">${int(r.entries)}</span><span class="r num">${int(r.tokens)}</span><span class="bar">${bar(r.tokens, top)}</span></div>`,
         )
         .join("");
       return `<div class="lc-gap"></div><div class="lc-g lc-head"><span>${esc(s.listing === "skill" ? "Skill" : "Command")} listing by source</span><span class="r">${noun}</span><span class="r">tokens</span><span>relative size</span></div>${body}`;
@@ -79,7 +81,7 @@ function groupCard(g: Breakdown["groups"][number], b: Breakdown): string {
   const rows = g.rows
     .map(
       (r) =>
-        `<tr><td>${esc(tilde(r.label))}</td><td class="n">${k(r.tokens)}</td><td class="bar">${bar(r.tokens, of)}</td></tr>`,
+        `<tr${rowAttrs(g.group, r.label, r.tokens)}><td>${disclosure(esc(tilde(r.label)))}</td><td class="n">${k(r.tokens)}</td><td class="bar">${bar(r.tokens, of)}</td></tr>`,
     )
     .join("");
   return `<details class="grp" open><summary>${esc(g.group)}<span>${k(g.tokens)} · ${pct(groupShare(g.tokens, b.recorded))}</span></summary><div class="tw"><table>${rows}</table></div></details>`;
@@ -114,7 +116,8 @@ export function breakdownHtml(b: Breakdown, row: StartupRow | null): string {
     )
     .join("");
   const framing = `<p class="foot"><b>Request framing</b> ${int(b.framing)} · total minus the sum of the pieces: message and tool-use wrapping.</p>`;
-  return `${head}${tiles(b)}${cards}${framing}${notSent(b)}`;
+  const showAll = `<p class="outbar"><button type="button" class="btn" data-show-all aria-expanded="false">Show all text</button></p><div data-out-all></div>`;
+  return `${head}${tiles(b)}${showAll}${cards}${framing}${notSent(b)}`;
 }
 
 type Phase =
@@ -153,6 +156,8 @@ export function mountPane(host: HTMLElement) {
   let run = 0;
   let rowSig = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let output: ReturnType<typeof mountOutput> | null = null;
+  let tips: ReturnType<typeof mountTips> | null = null;
 
   const paint = () => {
     if (key === null) {
@@ -162,6 +167,7 @@ export function mountPane(host: HTMLElement) {
     }
     host.classList.toggle("bd", phase.kind === "done");
     host.innerHTML = paneHtml(phase, row);
+    if (phase.kind === "done") void tips?.refresh();
   };
 
   async function fetchOnce(mine: number, k0: string) {
@@ -189,12 +195,24 @@ export function mountPane(host: HTMLElement) {
     clearTimeout(timer);
     const mine = ++run;
     phase = { kind: "loading" };
+    const [session, agent] = (key ?? "").split("/");
+    output = key === null ? null : mountOutput(host, session ?? "", agent || null);
+    tips?.stop();
+    tips = key === null ? null : mountTips(host, session ?? "", agent || null);
     paint();
     if (key !== null) void fetchOnce(mine, key);
   }
 
   host.addEventListener("click", (ev) => {
-    if ((ev.target as HTMLElement).closest("[data-retry]")) start();
+    const target = ev.target as HTMLElement;
+    if (target.closest("[data-retry]")) return start();
+    if (target.closest("[data-show-all]")) return void output?.showAll();
+    const row = target.closest("[data-row]");
+    if (row && target.closest("[aria-expanded]"))
+      void output?.toggleRow(
+        row.getAttribute("data-label") ?? "",
+        row.getAttribute("data-scope") ?? "",
+      );
   });
 
   return (next: string | null, nextRow: StartupRow | null) => {

@@ -72,6 +72,7 @@ beforeEach(() => {
   console.error = () => {};
   globalThis.fetch = ((url: string) =>
     new Promise<Answer>((answer, fail) => {
+      if (url.includes("startup/tips")) return;
       calls.push({ url: new URL(url, "http://x/"), answer, fail });
     })) as unknown as typeof fetch;
 });

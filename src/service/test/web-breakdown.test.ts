@@ -258,7 +258,9 @@ describe("ordering", () => {
       (m) => m[1] ?? m[2],
     );
     expect(cards).toEqual(["Instructions", "Listings", "Tool definitions"]);
-    const rows = [...html.matchAll(/lc-g lc-row"><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+    const rows = [...html.matchAll(/lc-g lc-row"[^>]*><span><button[^>]*>([^<]+)<\/button>/g)].map(
+      (m) => m[1],
+    );
     expect(rows).toEqual([
       "Skill listing",
       "Command listing",
