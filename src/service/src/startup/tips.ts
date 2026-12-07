@@ -17,7 +17,7 @@ export type TipView = Tip & {
   state: TipState;
   saving: number | null;
   apply: boolean;
-  locations?: { scope: Scope; applicable: boolean }[];
+  locations?: { scope: Scope | "plugin"; applicable: boolean }[];
   overriddenBy?: Scope;
 };
 

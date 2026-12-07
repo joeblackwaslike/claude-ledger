@@ -373,6 +373,45 @@ describe("hooks", () => {
     expect(t?.warning).toContain("every copy");
   });
 
+  test("marks a file with the same hook in two matcher groups as not applicable", () => {
+    const i = input({
+      pieces: hookPiece,
+      hooks: new Map([[label, record("echo hi")]]),
+      files: files({
+        user: {
+          values: {
+            hooks: [
+              { event: "SessionStart", matcher: "startup", command: "echo hi" },
+              { event: "SessionStart", matcher: "resume", command: "echo hi" },
+            ],
+          },
+        },
+      }),
+    });
+    const t = tip(i, "hook-remove-sessionstart-startup-hook-1");
+    expect(t?.locations).toEqual([{ scope: "user", applicable: false }]);
+    expect(t?.scopes).toEqual([]);
+    expect(t?.apply).toBe(false);
+  });
+
+  test("keeps the plugin as a non-applicable location beside a settings copy", () => {
+    const command = "echo hi";
+    const i = input({
+      pieces: hookPiece,
+      hooks: new Map([[label, record(command)]]),
+      pluginHooks: new Map([[`SessionStart\0${command}`, "tool@market"]]),
+      files: files({ user: { values: { hooks: [entry(command)] } } }),
+    });
+    const t = tip(i, "hook-remove-sessionstart-startup-hook-1");
+    expect(t?.locations).toEqual([
+      { scope: "user", applicable: true },
+      { scope: "plugin", applicable: false },
+    ]);
+    expect(t?.scopes).toEqual(["user"]);
+    expect(t?.warning).toContain("every copy");
+    expect(t?.warning).toContain("tool@market");
+  });
+
   test("has no Apply for a hook only in project settings.json", () => {
     const i = input({
       pieces: hookPiece,

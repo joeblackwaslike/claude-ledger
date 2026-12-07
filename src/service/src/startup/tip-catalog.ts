@@ -36,7 +36,7 @@ export type Candidate = {
   check?: { key: string; value?: unknown; valid?: (value: unknown) => boolean };
   atMost?: boolean;
   alsoDone?: unknown[];
-  locations?: { scope: Scope; applicable: boolean }[];
+  locations?: { scope: Scope | "plugin"; applicable: boolean }[];
 };
 
 const DOCS = "https://code.claude.com/docs/en";
@@ -529,11 +529,12 @@ export function hookEntryLocations(
   for (const scope of ["managed", "user", "local", "project"] as const) {
     const f = files.find((x) => x.scope === scope);
     const hooks = f?.state === "ok" && Array.isArray(f.values.hooks) ? f.values.hooks : [];
-    const found = hooks.some(
+    const copies = hooks.filter(
       (h: { event?: unknown; command?: unknown }) => h.event === event && h.command === command,
-    );
-    if (!found) continue;
-    const applicable = scope === "user" || (scope === "local" && !f?.symlink && !f?.parentSymlink);
+    ).length;
+    if (copies === 0) continue;
+    const applicable =
+      copies === 1 && (scope === "user" || (scope === "local" && !f?.symlink && !f?.parentSymlink));
     out.push({ scope, applicable });
   }
   return out;
@@ -548,9 +549,12 @@ function hookTips(input: CatalogInput): Candidate[] {
       unresolved.push(label);
       continue;
     }
-    const locations = hookEntryLocations(input.files, record.event, record.command);
+    const fileLocations = hookEntryLocations(input.files, record.event, record.command);
     const plugin = pluginOfHook(input.pluginHooks, record);
-    if (locations.length > 0) {
+    if (fileLocations.length > 0) {
+      const locations = plugin
+        ? [...fileLocations, { scope: "plugin" as const, applicable: false }]
+        : fileLocations;
       const scopes = locations.flatMap((l) =>
         l.applicable && (l.scope === "user" || l.scope === "local") ? [l.scope] : [],
       );
@@ -562,7 +566,11 @@ function hookTips(input: CatalogInput): Candidate[] {
             title: "Remove this hook",
             removes: "The output this hook adds at startup.",
             ...(locations.length > 1
-              ? { warning: "The row only goes away once every copy of the hook is removed." }
+              ? {
+                  warning: `The row only goes away once every copy of the hook is removed${
+                    plugin ? `, including the one declared by the plugin ${plugin}` : ""
+                  }.`,
+                }
               : {}),
           },
           {
