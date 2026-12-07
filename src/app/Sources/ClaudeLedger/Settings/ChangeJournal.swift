@@ -123,11 +123,11 @@ class ChangeJournal {
         let data = try encoder.encode(entries)
         let temp = directory.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
         guard fileManager.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw SettingsWriterError.ioFailure
+            throw SettingsWriter.failure("create-journal-temp")
         }
         do {
             try SettingsWriter.synchronize(temp)
-            guard rename(temp.path, url.path) == 0 else { throw SettingsWriterError.ioFailure }
+            guard rename(temp.path, url.path) == 0 else { throw SettingsWriter.failure("rename-journal") }
         } catch {
             try? fileManager.removeItem(at: temp)
             throw error

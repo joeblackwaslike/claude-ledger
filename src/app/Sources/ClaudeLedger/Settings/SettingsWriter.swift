@@ -10,7 +10,7 @@ enum SettingsWriterError: Error, Equatable {
     case undoRefused(current: JSONValue?, recorded: JSONValue?)
     case danglingSymlink
     case undoUnavailable
-    case ioFailure
+    case ioFailure(operation: String, errno: Int32)
 }
 
 struct SettingsWriter {
@@ -24,6 +24,10 @@ struct SettingsWriter {
         self.backupDir = backupDir
         self.journal = journal
         self.fileManager = fileManager
+    }
+
+    static func failure(_ operation: String) -> SettingsWriterError {
+        .ioFailure(operation: operation, errno: errno)
     }
 
     static func synchronize(_ file: URL) throws {
@@ -143,7 +147,7 @@ struct SettingsWriter {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let temp = directory.appendingPathComponent(".\(file.lastPathComponent).\(UUID().uuidString).tmp")
         guard fileManager.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw SettingsWriterError.ioFailure
+            throw Self.failure("create-temp")
         }
         do {
             if let existingMode { try fileManager.setAttributes([.posixPermissions: existingMode], ofItemAtPath: temp.path) }
@@ -151,7 +155,7 @@ struct SettingsWriter {
             guard fileManager.contents(atPath: file.path).map(Self.sha256Hex) == expectedHash else {
                 throw SettingsWriterError.hashMismatch
             }
-            guard rename(temp.path, file.path) == 0 else { throw SettingsWriterError.ioFailure }
+            guard rename(temp.path, file.path) == 0 else { throw Self.failure("rename") }
         } catch {
             try? fileManager.removeItem(at: temp)
             throw error
@@ -165,7 +169,7 @@ struct SettingsWriter {
         let stamp = String(format: "%020llu", UInt64(Date().timeIntervalSince1970 * 1_000_000))
         let backup = backupDir.appendingPathComponent(prefix + stamp + "-" + UUID().uuidString.prefix(4) + ".json")
         guard fileManager.createFile(atPath: backup.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw SettingsWriterError.ioFailure
+            throw Self.failure("create-backup")
         }
         let mine = try fileManager.contentsOfDirectory(atPath: backupDir.path).filter { $0.hasPrefix(prefix) }.sorted()
         for name in mine.dropLast(Self.backupsPerFile) {

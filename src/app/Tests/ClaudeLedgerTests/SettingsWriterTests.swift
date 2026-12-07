@@ -374,6 +374,20 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertGreaterThan(stubborn.refusals, 0)
     }
 
+    func testIoFailureNamesTheOperationAndErrnoButNoPath() throws {
+        let support = root.appendingPathComponent("support")
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        try fm.setAttributes([.posixPermissions: 0o500], ofItemAtPath: support.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: support.path) }
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        XCTAssertThrowsError(try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)) {
+            XCTAssertEqual($0 as? SettingsWriterError, .ioFailure(operation: "create-journal-temp", errno: EACCES))
+            XCTAssertFalse(String(describing: $0).contains(root.path))
+        }
+        XCTAssertEqual(try read(file), "{}")
+    }
+
     func testJournalFinishFailureStillReportsTheWrite() throws {
         let failing = FailingFinishJournal(url: root.appendingPathComponent("support2/j.json"))
         let writer = SettingsWriter(backupDir: backups, journal: failing)
@@ -388,7 +402,7 @@ final class SettingsWriterTests: XCTestCase {
 
 private final class FailingFinishJournal: ChangeJournal {
     override func finish(id: UUID) throws {
-        throw SettingsWriterError.ioFailure
+        throw SettingsWriterError.ioFailure(operation: "finish", errno: 0)
     }
 }
 
