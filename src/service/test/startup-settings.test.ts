@@ -152,6 +152,32 @@ describe("readSettings", () => {
     expect(u?.symlink).toBe(false);
   });
 
+  test("reports a symlink to a directory as invalid without reading it", async () => {
+    const target = join(dir, "a-directory");
+    mkdirSync(target);
+    symlinkSync(target, user());
+    const u = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(u?.state).toBe("invalid");
+    expect(u?.symlink).toBe(true);
+  });
+
+  test("reports a FIFO as invalid without hanging", async () => {
+    const made = Bun.spawnSync(["mkfifo", user()]);
+    if (made.exitCode !== 0) return;
+    const u = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(u?.state).toBe("invalid");
+  });
+
+  test("reports a settings file over 1 MiB as invalid and reads one at the cap", async () => {
+    writeFileSync(user(), `{"autoMemoryEnabled":false}${" ".repeat(1_048_576)}`);
+    const over = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(over?.state).toBe("invalid");
+    const body = '{"autoMemoryEnabled":false}';
+    writeFileSync(user(), body + " ".repeat(1_048_576 - body.length));
+    const atCap = (await readSettings(paths())).find((f) => f.scope === "user");
+    expect(atCap?.state).toBe("ok");
+  });
+
   test("flags a symlinked settings file", async () => {
     const real = join(dir, "real.json");
     put(real, { autoMemoryEnabled: false });

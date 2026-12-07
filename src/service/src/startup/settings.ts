@@ -118,6 +118,8 @@ function pick(parsed: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+const MAX_SETTINGS_BYTES = 1_048_576;
+
 async function isLink(path: string): Promise<boolean> {
   try {
     return (await lstat(path)).isSymbolicLink();
@@ -128,11 +130,12 @@ async function isLink(path: string): Promise<boolean> {
 
 async function readOne(scope: Scope, path: string): Promise<SettingsFile> {
   const [symlink, parentSymlink] = await Promise.all([isLink(path), isLink(dirname(path))]);
-  const mtimeMs = await stat(path).then(
-    (s) => s.mtimeMs,
-    () => null,
-  );
+  const info = await stat(path).catch(() => null);
+  const mtimeMs = info?.mtimeMs ?? null;
   const base = { scope, path, symlink, parentSymlink, mtimeMs, blocked: [] as string[] };
+  if (info && (!info.isFile() || info.size > MAX_SETTINGS_BYTES)) {
+    return { ...base, state: "invalid", values: {} };
+  }
   let text: string;
   try {
     text = await readFile(path, "utf8");
