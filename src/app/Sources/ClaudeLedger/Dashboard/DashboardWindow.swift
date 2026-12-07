@@ -9,7 +9,9 @@ final class DashboardWindowController {
     private(set) var window: NSWindow?
     private let makeWindow: @MainActor () -> NSWindow
 
-    init(makeWindow: @escaping @MainActor () -> NSWindow = { DashboardWindowController.makeWindow(webRoot: DashboardWindowController.bundledWebRoot) }) {
+    init(makeWindow: @escaping @MainActor () -> NSWindow = {
+        DashboardWindowController.makeWindow(webRoot: DashboardWindowController.bundledWebRoot, apply: ApplyController.live())
+    }) {
         self.makeWindow = makeWindow
     }
 
@@ -22,15 +24,26 @@ final class DashboardWindowController {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Tells the page its tips changed so it re-reads them; does nothing while the window was never opened.
+    func notifyTipsChanged() {
+        (window?.contentView as? WKWebView)?.evaluateJavaScript(ApplyController.refreshScript, completionHandler: nil)
+    }
+
     static var bundledWebRoot: URL {
         (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("web")
     }
 
     /// Builds the dashboard window around a web view serving `webRoot`; shows a notice instead when `index.html` is missing. The frame is saved and restored under `autosaveName`.
-    static func makeWindow(webRoot: URL, autosaveName: String = "Dashboard") -> NSWindow {
+    static func makeWindow(
+        webRoot: URL, autosaveName: String = "Dashboard", userContent: WKUserContentController? = nil, apply: ApplyController? = nil
+    ) -> NSWindow {
         let config = WKWebViewConfiguration()
+        let userContent = userContent ?? WKUserContentController()
+        config.userContentController = userContent
+        if let apply { userContent.add(apply, name: ApplyController.handlerName) }
         config.setURLSchemeHandler(LedgerSchemeHandler(webRoot: webRoot), forURLScheme: "ledger")
         let web = DashboardWebView(frame: .zero, configuration: config)
+        apply?.webView = web
         if FileManager.default.fileExists(atPath: webRoot.appendingPathComponent("index.html").path) {
             web.load(URLRequest(url: URL(string: "ledger://app/index.html")!))
         } else {

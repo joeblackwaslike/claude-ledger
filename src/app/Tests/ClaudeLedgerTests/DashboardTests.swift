@@ -126,6 +126,65 @@ final class DashboardTests: XCTestCase {
         XCTAssertEqual(decisions, [.allow, .cancel])
     }
 
+    private final class RecordingContent: WKUserContentController {
+        var added: [(handler: WKScriptMessageHandler, name: String)] = []
+
+        override func add(_ scriptMessageHandler: WKScriptMessageHandler, name: String) {
+            added.append((scriptMessageHandler, name))
+            super.add(scriptMessageHandler, name: name)
+        }
+    }
+
+    @MainActor
+    func testDashboardRegistersLedgerApplyHandler() throws {
+        _ = NSApplication.shared
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ql-dash-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let writer = SettingsWriter(backupDir: temp.appendingPathComponent("b"), journal: ChangeJournal(url: temp.appendingPathComponent("j.json")))
+        let apply = ApplyController(client: ServiceClient(socketPath: "/tmp/cl-none.sock"), writer: writer, configDir: temp, confirm: { _ in false })
+        let content = RecordingContent()
+        let window = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName(), userContent: content, apply: apply)
+        XCTAssertEqual(content.added.map(\.name), ["ledgerApply"])
+        XCTAssertTrue(content.added.first?.handler === apply)
+        let web = try XCTUnwrap(window.contentView as? WKWebView)
+        XCTAssertTrue(apply.webView === web)
+        XCTAssertTrue(web.configuration.userContentController === content)
+    }
+
+    private final class ScriptRecordingWebView: WKWebView {
+        var scripts: [String] = []
+
+        override func evaluateJavaScript(
+            _ javaScriptString: String, completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
+        ) {
+            scripts.append(javaScriptString)
+        }
+    }
+
+    @MainActor
+    func testNotifyTipsChangedRunsTheRefreshHookOnTheDashboardWebView() throws {
+        _ = NSApplication.shared
+        let web = ScriptRecordingWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = web
+        window.isReleasedWhenClosed = false
+        let controller = DashboardWindowController(makeWindow: { window })
+        controller.notifyTipsChanged()
+        XCTAssertEqual(web.scripts, [])
+        controller.show()
+        controller.notifyTipsChanged()
+        XCTAssertEqual(web.scripts, ["window.ledgerTipsChanged?.()"])
+        window.close()
+    }
+
+    @MainActor
+    func testDashboardWithoutAnApplyControllerRegistersNothing() {
+        _ = NSApplication.shared
+        let content = RecordingContent()
+        _ = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName(), userContent: content)
+        XCTAssertTrue(content.added.isEmpty)
+    }
+
     @MainActor
     func testDashboardWindowRestoresItsSavedFrame() {
         _ = NSApplication.shared

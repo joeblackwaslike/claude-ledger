@@ -15,6 +15,120 @@ struct LoginProvider {
     )
 }
 
+/// The settings-change journal as rows the Settings window can list and undo, newest first.
+@MainActor
+final class UndoModel: ObservableObject {
+    struct Row: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let file: String
+        let time: Date
+        let needsLook: Bool
+        let canUndo: Bool
+    }
+
+    @Published private(set) var rows: [Row] = []
+    @Published private(set) var errors: [UUID: String] = [:]
+
+    private let journal: ChangeJournal
+    private let writer: SettingsWriter
+    private let didChange: () -> Void
+
+    init(journal: ChangeJournal, writer: SettingsWriter, didChange: @escaping () -> Void = {}) {
+        self.journal = journal
+        self.writer = writer
+        self.didChange = didChange
+        reload()
+    }
+
+    static func live() -> UndoModel {
+        UndoModel(journal: ChangeStore.journal, writer: ChangeStore.writer, didChange: { DashboardWindowController.shared.notifyTipsChanged() })
+    }
+
+    func reload() {
+        rows = journal.entries.reversed().map {
+            Row(
+                id: $0.id, title: Self.title(of: $0.change), file: $0.file, time: $0.time,
+                needsLook: $0.state == .needsLook, canUndo: $0.state == .done && $0.inverse != nil
+            )
+        }
+    }
+
+    func undo(_ id: UUID) {
+        do {
+            try writer.undo(id: id)
+            errors[id] = nil
+            didChange()
+        } catch {
+            errors[id] = (error as? SettingsWriterError)?.userMessage ?? "Couldn't undo that change."
+            logger.error("settings undo failed")
+        }
+        reload()
+    }
+
+    func clear(_ id: UUID) {
+        do {
+            try journal.clearNeedsLook(id: id)
+            errors[id] = nil
+        } catch {
+            errors[id] = "Couldn't clear that entry."
+            logger.error("settings journal clear failed")
+        }
+        reload()
+    }
+
+    static func title(of change: SettingsChange) -> String {
+        switch change {
+        case .set(let path, let value): "Set \(path.joined(separator: ".")) to \(value.compact)"
+        case .append(let path, let value): "Added \(JSONValue.quote(value)) to \(path.joined(separator: "."))"
+        case .removeHook(let event, _): "Removed a \(event) hook"
+        case .restoreHook(let event, _, _): "Restored a \(event) hook"
+        case .unset(let path): "Cleared \(path.joined(separator: "."))"
+        case .removeEntry(let path, let value): "Removed \(JSONValue.quote(value)) from \(path.joined(separator: "."))"
+        }
+    }
+}
+
+struct UndoSection: View {
+    @ObservedObject var undo: UndoModel
+
+    var body: some View {
+        Section("Undo settings changes") {
+            if undo.rows.isEmpty {
+                Text("Nothing applied yet.").foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(undo.rows) { row in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(row.title)
+                                    Spacer()
+                                    Button("Undo") { undo.undo(row.id) }.disabled(!row.canUndo)
+                                }
+                                Text("\(row.file) \u{00B7} \(row.time.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                if row.needsLook {
+                                    HStack {
+                                        Text("Needs a look: the file didn't match what was expected after a crash or outside edit.")
+                                            .font(.caption).foregroundStyle(Theme.warn)
+                                        Spacer()
+                                        Button("Clear") { undo.clear(row.id) }
+                                    }
+                                }
+                                if let error = undo.errors[row.id] {
+                                    Text(error).font(.caption).foregroundStyle(Theme.warn)
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 220)
+            }
+        }
+    }
+}
+
 @MainActor
 final class SettingsModel: ObservableObject {
     @Published private(set) var startAtLogin: Bool
@@ -22,12 +136,14 @@ final class SettingsModel: ObservableObject {
 
     @Published private(set) var notifications: Authorization?
 
+    let undo: UndoModel?
     private let login: LoginProvider
     private let poster: NotificationPosting
 
-    init(login: LoginProvider = .live, poster: NotificationPosting = SystemNotificationPoster()) {
+    init(login: LoginProvider = .live, poster: NotificationPosting = SystemNotificationPoster(), undo: UndoModel? = nil) {
         self.login = login
         self.poster = poster
+        self.undo = undo
         startAtLogin = login.status() == .enabled
     }
 
@@ -49,6 +165,7 @@ final class SettingsModel: ObservableObject {
 
     func reload() {
         startAtLogin = login.status() == .enabled
+        undo?.reload()
     }
 }
 
@@ -104,6 +221,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            if let undo = settings.undo { UndoSection(undo: undo) }
             Section("About") {
                 LabeledContent("Version", value: version)
                 LabeledContent("Data folder") {
@@ -140,7 +258,12 @@ final class SettingsWindowController {
     static let shared = SettingsWindowController()
 
     private(set) var window: NSWindow?
-    let settings = SettingsModel()
+    private(set) lazy var settings = SettingsModel(undo: makeUndo())
+    private let makeUndo: @MainActor () -> UndoModel?
+
+    init(makeUndo: @escaping @MainActor () -> UndoModel? = { UndoModel.live() }) {
+        self.makeUndo = makeUndo
+    }
 
     /// Shows the Settings window, creating it on first call and reusing it afterwards, with the login status re-read each time.
     func show(model: Model) {
