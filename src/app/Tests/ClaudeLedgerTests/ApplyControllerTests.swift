@@ -46,12 +46,12 @@ final class ApplyControllerTests: XCTestCase {
     }
 
     private func controller(
-        plan: String, confirm: @escaping (ValidatedPlan) async -> SheetDecision
+        plan: String, writer shared: SettingsWriter? = nil, confirm: @escaping (ValidatedPlan) async -> SheetDecision
     ) throws -> ApplyController {
         let slow = try SlowServer(delay: 0, body: plan)
         server = slow
         let journal = ChangeJournal(url: root.appendingPathComponent("changes.json"))
-        let writer = SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: journal)
+        let writer = shared ?? SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: journal)
         return ApplyController(client: ServiceClient(socketPath: slow.path), writer: writer, configDir: configDir, confirm: confirm)
     }
 
@@ -137,6 +137,18 @@ final class ApplyControllerTests: XCTestCase {
         await send(apply)
         XCTAssertTrue(try text().contains("\"includeGitInstructions\": false"))
         XCTAssertEqual(web.scripts, ["window.ledgerTipsChanged?.()"])
+    }
+
+    func testTheLiveUndoListGainsTheNewChangeWithoutReloading() async throws {
+        let journal = ChangeJournal(url: root.appendingPathComponent("shared.json"))
+        let writer = SettingsWriter(backupDir: root.appendingPathComponent("backups"), journal: journal)
+        let model = UndoModel(journal: journal, writer: writer)
+        XCTAssertTrue(model.rows.isEmpty)
+        let apply = try controller(plan: try planJSON(), writer: writer) { _ in true }
+        await send(apply)
+        XCTAssertEqual(model.rows.map(\.title), ["Set includeGitInstructions to false"])
+        model.undo(model.rows[0].id)
+        XCTAssertEqual(model.rows.map(\.title), ["Cleared includeGitInstructions"])
     }
 
     func testACancelledConfirmStillRefreshesThePage() async throws {

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ServiceManagement
 import SwiftUI
 
@@ -33,12 +34,16 @@ final class UndoModel: ObservableObject {
     private let journal: ChangeJournal
     private let writer: SettingsWriter
     private let didChange: () -> Void
+    private var subscription: AnyCancellable?
 
     init(journal: ChangeJournal, writer: SettingsWriter, didChange: @escaping () -> Void = {}) {
         self.journal = journal
         self.writer = writer
         self.didChange = didChange
         reload()
+        subscription = journal.changes.sink { [weak self] in
+            MainActor.assumeIsolated { self?.reload() }
+        }
     }
 
     static func live() -> UndoModel {
