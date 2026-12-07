@@ -14,6 +14,16 @@ enum SettingsWriterError: Error, Equatable {
     case ioFailure(operation: String, errno: Int32)
 }
 
+@dynamicMemberLookup
+struct ApplyResult {
+    let entry: JournalEntry
+    let journalStale: Bool
+
+    subscript<Value>(dynamicMember keyPath: KeyPath<JournalEntry, Value>) -> Value {
+        entry[keyPath: keyPath]
+    }
+}
+
 struct SettingsWriter {
     enum Stage {
         case resolved
@@ -26,12 +36,20 @@ struct SettingsWriter {
     private let journal: ChangeJournal
     private let fileManager: FileManager
     private let onStage: (Stage) -> Void
+    private let log: (String) -> Void
 
-    init(backupDir: URL, journal: ChangeJournal, fileManager: FileManager = .default, onStage: @escaping (Stage) -> Void = { _ in }) {
+    init(
+        backupDir: URL,
+        journal: ChangeJournal,
+        fileManager: FileManager = .default,
+        onStage: @escaping (Stage) -> Void = { _ in },
+        log: @escaping (String) -> Void = { logger.error("\($0, privacy: .public)") }
+    ) {
         self.backupDir = backupDir
         self.journal = journal
         self.fileManager = fileManager
         self.onStage = onStage
+        self.log = log
     }
 
     static func readFile(atPath path: String) throws -> Data? {
@@ -80,12 +98,13 @@ struct SettingsWriter {
     }
 
     @discardableResult
-    func apply(_ change: SettingsChange, target: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
+    func apply(_ change: SettingsChange, target: URL, expectedHash: String?, allowSymlink: Bool) throws -> ApplyResult {
         let resolved = try resolve(target, allowSymlink: allowSymlink)
-        return try perform(change, at: resolved, expectedHash: expectedHash, allowSymlink: allowSymlink)
+        return try perform(change, at: resolved, expectedHash: expectedHash, allowSymlink: allowSymlink, operation: "apply")
     }
 
-    func undo(id: UUID) throws {
+    @discardableResult
+    func undo(id: UUID) throws -> ApplyResult {
         guard let entry = journal.entries.first(where: { $0.id == id }), entry.state == .done, let inverse = entry.inverse else {
             throw SettingsWriterError.undoUnavailable
         }
@@ -93,8 +112,14 @@ struct SettingsWriter {
         guard let data = try Self.readFile(atPath: file.path) else { throw SettingsWriterError.hashMismatch }
         let decoded = try decode(data)
         try verifyUndoable(entry.change, in: decoded.body)
-        try perform(inverse, at: file, expectedHash: Self.sha256Hex(data), allowSymlink: entry.allowSymlink)
-        try? journal.discard(id: entry.id)
+        let result = try perform(inverse, at: file, expectedHash: Self.sha256Hex(data), allowSymlink: entry.allowSymlink, operation: "undo")
+        do {
+            try journal.discard(id: entry.id)
+        } catch {
+            log("settings journal stale after undo")
+            return ApplyResult(entry: result.entry, journalStale: true)
+        }
+        return result
     }
 
     private func verifyUndoable(_ change: SettingsChange, in text: String) throws {
@@ -161,7 +186,7 @@ struct SettingsWriter {
     }
 
     @discardableResult
-    private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool) throws -> JournalEntry {
+    private func perform(_ change: SettingsChange, at file: URL, expectedHash: String?, allowSymlink: Bool, operation: String) throws -> ApplyResult {
         onStage(.resolved)
         try journal.requireAvailable()
         let original = try Self.readFile(atPath: file.path)
@@ -194,9 +219,10 @@ struct SettingsWriter {
         do {
             try journal.finish(id: entry.id)
         } catch {
-            return entry
+            log("settings journal stale after \(operation)")
+            return ApplyResult(entry: entry, journalStale: true)
         }
-        return journal.entries.first { $0.id == entry.id } ?? entry
+        return ApplyResult(entry: journal.entries.first { $0.id == entry.id } ?? entry, journalStale: false)
     }
 
     private func replace(_ file: URL, with data: Data, expectedHash: String?) throws {

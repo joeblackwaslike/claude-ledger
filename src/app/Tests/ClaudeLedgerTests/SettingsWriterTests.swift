@@ -547,15 +547,40 @@ final class SettingsWriterTests: XCTestCase {
         XCTAssertEqual(try read(file), "{}")
     }
 
-    func testJournalFinishFailureStillReportsTheWrite() throws {
+    func testJournalFinishFailureStillReportsTheWriteAndFlagsTheJournalStale() throws {
         let failing = FailingFinishJournal(url: root.appendingPathComponent("support2/j.json"))
-        let writer = SettingsWriter(backupDir: backups, journal: failing)
+        var lines: [String] = []
+        let writer = SettingsWriter(backupDir: backups, journal: failing, log: { lines.append($0) })
         let file = root.appendingPathComponent("settings.json")
         try write("{}", to: file)
-        let entry = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
-        XCTAssertEqual(entry.state, .pending)
+        let result = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertTrue(result.journalStale)
+        XCTAssertEqual(result.state, .pending)
         XCTAssertEqual(try read(file), "{\n  \"b\": 2\n}")
         XCTAssertEqual(failing.entries.map(\.state), [.pending])
+        XCTAssertEqual(lines, ["settings journal stale after apply"])
+    }
+
+    func testUndoStillSucceedsAndFlagsTheJournalStaleWhenDiscardFails() throws {
+        let failing = FailingDiscardJournal(url: root.appendingPathComponent("support3/j.json"))
+        var lines: [String] = []
+        let writer = SettingsWriter(backupDir: backups, journal: failing, log: { lines.append($0) })
+        let file = root.appendingPathComponent("settings.json")
+        try write("{}", to: file)
+        let applied = try writer.apply(setB, target: file, expectedHash: try hash(file), allowSymlink: false)
+        XCTAssertFalse(applied.journalStale)
+        let undone = try writer.undo(id: applied.id)
+        XCTAssertTrue(undone.journalStale)
+        XCTAssertEqual(try read(file), "{}")
+        XCTAssertEqual(lines, ["settings journal stale after undo"])
+        XCTAssertFalse(lines.joined().contains(root.path))
+    }
+
+}
+
+private final class FailingDiscardJournal: ChangeJournal {
+    override func discard(id: UUID) throws {
+        throw SettingsWriterError.ioFailure(operation: "discard", errno: 0)
     }
 }
 
