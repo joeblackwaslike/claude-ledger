@@ -186,6 +186,20 @@ final class ApplyControllerTests: XCTestCase {
         XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: settings.path), a.path)
     }
 
+    func testAnUnreadableFileShowsAReadErrorNotAnEmptyPreviewOrAChangedMessage() async throws {
+        let plan = try planJSON()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: settings.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: settings.path) }
+        var asked = false
+        let apply = try controller(plan: plan) { _ in asked = true; return true }
+        var messages: [String] = []
+        apply.showMessage = { messages.append($0) }
+        await send(apply)
+        XCTAssertFalse(asked)
+        XCTAssertEqual(messages, ["Couldn't read the settings file. Check that Claude Ledger is allowed to read it."])
+        XCTAssertFalse(messages.joined().contains(root.path))
+    }
+
     func testACancelledConfirmStillRefreshesThePage() async throws {
         let apply = try controller(plan: try planJSON()) { _ in false }
         let web = RecordingWebView(frame: .zero, configuration: WKWebViewConfiguration())

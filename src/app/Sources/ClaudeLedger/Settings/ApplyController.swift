@@ -212,7 +212,8 @@ extension SettingsWriterError {
         case .danglingSymlink: "The settings file is a symlink that points nowhere."
         case .undoUnavailable: "This change can't be undone any more."
         case .journalUnavailable: "The change record couldn't be read, so nothing was written."
-        case .ioFailure: "Couldn't write the settings file."
+        case .ioFailure(let operation, _):
+            operation == "read" ? "Couldn't read the settings file. Check that Claude Ledger is allowed to read it." : "Couldn't write the settings file."
         }
     }
 }
@@ -258,7 +259,7 @@ extension ValidatedPlan {
     /// Replaces the service's before and after with values worked out here from the file's current bytes, which must still match the plan's hash.
     func previewedFromFile() throws -> ValidatedPlan {
         let file = resolvedFile
-        let data = FileManager.default.contents(atPath: file.path)
+        let data = try SettingsWriter.readFile(atPath: file.path)
         guard data.map(SettingsWriter.sha256Hex) == fileHash else { throw SettingsWriterError.hashMismatch }
         let full = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
         let text = full.hasPrefix("\u{FEFF}") ? String(full.unicodeScalars.dropFirst()) : full
