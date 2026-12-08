@@ -151,18 +151,15 @@ final class TitleImageTests: XCTestCase {
 
     func testCalendarTabsSitAtTheTopLeftAndRightNotTheMiddle() throws {
         let image = TitleImage.render(title(.red))
-        let rep = try bitmap(image)
-        for y in [5.0, 5.2, 5.5] as [CGFloat] {
+        let rep = try rasterize(image, scale: 8)
+        for y in [2.0, 5.0, 5.5] as [CGFloat] {
             XCTAssertTrue(ink(rep, image, x: 8, y: y), "x=8 y=\(y)")
             XCTAssertTrue(ink(rep, image, x: 16, y: y), "x=16 y=\(y)")
             XCTAssertFalse(ink(rep, image, x: 12, y: y), "x=12 y=\(y)")
         }
     }
 
-    private func iconInkRows(_ window: Title.Window) throws -> ClosedRange<Int> {
-        let t = Title(text: "x", window: window, leftPct: 8, level: .red, badge: 0)
-        let image = TitleImage.render(t)
-        let scale: CGFloat = 4
+    private func rasterize(_ image: NSImage, scale: CGFloat) throws -> NSBitmapImageRep {
         let rep = try XCTUnwrap(NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * scale), pixelsHigh: Int(image.size.height * scale),
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -172,18 +169,31 @@ final class TitleImageTests: XCTestCase {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         image.draw(in: NSRect(origin: .zero, size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)))
         NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    private func iconInkRows(_ window: Title.Window, scale: CGFloat) throws -> (rows: ClosedRange<Int>, expected: ClosedRange<CGFloat>) {
+        let t = Title(text: "x", window: window, leftPct: 8, level: .red, badge: 0)
+        let image = TitleImage.render(t)
+        let rep = try rasterize(image, scale: scale)
         let columns = Int(TitleImage.iconHeight * scale)
         let rows = (0..<rep.pixelsHigh).filter { y in
             (0..<columns).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }
         }
-        return try XCTUnwrap(rows.first)...XCTUnwrap(rows.last)
+        let unit = TitleImage.iconHeight / 24 * scale
+        let top = (image.size.height - TitleImage.iconBottom - TitleImage.iconHeight) * scale
+        return (try XCTUnwrap(rows.first)...XCTUnwrap(rows.last), (top + 1.5 * unit)...(top + 22.5 * unit))
     }
 
     func testBothIconsShareTheSameInkTopAndBottom() throws {
-        let week = try iconInkRows(.week)
-        let clock = try iconInkRows(.fiveHour)
-        XCTAssertLessThanOrEqual(abs(week.lowerBound - clock.lowerBound), 2, "\(week) \(clock)")
-        XCTAssertLessThanOrEqual(abs(week.upperBound - clock.upperBound), 2, "\(week) \(clock)")
+        let week = try iconInkRows(.week, scale: 8)
+        let clock = try iconInkRows(.fiveHour, scale: 8)
+        XCTAssertLessThanOrEqual(abs(week.rows.lowerBound - clock.rows.lowerBound), 1, "\(week.rows) \(clock.rows)")
+        XCTAssertLessThanOrEqual(abs(week.rows.upperBound - clock.rows.upperBound), 1, "\(week.rows) \(clock.rows)")
+        for icon in [week, clock] {
+            XCTAssertEqual(CGFloat(icon.rows.lowerBound), icon.expected.lowerBound, accuracy: 1, "\(icon.rows) \(icon.expected)")
+            XCTAssertEqual(CGFloat(icon.rows.upperBound + 1), icon.expected.upperBound, accuracy: 1, "\(icon.rows) \(icon.expected)")
+        }
     }
 
     func testClockHandPointsDownAndRight() throws {
