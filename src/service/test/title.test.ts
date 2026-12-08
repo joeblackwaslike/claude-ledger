@@ -32,7 +32,7 @@ describe("menuTitle", () => {
         weekly: { usedPct: 83, resetsAt: inHours(100) },
       }),
     );
-    expect(t.text).toBe("wk 17%");
+    expect(t.text).toBe("wk 17% · 5h 32%");
     expect(t.window).toBe("wk");
   });
 
@@ -43,7 +43,7 @@ describe("menuTitle", () => {
         weekly: { usedPct: 50, resetsAt: inHours(100) },
       }),
     );
-    expect(t.text).toBe("5h 10%");
+    expect(t.text).toBe("5h 10% · wk 50%");
     expect(t.level).toBe("amber");
   });
 
@@ -54,7 +54,7 @@ describe("menuTitle", () => {
         weekly: { usedPct: 70, resetsAt: inHours(100) },
       }),
     );
-    expect(t.text).toBe("5h 30%");
+    expect(t.text).toBe("5h 30% · wk 30%");
   });
 
   test.each([
@@ -142,12 +142,11 @@ describe("menuTitle", () => {
       });
     });
 
-    test("shows only the least-left window when the other has plenty left", () => {
+    test("shows both windows even when the other has plenty left", () => {
       const t = both(40, 89);
-      expect(t.text).toBe("wk 11%");
-      expect(t.second).toBeUndefined();
-      expect("second" in t).toBe(false);
-      expect("primaryText" in t).toBe(false);
+      expect(t.text).toBe("wk 11% · 5h 60%");
+      expect(t.primaryText).toBe("wk 11%");
+      expect(t.second).toEqual({ window: "5h", leftPct: 60, level: "normal", text: "5h 60%" });
     });
 
     test("five-hour first when it has the least left, each part keeps its own level", () => {
@@ -158,14 +157,16 @@ describe("menuTitle", () => {
       expect(t.second).toEqual({ window: "wk", leftPct: 20, level: "amber", text: "wk 20%" });
     });
 
-    test("the other window at exactly 25% left is not shown", () => {
-      expect(both(75, 89).text).toBe("wk 11%");
-      expect(both(75.1, 89).text).toBe("wk 11% · 5h 24%");
+    test("the other window at exactly 25% left is still shown, as normal", () => {
+      expect(both(75, 89).second?.level).toBe("normal");
+      expect(both(75.1, 89).second?.level).toBe("amber");
     });
 
     test("an unknown window gives a single part", () => {
       expect(both(null, 89).text).toBe("wk 11%");
       expect(both(92, null).text).toBe("5h 8%");
+      expect(both(null, 89).second).toBeUndefined();
+      expect("primaryText" in both(92, null)).toBe(false);
     });
 
     test("on a tie the five-hour window leads", () => {
@@ -212,7 +213,7 @@ describe("menuTitle", () => {
         weekly: { usedPct: 85, resetsAt: inHours(100) },
       });
       const t = titleAt(fresh, { fiveHour: reading(99, 1, 2), weekly: reading(10, 1, 100) }, NOW);
-      expect(t.text).toBe("wk 15%");
+      expect(t.primaryText).toBe("wk 15%");
     });
 
     test("a meter sample whose reset has passed is ignored", () => {
@@ -257,7 +258,7 @@ describe("menuTitle", () => {
     test("a meter reading with no reset time expires with the sample staleness cap", () => {
       const meters = (ageH: number) => ({ fiveHour: reading(99, ageH, null), weekly: null });
       const base = snap({ weekly: { usedPct: 50, resetsAt: inHours(100) }, fetchedAt: null });
-      expect(titleAt(base, meters(0.4), NOW).text).toBe("5h 1%");
+      expect(titleAt(base, meters(0.4), NOW).primaryText).toBe("5h 1%");
       expect(titleAt(base, meters(0.6), NOW).text).toBe("wk 50%");
     });
   });

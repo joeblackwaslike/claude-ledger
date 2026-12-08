@@ -264,7 +264,7 @@ describe("apiHandler", () => {
       },
     ]);
     const body = (await (await call("/status")).json()) as { title: { text: string } };
-    expect(body.title.text).toBe("5h 1%");
+    expect(body.title.text).toStartWith("5h 1%");
   });
 
   test("a newest meter sample with no reset time is not judged by an older passed reset", async () => {
@@ -297,7 +297,7 @@ describe("apiHandler", () => {
     };
     expect(body.as_of).toBe(NOW.toISOString());
     expect(body.quota.state).toBe("ok");
-    expect(body.title.text).toMatch(/^(5h|wk) \d+%$/);
+    expect(body.title.text).toMatch(/^(5h|wk) \d+%(?: · (5h|wk) \d+%)?$/);
   });
 
   test("refresh returns 202 then 429 within 60 seconds", async () => {
