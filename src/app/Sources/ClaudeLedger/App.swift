@@ -6,6 +6,7 @@ struct ClaudeLedgerApp: App {
 
     init() {
         NotificationPresenter.install()
+        ChangeStore.reconcileAtLaunch()
     }
 
     var body: some Scene {

@@ -108,8 +108,13 @@ final class DashboardTests: XCTestCase {
 
     private final class StubAction: WKNavigationAction {
         let target: URLRequest
-        init(_ url: String) { target = URLRequest(url: URL(string: url)!) }
+        let type: WKNavigationType
+        init(_ url: String, type: WKNavigationType = .other) {
+            target = URLRequest(url: URL(string: url)!)
+            self.type = type
+        }
         override var request: URLRequest { target }
+        override var navigationType: WKNavigationType { type }
     }
 
     @MainActor
@@ -124,6 +129,128 @@ final class DashboardTests: XCTestCase {
             web?.webView(web!, decidePolicyFor: StubAction(url)) { decisions.append($0) }
         }
         XCTAssertEqual(decisions, [.allow, .cancel])
+    }
+
+    @MainActor
+    private func dashboardWeb() throws -> (web: DashboardWebView, opened: () -> [URL]) {
+        _ = NSApplication.shared
+        let window = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName())
+        let web = try XCTUnwrap(window.contentView as? DashboardWebView)
+        var opened: [URL] = []
+        web.openExternal = { opened.append($0) }
+        return (web, { opened })
+    }
+
+    @MainActor
+    private func decide(_ web: DashboardWebView, _ action: StubAction) -> WKNavigationActionPolicy {
+        var decision: WKNavigationActionPolicy?
+        web.webView(web, decidePolicyFor: action) { decision = $0 }
+        return decision ?? .allow
+    }
+
+    @MainActor
+    func testClickedDocsLinkOpensInTheBrowserAndStaysOutOfTheWebView() throws {
+        let (web, opened) = try dashboardWeb()
+        let url = "https://code.claude.com/docs/en/settings"
+        XCTAssertEqual(decide(web, StubAction(url, type: .linkActivated)), .cancel)
+        XCTAssertEqual(opened(), [URL(string: url)!])
+    }
+
+    @MainActor
+    func testOtherHostsAreCancelledAndNeverOpened() throws {
+        let (web, opened) = try dashboardWeb()
+        for url in [
+            "https://evil.example", "https://code.claude.com.evil.example/docs", "https://evilcode.claude.com/",
+            "http://code.claude.com/docs", "https://code.claude.com:8443/docs",
+        ] {
+            XCTAssertEqual(decide(web, StubAction(url, type: .linkActivated)), .cancel, url)
+        }
+        XCTAssertEqual(opened(), [])
+    }
+
+    @MainActor
+    func testADocsNavigationTheUserDidNotClickIsCancelledNotOpened() throws {
+        let (web, opened) = try dashboardWeb()
+        XCTAssertEqual(decide(web, StubAction("https://code.claude.com/docs", type: .other)), .cancel)
+        XCTAssertEqual(opened(), [])
+    }
+
+    @MainActor
+    func testLedgerNavigationIsStillAllowed() throws {
+        let (web, opened) = try dashboardWeb()
+        XCTAssertEqual(decide(web, StubAction("ledger://app", type: .linkActivated)), .allow)
+        XCTAssertEqual(opened(), [])
+    }
+
+    @MainActor
+    func testTargetBlankDocsLinkOpensInTheBrowserWithoutANewWebView() throws {
+        let (web, opened) = try dashboardWeb()
+        XCTAssertTrue(web.uiDelegate === web)
+        let docs = StubAction("https://code.claude.com/docs/en/settings", type: .linkActivated)
+        let made = web.webView(web, createWebViewWith: WKWebViewConfiguration(), for: docs, windowFeatures: WKWindowFeatures())
+        XCTAssertNil(made)
+        let other = StubAction("https://evil.example", type: .linkActivated)
+        XCTAssertNil(web.webView(web, createWebViewWith: WKWebViewConfiguration(), for: other, windowFeatures: WKWindowFeatures()))
+        XCTAssertEqual(opened(), [URL(string: "https://code.claude.com/docs/en/settings")!])
+    }
+
+    private final class RecordingContent: WKUserContentController {
+        var added: [(handler: WKScriptMessageHandler, name: String)] = []
+
+        override func add(_ scriptMessageHandler: WKScriptMessageHandler, name: String) {
+            added.append((scriptMessageHandler, name))
+            super.add(scriptMessageHandler, name: name)
+        }
+    }
+
+    @MainActor
+    func testDashboardRegistersLedgerApplyHandler() throws {
+        _ = NSApplication.shared
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ql-dash-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let writer = SettingsWriter(backupDir: temp.appendingPathComponent("b"), journal: ChangeJournal(url: temp.appendingPathComponent("j.json")))
+        let apply = ApplyController(client: ServiceClient(socketPath: "/tmp/cl-none.sock"), writer: writer, configDir: temp, confirm: { _ in false })
+        let content = RecordingContent()
+        let window = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName(), userContent: content, apply: apply)
+        XCTAssertEqual(content.added.map(\.name), ["ledgerApply"])
+        XCTAssertTrue(content.added.first?.handler === apply)
+        let web = try XCTUnwrap(window.contentView as? WKWebView)
+        XCTAssertTrue(apply.webView === web)
+        XCTAssertTrue(web.configuration.userContentController === content)
+    }
+
+    private final class ScriptRecordingWebView: WKWebView {
+        var scripts: [String] = []
+
+        override func evaluateJavaScript(
+            _ javaScriptString: String, completionHandler: (@MainActor @Sendable (Any?, (any Error)?) -> Void)? = nil
+        ) {
+            scripts.append(javaScriptString)
+        }
+    }
+
+    @MainActor
+    func testNotifyTipsChangedRunsTheRefreshHookOnTheDashboardWebView() throws {
+        _ = NSApplication.shared
+        let web = ScriptRecordingWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = web
+        window.isReleasedWhenClosed = false
+        let controller = DashboardWindowController(makeWindow: { window })
+        controller.notifyTipsChanged()
+        XCTAssertEqual(web.scripts, [])
+        controller.show()
+        controller.notifyTipsChanged()
+        XCTAssertEqual(web.scripts, ["window.ledgerTipsChanged?.()"])
+        window.close()
+    }
+
+    @MainActor
+    func testDashboardWithoutAnApplyControllerRegistersNothing() {
+        _ = NSApplication.shared
+        let content = RecordingContent()
+        _ = DashboardWindowController.makeWindow(webRoot: root, autosaveName: uniqueFrameName(), userContent: content)
+        XCTAssertTrue(content.added.isEmpty)
     }
 
     @MainActor

@@ -43,6 +43,17 @@ final class SettingsTests: XCTestCase {
         XCTAssertNil(SettingsWindowController.shared.window)
     }
 
+    @MainActor
+    func testTheUndoModelIsBuiltOnFirstUseNotWhenTheControllerIsCreated() {
+        var built = 0
+        let controller = SettingsWindowController(makeUndo: { built += 1; return nil })
+        XCTAssertEqual(built, 0)
+        XCTAssertNil(controller.window)
+        _ = controller.settings
+        _ = controller.settings
+        XCTAssertEqual(built, 1)
+    }
+
     func testSettingsWindowOpensTallEnoughToShowItsSections() {
         let poster = FakePoster(state: .authorized)
         let model = Model(client: ServiceClient(socketPath: "/nonexistent/ledger.sock"), poster: poster)

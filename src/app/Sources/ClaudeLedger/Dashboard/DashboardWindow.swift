@@ -9,7 +9,9 @@ final class DashboardWindowController {
     private(set) var window: NSWindow?
     private let makeWindow: @MainActor () -> NSWindow
 
-    init(makeWindow: @escaping @MainActor () -> NSWindow = { DashboardWindowController.makeWindow(webRoot: DashboardWindowController.bundledWebRoot) }) {
+    init(makeWindow: @escaping @MainActor () -> NSWindow = {
+        DashboardWindowController.makeWindow(webRoot: DashboardWindowController.bundledWebRoot, apply: ApplyController.live())
+    }) {
         self.makeWindow = makeWindow
     }
 
@@ -22,15 +24,26 @@ final class DashboardWindowController {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Tells the page its tips changed so it re-reads them; does nothing while the window was never opened.
+    func notifyTipsChanged() {
+        (window?.contentView as? WKWebView)?.evaluateJavaScript(ApplyController.refreshScript, completionHandler: nil)
+    }
+
     static var bundledWebRoot: URL {
         (Bundle.main.resourceURL ?? URL(fileURLWithPath: ".")).appendingPathComponent("web")
     }
 
     /// Builds the dashboard window around a web view serving `webRoot`; shows a notice instead when `index.html` is missing. The frame is saved and restored under `autosaveName`.
-    static func makeWindow(webRoot: URL, autosaveName: String = "Dashboard") -> NSWindow {
+    static func makeWindow(
+        webRoot: URL, autosaveName: String = "Dashboard", userContent: WKUserContentController? = nil, apply: ApplyController? = nil
+    ) -> NSWindow {
         let config = WKWebViewConfiguration()
+        let userContent = userContent ?? WKUserContentController()
+        config.userContentController = userContent
+        if let apply { userContent.add(apply, name: ApplyController.handlerName) }
         config.setURLSchemeHandler(LedgerSchemeHandler(webRoot: webRoot), forURLScheme: "ledger")
         let web = DashboardWebView(frame: .zero, configuration: config)
+        apply?.webView = web
         if FileManager.default.fileExists(atPath: webRoot.appendingPathComponent("index.html").path) {
             web.load(URLRequest(url: URL(string: "ledger://app/index.html")!))
         } else {
@@ -50,11 +63,15 @@ final class DashboardWindowController {
     }
 }
 
-/// A web view that refuses to leave the `ledger` scheme: links and redirects to http(s) are cancelled.
-final class DashboardWebView: WKWebView, WKNavigationDelegate {
+/// A web view that refuses to leave the `ledger` scheme: links and redirects to http(s) are cancelled, except a clicked link to the Claude Code docs, which opens in the default browser.
+final class DashboardWebView: WKWebView, WKNavigationDelegate, WKUIDelegate {
+    /// Opens a URL outside the app; replaced in tests so no browser launches.
+    var openExternal: (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
+
     override init(frame: CGRect, configuration: WKWebViewConfiguration) {
         super.init(frame: frame, configuration: configuration)
         navigationDelegate = self
+        uiDelegate = self
     }
 
     @available(*, unavailable)
@@ -66,10 +83,31 @@ final class DashboardWebView: WKWebView, WKNavigationDelegate {
         return scheme == "ledger" || scheme == "about"
     }
 
+    /// Whether `url` is an https page on exactly `code.claude.com`, the only host the dashboard hands to the browser.
+    static func isClaudeCodeDocs(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", url.host == "code.claude.com", url.port == nil else { return false }
+        return url.user == nil && url.password == nil
+    }
+
+    private func openIfClickedDocsLink(_ action: WKNavigationAction) {
+        guard action.navigationType == .linkActivated, let url = action.request.url, Self.isClaudeCodeDocs(url) else { return }
+        openExternal(url)
+    }
+
     func webView(
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-        decisionHandler(Self.allowsNavigation(to: navigationAction.request.url) ? .allow : .cancel)
+        if Self.allowsNavigation(to: navigationAction.request.url) { return decisionHandler(.allow) }
+        openIfClickedDocsLink(navigationAction)
+        decisionHandler(.cancel)
+    }
+
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        openIfClickedDocsLink(navigationAction)
+        return nil
     }
 }

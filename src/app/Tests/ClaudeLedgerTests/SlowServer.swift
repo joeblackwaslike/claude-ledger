@@ -31,7 +31,7 @@ final class SlowServer {
     }
 
     /// With `failPosts`, every POST is answered with a 500; `status` and `contentType` set the status and type of every other reply.
-    init(delay: TimeInterval, body: String, failPosts: Bool = false, status: Int = 200, contentType: String = "application/json") throws {
+    init(delay: TimeInterval, body: String, failPosts: Bool = false, status: Int = 200, contentType: String = "application/json", route: ((String) -> String)? = nil) throws {
         unlink(path)
         fd = socket(AF_UNIX, SOCK_STREAM, 0)
         var addr = sockaddr_un()
@@ -43,7 +43,10 @@ final class SlowServer {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard bound == 0, listen(fd, 8) == 0 else { throw NSError(domain: "SlowServer", code: Int(errno)) }
-        let reply = "HTTP/1.1 \(status) Status\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        func build(_ body: String) -> String {
+            "HTTP/1.1 \(status) Status\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+        }
+        let reply = build(body)
         let failure = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
         let listener = fd
         Thread.detachNewThread { [self] in
@@ -67,8 +70,10 @@ final class SlowServer {
                         continue
                     }
                 }
-                let isPost = String(decoding: buf.prefix(max(0, count)), as: UTF8.self).hasPrefix("POST")
-                _ = (failPosts && isPost ? failure : reply).withCString { write(client, $0, strlen($0)) }
+                let head = String(decoding: buf.prefix(max(0, count)), as: UTF8.self)
+                let isPost = head.hasPrefix("POST")
+                let routed = route.map { build($0(head)) } ?? reply
+                _ = (failPosts && isPost ? failure : routed).withCString { write(client, $0, strlen($0)) }
                 close(client)
             }
         }

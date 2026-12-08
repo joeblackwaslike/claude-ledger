@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 enum JournalState: String, Codable {
@@ -28,6 +29,7 @@ class ChangeJournal {
     private(set) var entries: [JournalEntry] = []
     private(set) var loadFailure: SettingsWriterError?
     private(set) var recoveredFromCorruption = false
+    let changes = PassthroughSubject<Void, Never>()
 
     init(url: URL, fileManager: FileManager = .default) {
         self.url = url
@@ -163,5 +165,6 @@ class ChangeJournal {
             try? fileManager.removeItem(at: temp)
             throw error
         }
+        changes.send()
     }
 }

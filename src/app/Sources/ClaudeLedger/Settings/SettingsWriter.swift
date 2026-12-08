@@ -52,6 +52,8 @@ struct SettingsWriter {
         self.log = log
     }
 
+    var backupFolderName: String { backupDir.lastPathComponent }
+
     private struct Snapshot {
         let data: Data
         let mode: mode_t
