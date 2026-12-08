@@ -26,8 +26,9 @@ function freshest(
   nowMs: number,
 ): Pick<Window, "usedPct"> | null {
   const live = meter && (meter.resetsAt === null || meter.resetsAt * 1000 > nowMs) ? meter : null;
-  if (live && (!polled || fetchedMs === null || live.atMs > fetchedMs)) return live;
-  return polled;
+  const polledLive = polled && polled.resetsAt * 1000 > nowMs ? polled : null;
+  if (live && (!polledLive || fetchedMs === null || live.atMs > fetchedMs)) return live;
+  return polledLive;
 }
 
 function candidate(label: "5h" | "wk", w: Pick<Window, "usedPct"> | null): Candidate | null {
@@ -53,7 +54,7 @@ const textOnly = (text: string): Title => ({
 
 /**
  * Builds the menu bar title. Per window, the newer of the poller snapshot and the ledger's
- * meter reading wins; a meter reading whose reset time has passed is ignored.
+ * meter reading wins; a reading whose reset time has passed counts as unknown.
  */
 export function menuTitle(
   s: QuotaSnapshot,
