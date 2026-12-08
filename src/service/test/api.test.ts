@@ -249,6 +249,42 @@ describe("apiHandler", () => {
     expect(await r.json()).toEqual({ ok: true, version: "9.9.9" });
   });
 
+  test("the title uses a newer statusline meter sample over a stale poll", async () => {
+    const { call, ledger, advance } = rig();
+    await call("/quota/refresh", "POST");
+    advance(HOUR);
+    ledger.insertMeter([
+      {
+        ts: new Date(NOW.getTime() + 0.5 * HOUR).toISOString().slice(0, 19),
+        source: "statusline",
+        window: "5h",
+        utilization: 0.99,
+        resetsAt: Math.round((NOW.getTime() + 2 * HOUR) / 1000),
+        status: null,
+      },
+    ]);
+    const body = (await (await call("/status")).json()) as { title: { text: string } };
+    expect(body.title.text).toBe("5h 1%");
+  });
+
+  test("a newest meter sample with no reset time is not judged by an older passed reset", async () => {
+    const { call, ledger } = rig();
+    const row = (ageMs: number, resetsAt: number | null) => ({
+      ts: ago(ageMs).slice(0, 19),
+      source: "statusline" as const,
+      window: "5h",
+      utilization: 0.99,
+      resetsAt,
+      status: null,
+    });
+    ledger.insertMeter([
+      row(3 * HOUR, Math.round((NOW.getTime() - HOUR) / 1000)),
+      row(5 * 6e4, null),
+    ]);
+    const body = (await (await call("/status")).json()) as { title: { text: string } };
+    expect(body.title.text).toBe("5h 1%");
+  });
+
   test("status includes quota and title", async () => {
     const { call } = rig();
     await call("/quota/refresh", "POST");
