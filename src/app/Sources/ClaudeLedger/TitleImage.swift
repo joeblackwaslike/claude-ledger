@@ -29,21 +29,28 @@ enum TitleImage {
         return parts.map { "\(spokenName($0.window)) \($0.percent) percent left" }.joined(separator: ", ")
     }
 
-    /// Amber and red parts keep their color; healthy and unknown parts follow the menu bar text color.
+    /// The two-digit display form of a percent left: floored, clamped to 00...99 and zero-padded.
+    static func displayText(_ percent: Double) -> String {
+        String(format: "%02d", whole(percent))
+    }
+
+    /// Healthy, amber and red parts keep their color; unknown parts follow the menu bar text color.
     static func partColor(_ level: Title.Level, colored: Bool = true) -> NSColor {
         switch level {
+        case .normal: .systemGreen
         case .amber: .systemOrange
         case .red: .systemRed
-        case .normal, .none: colored ? .labelColor : .black
+        case .none: colored ? .labelColor : .black
         }
     }
 
+    static var iconBottom: CGFloat { -numberFont.descender + iconBaselineOffset }
+
     static func render(_ title: Title) -> NSImage {
         let parts = segments(title)
-        let colored = title.badge > 0 || parts.contains { $0.level == .amber || $0.level == .red }
-            || (parts.isEmpty && title.level != .none)
+        let colored = title.badge > 0 || !parts.isEmpty || title.level != .none
         let font = parts.isEmpty ? NSFont.menuBarFont(ofSize: 0) : numberFont
-        let runs = parts.isEmpty ? [textRun(title.text, font: font, color: textColor(title.level, colored: colored))] : []
+        let runs = parts.isEmpty ? [textRun(title.text, font: font, color: partColor(title.level, colored: colored))] : []
         let badge = title.badge > 0
             ? NSAttributedString(string: " \(title.badge)", attributes: [.font: font, .foregroundColor: NSColor.systemRed])
             : nil
@@ -59,14 +66,13 @@ enum TitleImage {
         if let badge { width += badge.size().width }
 
         let lineHeight = ceil(font.ascender - font.descender + font.leading)
-        let baseline = -font.descender
-        let height = max(lineHeight, ceil(baseline + iconBaselineOffset + iconHeight))
+        let height = max(lineHeight, ceil(iconBottom + iconHeight))
         let image = NSImage(size: NSSize(width: ceil(width), height: height), flipped: false) { _ in
             var x: CGFloat = 0
             for (index, part) in parts.enumerated() {
                 if index > 0 { x += gap }
                 let color = partColor(part.level, colored: colored)
-                draw(icon: part.window, at: NSPoint(x: x, y: baseline + iconBaselineOffset), color: color)
+                draw(icon: part.window, at: NSPoint(x: x, y: iconBottom), color: color)
                 x += iconHeight + space
                 numbers[index].draw(at: NSPoint(x: x, y: 0))
                 x += numbers[index].size().width
@@ -82,22 +88,18 @@ enum TitleImage {
         return image
     }
 
-    static func textColor(_ level: Title.Level, colored: Bool = true) -> NSColor {
-        level == .none ? (colored ? .labelColor : .black) : partColor(level, colored: colored)
-    }
-
     private static var numberFont: NSFont {
         NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium)
     }
 
-    private static func whole(_ value: Double) -> Int { Int(value.rounded(.down)) }
+    private static func whole(_ value: Double) -> Int { min(99, max(0, Int(value.rounded(.down)))) }
 
     private static func spokenName(_ window: Title.Window) -> String {
         window == .week ? "Week" : "5-hour"
     }
 
     private static func number(_ part: Segment, font: NSFont, colored: Bool) -> NSAttributedString {
-        textRun("\(part.percent)", font: font, color: partColor(part.level, colored: colored))
+        textRun(String(format: "%02d", part.percent), font: font, color: partColor(part.level, colored: colored))
     }
 
     private static func textRun(_ string: String, font: NSFont, color: NSColor) -> NSAttributedString {

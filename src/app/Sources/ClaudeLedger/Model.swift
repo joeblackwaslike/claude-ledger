@@ -81,17 +81,6 @@ struct Title: Decodable, Equatable {
     static let offline = Title(text: "—", window: nil, leftPct: nil, level: .none, badge: 0)
 }
 
-extension Title.Level {
-    var color: Color {
-        switch self {
-        case .normal: .green
-        case .amber: .orange
-        case .red: .red
-        case .none: .primary
-        }
-    }
-}
-
 struct QuotaWindow: Decodable, Equatable {
     let usedPct: Double
     let resetsAt: Double

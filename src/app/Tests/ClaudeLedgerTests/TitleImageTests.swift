@@ -37,14 +37,18 @@ final class TitleImageTests: XCTestCase {
         XCTAssertFalse(TitleImage.render(title(.red)).isTemplate)
     }
 
-    func testHealthyTitleStaysATemplateInTheMenuBarTextColor() {
-        XCTAssertTrue(TitleImage.render(title(.normal)).isTemplate)
-        XCTAssertEqual(TitleImage.partColor(.normal), .labelColor)
-        XCTAssertEqual(TitleImage.partColor(.normal, colored: false), .black)
+    func testHealthyPartIsGreenAndNotATemplate() {
+        XCTAssertFalse(TitleImage.render(title(.normal)).isTemplate)
+        XCTAssertEqual(TitleImage.partColor(.normal), .systemGreen)
+        XCTAssertEqual(TitleImage.partColor(.amber), .systemOrange)
+        XCTAssertEqual(TitleImage.partColor(.red), .systemRed)
+        XCTAssertEqual(TitleImage.partColor(.none), .labelColor)
+        XCTAssertEqual(TitleImage.partColor(.none, colored: false), .black)
     }
 
     func testNoReadingIsAPlainTemplate() {
-        XCTAssertTrue(TitleImage.render(title(.none)).isTemplate)
+        XCTAssertTrue(TitleImage.render(Title.placeholder).isTemplate)
+        XCTAssertFalse(TitleImage.render(title(.none)).isTemplate)
     }
 
     func testBadgeForcesNonTemplate() {
@@ -61,7 +65,17 @@ final class TitleImageTests: XCTestCase {
 
     func testRenderedWidthMatchesTheMockup() {
         let width = TitleImage.render(pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)).size.width
-        XCTAssertEqual(width, 66, accuracy: 4)
+        XCTAssertEqual(width, 74, accuracy: 4)
+    }
+
+    func testNumbersAreZeroPaddedToTwoDigitsAndClamped() {
+        XCTAssertEqual(TitleImage.displayText(7), "07")
+        XCTAssertEqual(TitleImage.displayText(55.9), "55")
+        XCTAssertEqual(TitleImage.displayText(100), "99")
+        XCTAssertEqual(TitleImage.displayText(-3), "00")
+        let t = pair(week: 100, five: -1, weekLevel: .normal, fiveLevel: .red)
+        XCTAssertEqual(TitleImage.segments(t).map(\.percent), [99, 0])
+        XCTAssertEqual(TitleImage.accessibilityLabel(t), "Week 99 percent left, 5-hour 0 percent left")
     }
 
     func testSinglePartIsNarrowerAndHasOneSegment() {
@@ -85,9 +99,31 @@ final class TitleImageTests: XCTestCase {
         XCTAssertFalse(hasColor(rep, .systemRed, columns: mid..<rep.pixelsWide))
     }
 
-    func testIconsDrawInk() throws {
-        let rep = try bitmap(TitleImage.render(title(.red)))
-        XCTAssertTrue(hasColor(rep, .systemRed, columns: 0..<14))
+    private func ink(_ rep: NSBitmapImageRep, _ image: NSImage, x: CGFloat, y: CGFloat, origin: CGFloat = 0) -> Bool {
+        let scale = CGFloat(rep.pixelsWide) / image.size.width
+        let unit = TitleImage.iconHeight / 24
+        let px = Int(floor((origin + x * unit) * scale))
+        let py = Int(floor((image.size.height - (TitleImage.iconBottom + TitleImage.iconHeight - y * unit)) * scale))
+        return (rep.colorAt(x: px, y: py)?.alphaComponent ?? 0) > 0.5
+    }
+
+    func testCalendarTabsSitAtTheTopLeftAndRightNotTheMiddle() throws {
+        let image = TitleImage.render(title(.red))
+        let rep = try bitmap(image)
+        for y in [1.5, 4.7, 5.0] as [CGFloat] {
+            XCTAssertTrue(ink(rep, image, x: 8, y: y), "x=8 y=\(y)")
+            XCTAssertTrue(ink(rep, image, x: 16, y: y), "x=16 y=\(y)")
+            XCTAssertFalse(ink(rep, image, x: 12, y: y), "x=12 y=\(y)")
+        }
+    }
+
+    func testClockHandPointsDownAndRight() throws {
+        let fiveHour = Title(text: "5h 8%", window: .fiveHour, leftPct: 8, level: .red, badge: 0)
+        let image = TitleImage.render(fiveHour)
+        let rep = try bitmap(image)
+        XCTAssertTrue(ink(rep, image, x: 13.5, y: 15))
+        XCTAssertFalse(ink(rep, image, x: 10, y: 9))
+        XCTAssertTrue(ink(rep, image, x: 12, y: 8))
     }
 
     func testSignInStatesStayText() {
