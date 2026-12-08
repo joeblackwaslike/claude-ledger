@@ -24,5 +24,6 @@ struct TitleLabel: View {
 
     var body: some View {
         Image(nsImage: TitleImage.render(title))
+            .accessibilityLabel(title.text)
     }
 }

@@ -9,6 +9,7 @@ export type TitlePart = {
   window: "5h" | "wk";
   leftPct: number;
   level: "normal" | "amber" | "red";
+  text: string;
 };
 
 export type Title = {
@@ -17,6 +18,7 @@ export type Title = {
   leftPct: number | null;
   level: "normal" | "amber" | "red" | "none";
   badge: number;
+  primaryText?: string;
   second?: TitlePart;
 };
 
@@ -101,9 +103,16 @@ export function menuTitle(
     badge: 0,
   };
   if (!other || other.leftPct >= AMBER_BELOW) return primary;
+  const secondText = `${other.label} ${Math.floor(other.leftPct)}%`;
   return {
     ...primary,
-    text: `${primary.text} · ${other.label} ${Math.floor(other.leftPct)}%`,
-    second: { window: other.label, leftPct: other.leftPct, level: levelFor(other.leftPct) },
+    text: `${primary.text} · ${secondText}`,
+    primaryText: primary.text,
+    second: {
+      window: other.label,
+      leftPct: other.leftPct,
+      level: levelFor(other.leftPct),
+      text: secondText,
+    },
   };
 }

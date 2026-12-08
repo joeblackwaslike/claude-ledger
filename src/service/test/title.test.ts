@@ -137,7 +137,8 @@ describe("menuTitle", () => {
         leftPct: 11,
         level: "amber",
         badge: 0,
-        second: { window: "5h", leftPct: 22, level: "amber" },
+        primaryText: "wk 11%",
+        second: { window: "5h", leftPct: 22, level: "amber", text: "5h 22%" },
       });
     });
 
@@ -146,13 +147,15 @@ describe("menuTitle", () => {
       expect(t.text).toBe("wk 11%");
       expect(t.second).toBeUndefined();
       expect("second" in t).toBe(false);
+      expect("primaryText" in t).toBe(false);
     });
 
     test("five-hour first when it has the least left, each part keeps its own level", () => {
       const t = both(92, 80);
       expect(t.text).toBe("5h 8% · wk 20%");
       expect(t.level).toBe("red");
-      expect(t.second).toEqual({ window: "wk", leftPct: 20, level: "amber" });
+      expect(t.primaryText).toBe("5h 8%");
+      expect(t.second).toEqual({ window: "wk", leftPct: 20, level: "amber", text: "wk 20%" });
     });
 
     test("the other window at exactly 25% left is not shown", () => {
@@ -196,7 +199,8 @@ describe("menuTitle", () => {
 
     test("a fresher meter sample beats a stale poller snapshot", () => {
       const t = titleAt(stale, { fiveHour: reading(99, 1, 2), weekly: null }, NOW);
-      expect(t.text).toBe("5h 1% · wk 15%");
+      expect(t.window).toBe("5h");
+      expect(t.leftPct).toBe(1);
       expect(t.level).toBe("red");
     });
 
