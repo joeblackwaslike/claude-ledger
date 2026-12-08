@@ -18,8 +18,8 @@ bundle_id="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
 
 if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-profile "$profile" 2>&1)"; then
   if [[ "$profile_check" == *"User interaction is not allowed"* ]]; then
-    echo "The keychain can't be read while the screen is locked, so notarytool can't load profile '$profile'." >&2
-    echo "Unlock the Mac and run this again; the profile doesn't need to be stored again." >&2
+    echo "notarytool can't load profile '$profile' because the keychain needs user interaction: the screen is locked, or this is running over SSH or from a background job." >&2
+    echo "Unlock the Mac or run it from a logged-in session; the profile doesn't need to be stored again." >&2
   elif [[ "$profile_check" == *"No Keychain password item found"* ]]; then
     echo "notarytool keychain profile '$profile' is missing. Run:" >&2
     echo "  xcrun notarytool store-credentials $profile --key <p8> --key-id <ID> --issuer <UUID>" >&2
