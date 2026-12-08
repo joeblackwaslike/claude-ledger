@@ -16,7 +16,14 @@ import { formatStatus } from "../bin/status";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { acquireLock } from "../src/lock";
-import { type CycleDeps, defaultConfig, defaultDeps, main, runCycle } from "../src/main";
+import {
+  type CycleDeps,
+  defaultConfig,
+  defaultDeps,
+  main,
+  runCycle,
+  SHUTDOWN_EXIT_CODES,
+} from "../src/main";
 import { pendingNotifications } from "../src/outbox";
 import { QuotaPoller } from "../src/poller";
 import { startSocketServer } from "../src/socket";
@@ -363,6 +370,14 @@ test("importing main.ts has no side effects", async () => {
   await p.exited;
   expect(out.trim()).toBe("imported");
   expect(await Bun.file(join(dir, ".claude/quota-ledger/ledger.db")).exists()).toBe(false);
+});
+
+describe("shutdown signals", () => {
+  test("SIGHUP exits non-zero so launchd restarts the service, while SIGTERM and SIGINT stop it", () => {
+    expect(SHUTDOWN_EXIT_CODES.SIGHUP).not.toBe(0);
+    expect(SHUTDOWN_EXIT_CODES.SIGTERM).toBe(0);
+    expect(SHUTDOWN_EXIT_CODES.SIGINT).toBe(0);
+  });
 });
 
 describe("service plist", () => {

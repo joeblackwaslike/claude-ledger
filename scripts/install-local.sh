@@ -43,7 +43,7 @@ old="$(service_pid)"
 if [[ -n "$old" ]]; then
   kill -HUP "$old"
   new_service() { local p; p="$(service_pid)"; [[ -n "$p" && "$p" != "$old" ]]; }
-  wait_until 20 new_service || die "service did not come back after restart"
+  wait_until 40 new_service || die "launchd did not respawn the service after SIGHUP"
   echo "service restarted (pid $(service_pid))"
 fi
 
