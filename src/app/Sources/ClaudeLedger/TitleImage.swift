@@ -17,9 +17,9 @@ enum TitleImage {
     /// The icon parts of a title, least-left first, or empty when the title is plain text.
     static func segments(_ title: Title) -> [Segment] {
         guard let window = title.window, let left = title.leftPct else { return [] }
-        let lead = Segment(window: window, percent: whole(left), level: title.level)
+        let lead = Segment(window: window, percent: clampedPercent(left), level: title.level)
         guard let second = title.second else { return [lead] }
-        return [lead, Segment(window: second.window, percent: whole(second.leftPct), level: second.level)]
+        return [lead, Segment(window: second.window, percent: clampedPercent(second.leftPct), level: second.level)]
     }
 
     /// The spoken form of the title, for example "Week 7 percent left, 5-hour 55 percent left".
@@ -29,9 +29,14 @@ enum TitleImage {
         return parts.map { "\(spokenName($0.window)) \($0.percent) percent left" }.joined(separator: ", ")
     }
 
-    /// The two-digit display form of a percent left: floored, clamped to 00...99 and zero-padded.
-    static func displayText(_ percent: Double) -> String {
-        String(format: "%02d", whole(percent))
+    /// The two-digit display form of a clamped percent: zero-padded.
+    static func displayText(_ percent: Int) -> String {
+        String(format: "%02d", percent)
+    }
+
+    /// A percent left floored and clamped to 0...99; a value that is not finite counts as 0.
+    static func clampedPercent(_ value: Double) -> Int {
+        value.isFinite ? Int(min(99, max(0, value.rounded(.down)))) : 0
     }
 
     /// Healthy, amber and red parts keep their color; unknown parts follow the menu bar text color.
@@ -92,14 +97,12 @@ enum TitleImage {
         NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .medium)
     }
 
-    private static func whole(_ value: Double) -> Int { min(99, max(0, Int(value.rounded(.down)))) }
-
     private static func spokenName(_ window: Title.Window) -> String {
         window == .week ? "Week" : "5-hour"
     }
 
     private static func number(_ part: Segment, font: NSFont, colored: Bool) -> NSAttributedString {
-        textRun(String(format: "%02d", part.percent), font: font, color: partColor(part.level, colored: colored))
+        textRun(displayText(part.percent), font: font, color: partColor(part.level, colored: colored))
     }
 
     private static func textRun(_ string: String, font: NSFont, color: NSColor) -> NSAttributedString {

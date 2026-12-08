@@ -68,14 +68,29 @@ final class TitleImageTests: XCTestCase {
         XCTAssertEqual(width, 74, accuracy: 4)
     }
 
-    func testNumbersAreZeroPaddedToTwoDigitsAndClamped() {
+    func testNumbersAreZeroPaddedToTwoDigits() {
         XCTAssertEqual(TitleImage.displayText(7), "07")
-        XCTAssertEqual(TitleImage.displayText(55.9), "55")
-        XCTAssertEqual(TitleImage.displayText(100), "99")
-        XCTAssertEqual(TitleImage.displayText(-3), "00")
+        XCTAssertEqual(TitleImage.displayText(0), "00")
+        XCTAssertEqual(TitleImage.displayText(55), "55")
+    }
+
+    func testPercentIsFlooredAndClampedWithoutCrashing() {
+        XCTAssertEqual(TitleImage.clampedPercent(55.9), 55)
+        XCTAssertEqual(TitleImage.clampedPercent(100), 99)
+        XCTAssertEqual(TitleImage.clampedPercent(-3), 0)
+        XCTAssertEqual(TitleImage.clampedPercent(1e30), 99)
+        XCTAssertEqual(TitleImage.clampedPercent(-1e30), 0)
+        XCTAssertEqual(TitleImage.clampedPercent(.nan), 0)
+        XCTAssertEqual(TitleImage.clampedPercent(.infinity), 0)
         let t = pair(week: 100, five: -1, weekLevel: .normal, fiveLevel: .red)
         XCTAssertEqual(TitleImage.segments(t).map(\.percent), [99, 0])
         XCTAssertEqual(TitleImage.accessibilityLabel(t), "Week 99 percent left, 5-hour 0 percent left")
+    }
+
+    func testHealthyPartDrawsGreenInk() throws {
+        let rep = try bitmap(TitleImage.render(title(.normal)))
+        XCTAssertTrue(hasColor(rep, .systemGreen, columns: 0..<14))
+        XCTAssertTrue(hasColor(rep, .systemGreen, columns: 14..<rep.pixelsWide))
     }
 
     func testSinglePartIsNarrowerAndHasOneSegment() {
