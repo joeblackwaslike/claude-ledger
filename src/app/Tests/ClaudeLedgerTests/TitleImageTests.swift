@@ -65,13 +65,40 @@ final class TitleImageTests: XCTestCase {
 
     func testRenderedWidthMatchesTheMockup() {
         let width = TitleImage.render(pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)).size.width
-        XCTAssertEqual(width, 74, accuracy: 4)
+        XCTAssertEqual(width, 67, accuracy: 2)
     }
 
-    func testNumbersAreZeroPaddedToTwoDigits() {
-        XCTAssertEqual(TitleImage.displayText(7), "07")
-        XCTAssertEqual(TitleImage.displayText(0), "00")
+    func testNumbersAreUnpadded() {
+        XCTAssertEqual(TitleImage.displayText(7), "7")
+        XCTAssertEqual(TitleImage.displayText(0), "0")
         XCTAssertEqual(TitleImage.displayText(55), "55")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(100)), "99")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(-3)), "0")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(.nan)), "0")
+    }
+
+    func testWeekIsFirstWhenFiveHourHasLessLeft() {
+        let t = Title(
+            text: "5h 7% · wk 55%", window: .fiveHour, leftPct: 7, level: .red, badge: 0,
+            primaryText: "5h 7%",
+            second: Title.Part(window: .week, leftPct: 55, level: .normal, text: "wk 55%")
+        )
+        XCTAssertEqual(TitleImage.segments(t), [
+            TitleImage.Segment(window: .week, percent: 55, level: .normal),
+            TitleImage.Segment(window: .fiveHour, percent: 7, level: .red),
+        ])
+        XCTAssertEqual(TitleImage.accessibilityLabel(t), "Week 55 percent left, 5-hour 7 percent left")
+    }
+
+    func testWeekIsFirstWhenWeekHasLessLeft() {
+        let t = pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)
+        XCTAssertEqual(TitleImage.segments(t).map(\.window), [.week, .fiveHour])
+    }
+
+    func testSingleFiveHourWindowIsUnchanged() {
+        let t = Title(text: "5h 8%", window: .fiveHour, leftPct: 8, level: .red, badge: 0)
+        XCTAssertEqual(TitleImage.segments(t), [TitleImage.Segment(window: .fiveHour, percent: 8, level: .red)])
+        XCTAssertEqual(TitleImage.accessibilityLabel(t), "5-hour 8 percent left")
     }
 
     func testPercentIsFlooredAndClampedWithoutCrashing() {
@@ -124,11 +151,48 @@ final class TitleImageTests: XCTestCase {
 
     func testCalendarTabsSitAtTheTopLeftAndRightNotTheMiddle() throws {
         let image = TitleImage.render(title(.red))
-        let rep = try bitmap(image)
-        for y in [1.5, 4.7, 5.0] as [CGFloat] {
+        let rep = try rasterize(image, scale: 8)
+        for y in [2.0, 5.0, 5.5] as [CGFloat] {
             XCTAssertTrue(ink(rep, image, x: 8, y: y), "x=8 y=\(y)")
             XCTAssertTrue(ink(rep, image, x: 16, y: y), "x=16 y=\(y)")
             XCTAssertFalse(ink(rep, image, x: 12, y: y), "x=12 y=\(y)")
+        }
+    }
+
+    private func rasterize(_ image: NSImage, scale: CGFloat) throws -> NSBitmapImageRep {
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * scale), pixelsHigh: Int(image.size.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(origin: .zero, size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+
+    private func iconInkRows(_ window: Title.Window, scale: CGFloat) throws -> (rows: ClosedRange<Int>, expected: ClosedRange<CGFloat>) {
+        let t = Title(text: "x", window: window, leftPct: 8, level: .red, badge: 0)
+        let image = TitleImage.render(t)
+        let rep = try rasterize(image, scale: scale)
+        let columns = Int(TitleImage.iconHeight * scale)
+        let rows = (0..<rep.pixelsHigh).filter { y in
+            (0..<columns).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }
+        }
+        let unit = TitleImage.iconHeight / 24 * scale
+        let top = (image.size.height - TitleImage.iconBottom - TitleImage.iconHeight) * scale
+        return (try XCTUnwrap(rows.first)...XCTUnwrap(rows.last), (top + 1.5 * unit)...(top + 22.5 * unit))
+    }
+
+    func testBothIconsShareTheSameInkTopAndBottom() throws {
+        let week = try iconInkRows(.week, scale: 8)
+        let clock = try iconInkRows(.fiveHour, scale: 8)
+        XCTAssertLessThanOrEqual(abs(week.rows.lowerBound - clock.rows.lowerBound), 1, "\(week.rows) \(clock.rows)")
+        XCTAssertLessThanOrEqual(abs(week.rows.upperBound - clock.rows.upperBound), 1, "\(week.rows) \(clock.rows)")
+        for icon in [week, clock] {
+            XCTAssertEqual(CGFloat(icon.rows.lowerBound), icon.expected.lowerBound, accuracy: 1, "\(icon.rows) \(icon.expected)")
+            XCTAssertEqual(CGFloat(icon.rows.upperBound + 1), icon.expected.upperBound, accuracy: 1, "\(icon.rows) \(icon.expected)")
         }
     }
 
