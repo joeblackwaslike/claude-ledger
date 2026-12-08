@@ -149,12 +149,13 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 const RANGES = ["6h", "today", "week"] as const;
 const BURN_HOURS = { "6": 6, "24": 24 } as const;
 
-function meterReading(ledger: Ledger, window: string): MeterReading | null {
+function meterReading(ledger: Ledger, window: string, at: Date): MeterReading | null {
   const s = latestSample(ledger, window);
   if (!s) return null;
+  const borrowed = s.resetsAt === null ? latestResetsAt(ledger, window) : null;
   return {
     usedPct: s.utilization * 100,
-    resetsAt: s.resetsAt ?? latestResetsAt(ledger, window),
+    resetsAt: s.resetsAt ?? (borrowed !== null && borrowed * 1000 > at.getTime() ? borrowed : null),
     atMs: sampleMs(s),
   };
 }
@@ -162,7 +163,7 @@ function meterReading(ledger: Ledger, window: string): MeterReading | null {
 const titleFor = (poller: QuotaPoller, ledger: Ledger, at: Date) =>
   menuTitle(
     poller.snapshot(),
-    { fiveHour: meterReading(ledger, "5h"), weekly: meterReading(ledger, "7d") },
+    { fiveHour: meterReading(ledger, "5h", at), weekly: meterReading(ledger, "7d", at) },
     at,
   );
 

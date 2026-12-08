@@ -177,5 +177,21 @@ describe("menuTitle", () => {
       );
       expect(t.text).toBe("5h 60%");
     });
+
+    test("a meter reading exactly as new as the poll keeps the poller value", () => {
+      const t = titleAt(
+        snap({ fiveHour: { usedPct: 20, resetsAt: inHours(2) } }),
+        { fiveHour: { usedPct: 99, resetsAt: inHours(2), atMs: NOW.getTime() }, weekly: null },
+        NOW,
+      );
+      expect(t.text).toBe("5h 80%");
+    });
+
+    test("a meter reading with no reset time expires with the sample staleness cap", () => {
+      const meters = (ageH: number) => ({ fiveHour: reading(99, ageH, null), weekly: null });
+      const base = snap({ weekly: { usedPct: 50, resetsAt: inHours(100) }, fetchedAt: null });
+      expect(titleAt(base, meters(0.4), NOW).text).toBe("5h 1%");
+      expect(titleAt(base, meters(0.6), NOW).text).toBe("wk 50%");
+    });
   });
 });

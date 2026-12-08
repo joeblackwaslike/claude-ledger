@@ -1,5 +1,6 @@
 import type { QuotaSnapshot } from "./poller";
 import type { Window } from "./quota";
+import { T } from "./thresholds";
 
 const AMBER_BELOW = 25;
 const RED_BELOW = 10;
@@ -19,13 +20,16 @@ export type MeterReadings = { fiveHour: MeterReading | null; weekly: MeterReadin
 
 const NO_METERS: MeterReadings = { fiveHour: null, weekly: null };
 
+const meterIsLive = (m: MeterReading, nowMs: number): boolean =>
+  m.resetsAt === null ? nowMs - m.atMs <= T.staleSampleMs : m.resetsAt * 1000 > nowMs;
+
 function freshest(
   polled: Window | null,
   fetchedMs: number | null,
   meter: MeterReading | null,
   nowMs: number,
 ): Pick<Window, "usedPct"> | null {
-  const live = meter && (meter.resetsAt === null || meter.resetsAt * 1000 > nowMs) ? meter : null;
+  const live = meter && meterIsLive(meter, nowMs) ? meter : null;
   const polledLive = polled && polled.resetsAt * 1000 > nowMs ? polled : null;
   if (live && (!polledLive || fetchedMs === null || live.atMs > fetchedMs)) return live;
   return polledLive;
