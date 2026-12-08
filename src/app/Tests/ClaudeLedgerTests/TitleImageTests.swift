@@ -65,7 +65,7 @@ final class TitleImageTests: XCTestCase {
 
     func testRenderedWidthMatchesTheMockup() {
         let width = TitleImage.render(pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)).size.width
-        XCTAssertEqual(width, 66, accuracy: 4)
+        XCTAssertEqual(width, 67, accuracy: 2)
     }
 
     func testNumbersAreUnpadded() {
@@ -152,11 +152,38 @@ final class TitleImageTests: XCTestCase {
     func testCalendarTabsSitAtTheTopLeftAndRightNotTheMiddle() throws {
         let image = TitleImage.render(title(.red))
         let rep = try bitmap(image)
-        for y in [1.5, 4.7, 5.0] as [CGFloat] {
+        for y in [5.0, 5.2, 5.5] as [CGFloat] {
             XCTAssertTrue(ink(rep, image, x: 8, y: y), "x=8 y=\(y)")
             XCTAssertTrue(ink(rep, image, x: 16, y: y), "x=16 y=\(y)")
             XCTAssertFalse(ink(rep, image, x: 12, y: y), "x=12 y=\(y)")
         }
+    }
+
+    private func iconInkRows(_ window: Title.Window) throws -> ClosedRange<Int> {
+        let t = Title(text: "x", window: window, leftPct: 8, level: .red, badge: 0)
+        let image = TitleImage.render(t)
+        let scale: CGFloat = 4
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * scale), pixelsHigh: Int(image.size.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(origin: .zero, size: NSSize(width: rep.pixelsWide, height: rep.pixelsHigh)))
+        NSGraphicsContext.restoreGraphicsState()
+        let columns = Int(TitleImage.iconHeight * scale)
+        let rows = (0..<rep.pixelsHigh).filter { y in
+            (0..<columns).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }
+        }
+        return try XCTUnwrap(rows.first)...XCTUnwrap(rows.last)
+    }
+
+    func testBothIconsShareTheSameInkTopAndBottom() throws {
+        let week = try iconInkRows(.week)
+        let clock = try iconInkRows(.fiveHour)
+        XCTAssertLessThanOrEqual(abs(week.lowerBound - clock.lowerBound), 2, "\(week) \(clock)")
+        XCTAssertLessThanOrEqual(abs(week.upperBound - clock.upperBound), 2, "\(week) \(clock)")
     }
 
     func testClockHandPointsDownAndRight() throws {

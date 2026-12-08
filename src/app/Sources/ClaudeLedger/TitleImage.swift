@@ -117,7 +117,9 @@ enum TitleImage {
         color.setStroke()
         color.setFill()
         let shapes = window == .week ? calendarDays() : clock5()
+        let align = inkAlignment(window)
         for path in shapes.strokes {
+            path.transform(using: align)
             path.transform(using: flip)
             path.lineWidth = lucideStroke * scale
             path.lineCapStyle = .round
@@ -125,10 +127,19 @@ enum TitleImage {
             path.stroke()
         }
         for dot in shapes.dots {
-            let center = flip.transform(dot)
+            let center = flip.transform(align.transform(dot))
             let radius = lucideStroke * scale / 2
             NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)).fill()
         }
+    }
+
+    private static func inkAlignment(_ window: Title.Window) -> AffineTransform {
+        if window == .week { return AffineTransform(translationByX: 0, byY: 0.5) }
+        let shrink: CGFloat = 21 / 22
+        var transform = AffineTransform(translationByX: 12, byY: 12)
+        transform.scale(shrink)
+        transform.translate(x: -12, y: -12)
+        return transform
     }
 
     private static func line(_ points: NSPoint...) -> NSBezierPath {
