@@ -54,13 +54,6 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(s.quota.weekly)
     }
 
-    func testTitleLevelMapsToColors() {
-        XCTAssertEqual(Title.Level.amber.color, .orange)
-        XCTAssertEqual(Title.Level.red.color, .red)
-        XCTAssertEqual(Title.Level.none.color, .primary)
-        XCTAssertEqual(Title.Level.normal.color, .green)
-    }
-
     func testServiceStateResolution() {
         XCTAssertEqual(ServiceState.resolve(reachable: true, requiresApproval: true, enabled: false), .running)
         XCTAssertEqual(ServiceState.resolve(reachable: false, requiresApproval: true, enabled: false), .requiresApproval)

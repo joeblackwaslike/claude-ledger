@@ -73,7 +73,7 @@ const textOnly = (text: string): Title => ({
 
 /**
  * Builds the menu bar title. It leads with the window that has the least left (5h on a tie) and
- * appends the other window as `second` when that one is also below the amber threshold.
+ * appends the other window as `second` whenever both windows are known.
  * Per window, the newer of the poller snapshot and the ledger's meter reading wins; a reading
  * whose reset time has passed counts as unknown.
  */
@@ -102,7 +102,7 @@ export function menuTitle(
     level: levelFor(first.leftPct),
     badge: 0,
   };
-  if (!other || other.leftPct >= AMBER_BELOW) return primary;
+  if (!other) return primary;
   const secondText = `${other.label} ${Math.floor(other.leftPct)}%`;
   return {
     ...primary,
