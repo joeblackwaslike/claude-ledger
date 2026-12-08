@@ -15,6 +15,14 @@ echo "$3: accepted"
 echo "source=Notarized Developer ID"
 exit 0
 SH
+cat > "$stubs/ioreg" <<'SH'
+#!/bin/sh
+if [ "${STUB_LOCKED:-absent}" = absent ]; then
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>IOConsoleUsers</key><array><dict/></array></dict></plist>'
+else
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>IOConsoleUsers</key><array><dict><key>CGSSessionScreenIsLocked</key><%s/></dict></array></dict></plist>' "$STUB_LOCKED"
+fi
+SH
 cat > "$stubs/xcrun" <<'SH'
 #!/bin/sh
 case "$2" in
@@ -45,6 +53,20 @@ grep -q 'screen is locked' <<<"$out" || { echo "FAIL: locked keychain not named"
 grep -q 'store-credentials' <<<"$out" && { echo "FAIL: locked keychain told to re-store credentials"; echo "$out"; exit 1; }
 grep -q 'is missing' <<<"$out" && { echo "FAIL: locked keychain called missing"; echo "$out"; exit 1; }
 echo "PASS: a locked keychain says so instead of 'missing'"
+
+rc=0
+out="$(STUB_HISTORY=missing STUB_LOCKED=true run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: locked screen should stop, got $rc"; echo "$out"; exit 1; }
+grep -q 'screen is locked' <<<"$out" || { echo "FAIL: 'not found' on a locked screen not blamed on the lock"; echo "$out"; exit 1; }
+grep -q 'store-credentials' <<<"$out" && { echo "FAIL: locked screen told to re-store credentials"; echo "$out"; exit 1; }
+echo "PASS: 'not found' while the screen is locked names the lock"
+
+rc=0
+out="$(STUB_HISTORY=offline STUB_LOCKED=true run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: other error while locked should stop, got $rc"; echo "$out"; exit 1; }
+grep -q 'appears to be offline' <<<"$out" || { echo "FAIL: other error hidden behind the lock message"; echo "$out"; exit 1; }
+grep -q 'screen is locked' <<<"$out" && { echo "FAIL: other error blamed on the lock"; echo "$out"; exit 1; }
+echo "PASS: other errors while locked are shown as is"
 
 rc=0
 out="$(STUB_HISTORY=missing run)" || rc=$?
