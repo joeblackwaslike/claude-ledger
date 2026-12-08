@@ -383,13 +383,14 @@ describe("installShutdownHandlers", () => {
       },
     );
     const exitFor = (signal: string) => {
+      const before = codes.length;
       handlers.get(signal)?.();
-      return codes.at(-1);
+      return codes.slice(before);
     };
     expect([...handlers.keys()].sort()).toEqual(["SIGHUP", "SIGINT", "SIGTERM"]);
-    expect(exitFor("SIGHUP")).toBe(75);
-    expect(exitFor("SIGTERM")).toBe(0);
-    expect(exitFor("SIGINT")).toBe(0);
+    expect(exitFor("SIGHUP")).toEqual([75]);
+    expect(exitFor("SIGTERM")).toEqual([0]);
+    expect(exitFor("SIGINT")).toEqual([0]);
   });
 });
 
