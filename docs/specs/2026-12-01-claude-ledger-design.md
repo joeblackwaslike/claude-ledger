@@ -34,7 +34,7 @@ Joe plans to open source the app and promote it. What sells it is the inspection
 - **Signals, monitors and incidents.** Signals are collected all the time and never alert on their own. A monitor turns a signal into an incident when it crosses a threshold.
 - **Warning-level incidents send a notification** as well as critical ones.
 - **The gap metric** (quota used minus what transcripts account for) is part of the app, to catch spending that leaves no transcript.
-- **Menu bar title** shows quota left.
+- **Menu bar title** shows quota left, reading each window from the newer of the usage-API poll and the newest ledger meter sample.
 - **The dropdown** is the approved popover design (`docs/ui/mockups/earlier/cp3-popover.html`, 2026-11-19), detailed in [DECISIONS.md](../ui/DECISIONS.md).
 - **Clicking a project in the dropdown** opens the dashboard on the Timeline, filtered to that project and to the range picked in the dropdown. The dropdown does not drill down in place.
 - **The dashboard opens on the Timeline in live mode.** Live and history are one view: it follows "now", and becomes the history view when the user scrolls back or picks a range.

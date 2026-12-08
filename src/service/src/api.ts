@@ -20,7 +20,7 @@ import { startupOutput } from "./startup/output";
 import { planFor } from "./startup/plan";
 import { tipsFor } from "./startup/tips";
 import { MANAGED_SETTINGS_PATH, type TipsDeps, tipsContext } from "./startup/tips-route";
-import { menuTitle } from "./title";
+import { type MeterReading, menuTitle } from "./title";
 import { norm19, weightedTokens } from "./weights";
 
 type Pace = "under" | "on" | "over" | "unknown";
@@ -149,7 +149,22 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 const RANGES = ["6h", "today", "week"] as const;
 const BURN_HOURS = { "6": 6, "24": 24 } as const;
 
-const titleFor = (poller: QuotaPoller) => menuTitle(poller.snapshot());
+function meterReading(ledger: Ledger, window: string): MeterReading | null {
+  const s = latestSample(ledger, window);
+  if (!s) return null;
+  return {
+    usedPct: s.utilization * 100,
+    resetsAt: s.resetsAt ?? latestResetsAt(ledger, window),
+    atMs: sampleMs(s),
+  };
+}
+
+const titleFor = (poller: QuotaPoller, ledger: Ledger, at: Date) =>
+  menuTitle(
+    poller.snapshot(),
+    { fiveHour: meterReading(ledger, "5h"), weekly: meterReading(ledger, "7d") },
+    at,
+  );
 
 function burnView(ledger: Ledger, at: Date, hours: 6 | 24) {
   const series = burnSeries(ledger, at, hours);
@@ -192,7 +207,7 @@ function popoverBody(
   return {
     as_of: at.toISOString(),
     quota_state: poller.snapshot().state,
-    title: titleFor(poller),
+    title: titleFor(poller, ledger, at),
     account: { name: "main", plan: poller.plan() },
     incidents: incidents(ledger, at),
     insights: insights(ledger, at, today.allowance),
@@ -355,7 +370,7 @@ export function apiHandler(deps: {
         return reply({
           ...buildStatus(deps.ledger, at),
           quota: deps.poller.snapshot(),
-          title: titleFor(deps.poller),
+          title: titleFor(deps.poller, deps.ledger, at),
         });
       },
     },

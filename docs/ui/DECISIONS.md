@@ -6,7 +6,7 @@ Where a later decision contradicts an earlier one, the later one wins.
 
 ## Menu bar title
 
-Shows quota left (Joe, 2026-12-01). The number is the window with the least left (5-hour on a tie; changed from "runs out first at the current pace" at Joe's request, 2026-12-07), labeled `5h` or `wk`. Ultra has no 5-hour window, so it shows the weekly one. The number turns amber, then red, as it gets low. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01; it replaces the earlier dot). Only "quota left" is Joe's; the rest is the assistant's proposal, not yet confirmed.
+Shows quota left (Joe, 2026-12-01). The number is the window with the least left (5-hour on a tie; changed from "runs out first at the current pace" at Joe's request, 2026-12-07), labeled `5h` or `wk`. For each window the title uses the newer of the usage-API reading and the newest ledger meter sample, and ignores a meter sample whose reset time has passed (2026-12-07). Ultra has no 5-hour window, so it shows the weekly one. The number turns amber, then red, as it gets low. A red badge beside it counts open incidents plus new findings (Joe, 2026-12-01; it replaces the earlier dot). Only "quota left" is Joe's; the rest is the assistant's proposal, not yet confirmed.
 
 ## Popover (approved: `earlier/cp3-popover.html`, 2026-11-19)
 

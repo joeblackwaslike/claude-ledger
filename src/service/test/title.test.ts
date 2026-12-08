@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { QuotaSnapshot } from "../src/poller";
-import { menuTitle } from "../src/title";
+import { type MeterReading, menuTitle } from "../src/title";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 const HOUR = 36e5;
@@ -117,5 +117,42 @@ describe("menuTitle", () => {
 
   test("badge is 0 in phase 1", () => {
     expect(menuTitle(snap()).badge).toBe(0);
+  });
+
+  describe("with meter samples", () => {
+    const reading = (usedPct: number, ageH: number, resetH: number | null): MeterReading => ({
+      usedPct,
+      resetsAt: resetH === null ? null : inHours(resetH),
+      atMs: NOW.getTime() - ageH * HOUR,
+    });
+    const stale = snap({
+      state: "rate-limited",
+      fetchedAt: new Date(NOW.getTime() - 3 * HOUR).toISOString(),
+      weekly: { usedPct: 85, resetsAt: inHours(100) },
+    });
+
+    test("a fresher meter sample beats a stale poller snapshot", () => {
+      const t = menuTitle(stale, { fiveHour: reading(99, 1, 2), weekly: null }, NOW);
+      expect(t.text).toBe("5h 1%");
+      expect(t.level).toBe("red");
+    });
+
+    test("the poller wins when it is fresher than the meter sample", () => {
+      const fresh = snap({
+        fiveHour: { usedPct: 20, resetsAt: inHours(2) },
+        weekly: { usedPct: 85, resetsAt: inHours(100) },
+      });
+      const t = menuTitle(fresh, { fiveHour: reading(99, 1, 2), weekly: reading(10, 1, 100) }, NOW);
+      expect(t.text).toBe("wk 15%");
+    });
+
+    test("a meter sample whose reset has passed is ignored", () => {
+      const t = menuTitle(stale, { fiveHour: reading(99, 1, -0.5), weekly: null }, NOW);
+      expect(t.text).toBe("wk 15%");
+    });
+
+    test("no meter samples behaves as before", () => {
+      expect(menuTitle(stale, { fiveHour: null, weekly: null }, NOW)).toEqual(menuTitle(stale));
+    });
   });
 });
