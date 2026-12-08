@@ -16,7 +16,7 @@ sign_only=0
 bundle_id="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
 [[ "$bundle_id" == com.joeblackwaslike.ClaudeLedger ]] || { echo "$app is not a release bundle (CFBundleIdentifier=$bundle_id); build with CL_RELEASE=1" >&2; exit 1; }
 
-if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-profile "$profile" 2>&1 >/dev/null)"; then
+if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-profile "$profile" 2>&1)"; then
   if [[ "$profile_check" == *"User interaction is not allowed"* ]]; then
     echo "The keychain can't be read while the screen is locked, so notarytool can't load profile '$profile'." >&2
     echo "Unlock the Mac and run this again; the profile doesn't need to be stored again." >&2
@@ -25,7 +25,7 @@ if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-p
     echo "  xcrun notarytool store-credentials $profile --key <p8> --key-id <ID> --issuer <UUID>" >&2
   else
     echo "notarytool couldn't use profile '$profile':" >&2
-    echo "$profile_check" >&2
+    printf '%s\n' "$profile_check" >&2
   fi
   echo "or pass --sign-only to sign and verify without notarizing." >&2
   exit 1

@@ -43,6 +43,7 @@ out="$(STUB_HISTORY=locked run)" || rc=$?
 (( rc == 1 )) || { echo "FAIL: locked keychain should stop, got $rc"; echo "$out"; exit 1; }
 grep -q 'screen is locked' <<<"$out" || { echo "FAIL: locked keychain not named"; echo "$out"; exit 1; }
 grep -q 'store-credentials' <<<"$out" && { echo "FAIL: locked keychain told to re-store credentials"; echo "$out"; exit 1; }
+grep -q 'is missing' <<<"$out" && { echo "FAIL: locked keychain called missing"; echo "$out"; exit 1; }
 echo "PASS: a locked keychain says so instead of 'missing'"
 
 rc=0
@@ -50,6 +51,7 @@ out="$(STUB_HISTORY=missing run)" || rc=$?
 (( rc == 1 )) || { echo "FAIL: missing profile should stop, got $rc"; echo "$out"; exit 1; }
 grep -q 'is missing' <<<"$out" || { echo "FAIL: missing profile not named"; echo "$out"; exit 1; }
 grep -q 'store-credentials' <<<"$out" || { echo "FAIL: no store-credentials hint"; echo "$out"; exit 1; }
+grep -q 'screen is locked' <<<"$out" && { echo "FAIL: missing profile blamed on a locked screen"; echo "$out"; exit 1; }
 echo "PASS: a missing profile says how to create it"
 
 rc=0
