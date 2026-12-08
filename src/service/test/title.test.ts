@@ -199,8 +199,10 @@ describe("menuTitle", () => {
 
     test("a fresher meter sample beats a stale poller snapshot", () => {
       const t = titleAt(stale, { fiveHour: reading(99, 1, 2), weekly: null }, NOW);
+      expect(t.text).toBe("5h 1% · wk 15%");
       expect(t.window).toBe("5h");
       expect(t.leftPct).toBe(1);
+      expect(t.second?.text).toBe("wk 15%");
       expect(t.level).toBe("red");
     });
 

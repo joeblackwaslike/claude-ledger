@@ -103,4 +103,29 @@ final class TitleImageTests: XCTestCase {
         XCTAssertEqual(t.level, .red)
         XCTAssertEqual(t.badge, 1)
     }
+
+    private func assertDegradesToSingle(_ json: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let t = try JSONDecoder().decode(Title.self, from: Data(json.utf8))
+        XCTAssertNil(t.second, file: file, line: line)
+        XCTAssertNil(t.primaryText, file: file, line: line)
+        XCTAssertEqual(t.text, "wk 8% · 5h 22%", file: file, line: line)
+        XCTAssertEqual(t.window, .week, file: file, line: line)
+        XCTAssertEqual(t.leftPct, 8, file: file, line: line)
+        XCTAssertEqual(t.level, .red, file: file, line: line)
+        XCTAssertEqual(t.badge, 1, file: file, line: line)
+    }
+
+    func testSecondWithoutTextDecodesToNil() throws {
+        try assertDegradesToSingle(#"""
+        {"text":"wk 8% · 5h 22%","window":"wk","leftPct":8,"level":"red","badge":1,
+         "primaryText":"wk 8%","second":{"window":"5h","leftPct":22,"level":"amber"}}
+        """#)
+    }
+
+    func testSecondWithoutPrimaryTextDecodesToNil() throws {
+        try assertDegradesToSingle(#"""
+        {"text":"wk 8% · 5h 22%","window":"wk","leftPct":8,"level":"red","badge":1,
+         "second":{"window":"5h","leftPct":22,"level":"amber","text":"5h 22%"}}
+        """#)
+    }
 }
