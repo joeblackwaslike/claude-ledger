@@ -95,6 +95,18 @@ export function defaultDeps(
   };
 }
 
+const RESTART_EXIT_CODE = 75;
+
+/** Wires shutdown to signals: SIGHUP restarts under launchd (non-zero exit), SIGTERM and SIGINT stop. */
+export function installShutdownHandlers(
+  on: (signal: NodeJS.Signals, handler: () => void) => void,
+  shutdown: (exitCode: number) => void,
+): void {
+  on("SIGTERM", () => shutdown(0));
+  on("SIGINT", () => shutdown(0));
+  on("SIGHUP", () => shutdown(RESTART_EXIT_CODE));
+}
+
 export async function main(config: Config = defaultConfig()): Promise<0 | undefined> {
   mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
   chmodSync(config.dataDir, 0o700);
@@ -142,15 +154,14 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
       version: pkg.version,
     }),
   );
-  const shutdown = () => {
+  const shutdown = (exitCode: number) => {
     server.stop();
     pass.stop();
     lock.release();
     ledger.db.close();
-    process.exit(0);
+    process.exit(exitCode);
   };
-  process.on("SIGTERM", shutdown);
-  process.on("SIGINT", shutdown);
+  installShutdownHandlers((signal, handler) => process.on(signal, handler), shutdown);
 
   pass.start();
   startLoop({

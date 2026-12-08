@@ -16,7 +16,14 @@ import { formatStatus } from "../bin/status";
 import { ingestFile } from "../src/ingest";
 import { Ledger } from "../src/ledger";
 import { acquireLock } from "../src/lock";
-import { type CycleDeps, defaultConfig, defaultDeps, main, runCycle } from "../src/main";
+import {
+  type CycleDeps,
+  defaultConfig,
+  defaultDeps,
+  installShutdownHandlers,
+  main,
+  runCycle,
+} from "../src/main";
 import { pendingNotifications } from "../src/outbox";
 import { QuotaPoller } from "../src/poller";
 import { startSocketServer } from "../src/socket";
@@ -363,6 +370,28 @@ test("importing main.ts has no side effects", async () => {
   await p.exited;
   expect(out.trim()).toBe("imported");
   expect(await Bun.file(join(dir, ".claude/quota-ledger/ledger.db")).exists()).toBe(false);
+});
+
+describe("installShutdownHandlers", () => {
+  test("SIGHUP shuts down with a non-zero code so launchd restarts the service; SIGTERM and SIGINT exit 0", () => {
+    const handlers = new Map<string, () => void>();
+    const codes: number[] = [];
+    installShutdownHandlers(
+      (signal, handler) => void handlers.set(signal, handler),
+      (code) => {
+        codes.push(code);
+      },
+    );
+    const exitFor = (signal: string) => {
+      const before = codes.length;
+      handlers.get(signal)?.();
+      return codes.slice(before);
+    };
+    expect([...handlers.keys()].sort()).toEqual(["SIGHUP", "SIGINT", "SIGTERM"]);
+    expect(exitFor("SIGHUP")).toEqual([75]);
+    expect(exitFor("SIGTERM")).toEqual([0]);
+    expect(exitFor("SIGINT")).toEqual([0]);
+  });
 });
 
 describe("service plist", () => {

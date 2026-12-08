@@ -18,7 +18,7 @@ macOS menu bar app that shows how much Claude Code quota is left and where the r
 - Page: `pnpm --filter quota-ledger build:web` bundles `src/service/web/` into `src/service/dist/web`. `bun src/service/bin/web-dev.ts` serves a dev preview on a loopback port; it must never ship, because shipped code opens no TCP port.
 - App: `swift build --package-path src/app`, `swift test --package-path src/app`.
 - Bundle: `bash scripts/build-app.sh` (dev ids) or `CL_RELEASE=1` for release ids. `bash scripts/test-build-ids.sh` checks the ids.
-- Release: `scripts/sign-notarize.sh` builds, signs with the Developer ID identity, and notarizes with the `claude-ledger-notary` keychain profile. `scripts/install-local.sh` swaps a signed build into `/Applications` and restarts the app and service.
+- Release: `scripts/sign-notarize.sh` builds, signs with the Developer ID identity, and notarizes with the `claude-ledger-notary` keychain profile. `scripts/install-local.sh` swaps a signed build into `/Applications` and restarts the app and service. The service restart is SIGHUP: the service shuts down and exits 75, and launchd (KeepAlive SuccessfulExit=false) respawns it. SIGTERM exits 0 and stays stopped.
 - Docs site: `pnpm docs:build`.
 
 ## Constraints
