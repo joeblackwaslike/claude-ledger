@@ -59,7 +59,6 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
 const TICK_MS = 30_000;
 const CYCLE_MS = 5 * 60_000;
-export const SHUTDOWN_EXIT_CODES = { SIGTERM: 0, SIGINT: 0, SIGHUP: 75 } as const;
 
 export function defaultDeps(
   config: Config,
@@ -94,6 +93,18 @@ export function defaultDeps(
       return activeAlerts(l).length;
     },
   };
+}
+
+const RESTART_EXIT_CODE = 75;
+
+/** Wires shutdown to signals: SIGHUP restarts under launchd (non-zero exit), SIGTERM and SIGINT stop. */
+export function installShutdownHandlers(
+  on: (signal: NodeJS.Signals, handler: () => void) => void,
+  shutdown: (exitCode: number) => void,
+): void {
+  on("SIGTERM", () => shutdown(0));
+  on("SIGINT", () => shutdown(0));
+  on("SIGHUP", () => shutdown(RESTART_EXIT_CODE));
 }
 
 export async function main(config: Config = defaultConfig()): Promise<0 | undefined> {
@@ -150,9 +161,7 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
     ledger.db.close();
     process.exit(exitCode);
   };
-  for (const [signal, exitCode] of Object.entries(SHUTDOWN_EXIT_CODES)) {
-    process.on(signal, () => shutdown(exitCode));
-  }
+  installShutdownHandlers((signal, handler) => process.on(signal, handler), shutdown);
 
   pass.start();
   startLoop({
