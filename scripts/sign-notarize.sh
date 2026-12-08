@@ -16,9 +16,17 @@ sign_only=0
 bundle_id="$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")"
 [[ "$bundle_id" == com.joeblackwaslike.ClaudeLedger ]] || { echo "$app is not a release bundle (CFBundleIdentifier=$bundle_id); build with CL_RELEASE=1" >&2; exit 1; }
 
-if (( ! sign_only )) && ! xcrun notarytool history --keychain-profile "$profile" >/dev/null 2>&1; then
-  echo "notarytool keychain profile '$profile' is missing. Run:" >&2
-  echo "  xcrun notarytool store-credentials $profile --key <p8> --key-id <ID> --issuer <UUID>" >&2
+if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-profile "$profile" 2>&1)"; then
+  if [[ "$profile_check" == *"User interaction is not allowed"* ]]; then
+    echo "notarytool can't load profile '$profile' because the keychain needs user interaction: the screen is locked, or this is running over SSH or from a background job." >&2
+    echo "Unlock the Mac or run it from a logged-in session; the profile doesn't need to be stored again." >&2
+  elif [[ "$profile_check" == *"No Keychain password item found"* ]]; then
+    echo "notarytool keychain profile '$profile' is missing. Run:" >&2
+    echo "  xcrun notarytool store-credentials $profile --key <p8> --key-id <ID> --issuer <UUID>" >&2
+  else
+    echo "notarytool couldn't use profile '$profile':" >&2
+    printf '%s\n' "$profile_check" >&2
+  fi
   echo "or pass --sign-only to sign and verify without notarizing." >&2
   exit 1
 fi

@@ -18,7 +18,13 @@ SH
 cat > "$stubs/xcrun" <<'SH'
 #!/bin/sh
 case "$2" in
-  history) exit 0 ;;
+  history)
+    case "${STUB_HISTORY:-ok}" in
+      locked) echo "Error: An error occurred while accessing the keychain. User interaction is not allowed." >&2; exit 69 ;;
+      missing) echo "Error: No Keychain password item found for profile: claude-ledger-notary" >&2; exit 69 ;;
+      offline) echo "Error: The Internet connection appears to be offline." >&2; exit 1 ;;
+    esac
+    exit 0 ;;
   submit) printf '  id: abc-123\n  status: %s\n' "${STUB_STATUS:-Invalid}"; [ "${STUB_STATUS:-Invalid}" = Accepted ] && exit 0 || exit 1 ;;
   log) echo "LOG_CALLED $3"; exit 0 ;;
   staple) echo "STAPLE_CALLED"; exit 0 ;;
@@ -31,6 +37,28 @@ set_bundle_id() { printf '{"CFBundleIdentifier":"%s"}' "$1" | plutil -convert xm
 set_bundle_id com.joeblackwaslike.ClaudeLedger
 
 run() { DIST_DIR="$work/dist" PATH="$stubs:$PATH" "$root/scripts/sign-notarize.sh" 2>&1; }
+
+rc=0
+out="$(STUB_HISTORY=locked run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: locked keychain should stop, got $rc"; echo "$out"; exit 1; }
+grep -q 'screen is locked' <<<"$out" || { echo "FAIL: locked keychain not named"; echo "$out"; exit 1; }
+grep -q 'store-credentials' <<<"$out" && { echo "FAIL: locked keychain told to re-store credentials"; echo "$out"; exit 1; }
+grep -q 'is missing' <<<"$out" && { echo "FAIL: locked keychain called missing"; echo "$out"; exit 1; }
+echo "PASS: a locked keychain says so instead of 'missing'"
+
+rc=0
+out="$(STUB_HISTORY=missing run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: missing profile should stop, got $rc"; echo "$out"; exit 1; }
+grep -q 'is missing' <<<"$out" || { echo "FAIL: missing profile not named"; echo "$out"; exit 1; }
+grep -q 'store-credentials' <<<"$out" || { echo "FAIL: no store-credentials hint"; echo "$out"; exit 1; }
+grep -q 'screen is locked' <<<"$out" && { echo "FAIL: missing profile blamed on a locked screen"; echo "$out"; exit 1; }
+echo "PASS: a missing profile says how to create it"
+
+rc=0
+out="$(STUB_HISTORY=offline run)" || rc=$?
+(( rc == 1 )) || { echo "FAIL: other notarytool errors should stop, got $rc"; echo "$out"; exit 1; }
+grep -q 'appears to be offline' <<<"$out" || { echo "FAIL: notarytool error not shown"; echo "$out"; exit 1; }
+echo "PASS: other notarytool errors are shown as is"
 
 set_bundle_id com.joeblackwaslike.ClaudeLedger.dev
 rc=0
