@@ -21,7 +21,7 @@ screen_locked() {
 }
 
 if (( ! sign_only )) && ! profile_check="$(xcrun notarytool history --keychain-profile "$profile" 2>&1)"; then
-  if [[ "$profile_check" == *"User interaction is not allowed"* ]] || screen_locked; then
+  if [[ "$profile_check" == *"User interaction is not allowed"* ]] || { [[ "$profile_check" == *"No Keychain password item found"* ]] && screen_locked; }; then
     echo "notarytool can't load profile '$profile' because the keychain needs user interaction: the screen is locked, or this is running over SSH or from a background job." >&2
     echo "Unlock the Mac or run it from a logged-in session; the profile doesn't need to be stored again." >&2
   elif [[ "$profile_check" == *"No Keychain password item found"* ]]; then
