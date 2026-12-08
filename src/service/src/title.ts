@@ -5,12 +5,19 @@ import { T } from "./thresholds";
 const AMBER_BELOW = 25;
 const RED_BELOW = 10;
 
+export type TitlePart = {
+  window: "5h" | "wk";
+  leftPct: number;
+  level: "normal" | "amber" | "red";
+};
+
 export type Title = {
   text: string;
   window: "5h" | "wk" | null;
   leftPct: number | null;
   level: "normal" | "amber" | "red" | "none";
   badge: number;
+  second?: TitlePart;
 };
 
 type Candidate = { label: "5h" | "wk"; leftPct: number };
@@ -40,12 +47,18 @@ function candidate(label: "5h" | "wk", w: Pick<Window, "usedPct"> | null): Candi
   return { label, leftPct: Math.max(0, Math.min(100, 100 - w.usedPct)) };
 }
 
-function pick(five: Candidate | null, week: Candidate | null): Candidate | null {
-  if (!five || !week) return five ?? week;
-  return week.leftPct < five.leftPct ? week : five;
+function order(
+  five: Candidate | null,
+  week: Candidate | null,
+): { first: Candidate; other: Candidate | null } | null {
+  if (!five || !week) {
+    const only = five ?? week;
+    return only && { first: only, other: null };
+  }
+  return week.leftPct < five.leftPct ? { first: week, other: five } : { first: five, other: week };
 }
 
-const levelFor = (leftPct: number): Title["level"] =>
+const levelFor = (leftPct: number): TitlePart["level"] =>
   leftPct < RED_BELOW ? "red" : leftPct < AMBER_BELOW ? "amber" : "normal";
 
 const textOnly = (text: string): Title => ({
@@ -57,8 +70,10 @@ const textOnly = (text: string): Title => ({
 });
 
 /**
- * Builds the menu bar title. Per window, the newer of the poller snapshot and the ledger's
- * meter reading wins; a reading whose reset time has passed counts as unknown.
+ * Builds the menu bar title. It leads with the window that has the least left (5h on a tie) and
+ * appends the other window as `second` when that one is also below the amber threshold.
+ * Per window, the newer of the poller snapshot and the ledger's meter reading wins; a reading
+ * whose reset time has passed counts as unknown.
  */
 export function menuTitle(
   s: QuotaSnapshot,
@@ -69,19 +84,26 @@ export function menuTitle(
   if (s.state === "no-credentials") return textOnly("Sign in");
   const fetchedMs = s.fetchedAt === null ? null : Date.parse(s.fetchedAt);
   const nowMs = now.getTime();
-  const chosen = pick(
+  const ordered = order(
     candidate("5h", freshest(s.fiveHour, fetchedMs, meters.fiveHour, nowMs)),
     candidate("wk", freshest(s.weekly, fetchedMs, meters.weekly, nowMs)),
   );
-  if (!chosen) {
+  if (!ordered) {
     if (s.state === "starting") return textOnly("…");
     return textOnly("—");
   }
-  return {
-    text: `${chosen.label} ${Math.floor(chosen.leftPct)}%`,
-    window: chosen.label,
-    leftPct: chosen.leftPct,
-    level: levelFor(chosen.leftPct),
+  const { first, other } = ordered;
+  const primary = {
+    text: `${first.label} ${Math.floor(first.leftPct)}%`,
+    window: first.label,
+    leftPct: first.leftPct,
+    level: levelFor(first.leftPct),
     badge: 0,
+  };
+  if (!other || other.leftPct >= AMBER_BELOW) return primary;
+  return {
+    ...primary,
+    text: `${primary.text} · ${other.label} ${Math.floor(other.leftPct)}%`,
+    second: { window: other.label, leftPct: other.leftPct, level: levelFor(other.leftPct) },
   };
 }

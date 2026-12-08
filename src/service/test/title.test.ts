@@ -121,6 +121,67 @@ describe("menuTitle", () => {
     expect(titleAt(snap()).badge).toBe(0);
   });
 
+  describe("both windows low", () => {
+    const both = (fiveUsed: number | null, weekUsed: number | null) =>
+      titleAt(
+        snap({
+          fiveHour: fiveUsed === null ? null : { usedPct: fiveUsed, resetsAt: inHours(3) },
+          weekly: weekUsed === null ? null : { usedPct: weekUsed, resetsAt: inHours(100) },
+        }),
+      );
+
+    test("shows both when the other window is also below amber", () => {
+      expect(both(78, 89)).toEqual({
+        text: "wk 11% · 5h 22%",
+        window: "wk",
+        leftPct: 11,
+        level: "amber",
+        badge: 0,
+        second: { window: "5h", leftPct: 22, level: "amber" },
+      });
+    });
+
+    test("shows only the least-left window when the other has plenty left", () => {
+      const t = both(40, 89);
+      expect(t.text).toBe("wk 11%");
+      expect(t.second).toBeUndefined();
+      expect("second" in t).toBe(false);
+    });
+
+    test("five-hour first when it has the least left, each part keeps its own level", () => {
+      const t = both(92, 80);
+      expect(t.text).toBe("5h 8% · wk 20%");
+      expect(t.level).toBe("red");
+      expect(t.second).toEqual({ window: "wk", leftPct: 20, level: "amber" });
+    });
+
+    test("the other window at exactly 25% left is not shown", () => {
+      expect(both(75, 89).text).toBe("wk 11%");
+      expect(both(75.1, 89).text).toBe("wk 11% · 5h 24%");
+    });
+
+    test("an unknown window gives a single part", () => {
+      expect(both(null, 89).text).toBe("wk 11%");
+      expect(both(92, null).text).toBe("5h 8%");
+    });
+
+    test("on a tie the five-hour window leads", () => {
+      const t = both(80, 80);
+      expect(t.text).toBe("5h 20% · wk 20%");
+      expect(t.window).toBe("5h");
+    });
+
+    test("an expired reading is not shown as the second part", () => {
+      const t = titleAt(
+        snap({
+          fiveHour: { usedPct: 78, resetsAt: inHours(-1) },
+          weekly: { usedPct: 89, resetsAt: inHours(100) },
+        }),
+      );
+      expect(t.text).toBe("wk 11%");
+    });
+  });
+
   describe("with meter samples", () => {
     const reading = (usedPct: number, ageH: number, resetH: number | null): MeterReading => ({
       usedPct,
@@ -135,7 +196,7 @@ describe("menuTitle", () => {
 
     test("a fresher meter sample beats a stale poller snapshot", () => {
       const t = titleAt(stale, { fiveHour: reading(99, 1, 2), weekly: null }, NOW);
-      expect(t.text).toBe("5h 1%");
+      expect(t.text).toBe("5h 1% · wk 15%");
       expect(t.level).toBe("red");
     });
 

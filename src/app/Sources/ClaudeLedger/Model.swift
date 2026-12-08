@@ -27,14 +27,33 @@ struct Title: Decodable, Equatable {
         case week = "wk"
     }
 
+    struct Part: Decodable, Equatable {
+        let window: Window
+        let leftPct: Double
+        let level: Level
+    }
+
     let text: String
     let window: Window?
     let leftPct: Double?
     let level: Level
     let badge: Int
+    var second: Part? = nil
 
     static let placeholder = Title(text: "…", window: nil, leftPct: nil, level: .none, badge: 0)
     static let offline = Title(text: "—", window: nil, leftPct: nil, level: .none, badge: 0)
+
+    /// The text of the leading window, without the second part.
+    var primaryText: String {
+        guard second != nil, let range = text.range(of: " · ") else { return text }
+        return String(text[..<range.lowerBound])
+    }
+
+    /// The second part as it appears in `text`, or nil when only one window is shown.
+    var secondText: String? {
+        guard second != nil, let range = text.range(of: " · ") else { return nil }
+        return String(text[range.upperBound...])
+    }
 }
 
 extension Title.Level {
