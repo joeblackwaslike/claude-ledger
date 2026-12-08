@@ -59,6 +59,7 @@ export function defaultConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
 const TICK_MS = 30_000;
 const CYCLE_MS = 5 * 60_000;
+const RESTART_EXIT_CODE = 75;
 
 export function defaultDeps(
   config: Config,
@@ -142,15 +143,16 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
       version: pkg.version,
     }),
   );
-  const shutdown = () => {
+  const shutdown = (exitCode: number) => {
     server.stop();
     pass.stop();
     lock.release();
     ledger.db.close();
-    process.exit(0);
+    process.exit(exitCode);
   };
-  process.on("SIGTERM", shutdown);
-  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", () => shutdown(0));
+  process.on("SIGINT", () => shutdown(0));
+  process.on("SIGHUP", () => shutdown(RESTART_EXIT_CODE));
 
   pass.start();
   startLoop({

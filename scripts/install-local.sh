@@ -41,7 +41,7 @@ echo "installed $dest (previous copy in Trash)"
 
 old="$(service_pid)"
 if [[ -n "$old" ]]; then
-  kill -TERM "$old"
+  kill -HUP "$old"
   new_service() { local p; p="$(service_pid)"; [[ -n "$p" && "$p" != "$old" ]]; }
   wait_until 20 new_service || die "service did not come back after restart"
   echo "service restarted (pid $(service_pid))"
