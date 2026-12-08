@@ -27,11 +27,55 @@ struct Title: Decodable, Equatable {
         case week = "wk"
     }
 
+    struct Part: Decodable, Equatable {
+        let window: Window
+        let leftPct: Double
+        let level: Level
+        let text: String
+    }
+
     let text: String
     let window: Window?
     let leftPct: Double?
     let level: Level
     let badge: Int
+    let primaryText: String?
+    let second: Part?
+
+    init(
+        text: String, window: Window?, leftPct: Double?, level: Level, badge: Int,
+        primaryText: String? = nil, second: Part? = nil
+    ) {
+        self.text = text
+        self.window = window
+        self.leftPct = leftPct
+        self.level = level
+        self.badge = badge
+        self.primaryText = primaryText
+        self.second = second
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text, window, leftPct, level, badge, primaryText, second
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        window = try c.decodeIfPresent(Window.self, forKey: .window)
+        leftPct = try c.decodeIfPresent(Double.self, forKey: .leftPct)
+        level = try c.decode(Level.self, forKey: .level)
+        badge = try c.decode(Int.self, forKey: .badge)
+        let part = try? c.decodeIfPresent(Part.self, forKey: .second)
+        let lead = try? c.decodeIfPresent(String.self, forKey: .primaryText)
+        if let part, let lead {
+            second = part
+            primaryText = lead
+        } else {
+            second = nil
+            primaryText = nil
+        }
+    }
 
     static let placeholder = Title(text: "…", window: nil, leftPct: nil, level: .none, badge: 0)
     static let offline = Title(text: "—", window: nil, leftPct: nil, level: .none, badge: 0)
