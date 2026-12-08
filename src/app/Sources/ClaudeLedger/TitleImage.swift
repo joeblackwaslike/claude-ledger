@@ -14,12 +14,13 @@ enum TitleImage {
     private static let lucideSide: CGFloat = 24
     private static let lucideStroke: CGFloat = 2
 
-    /// The icon parts of a title, least-left first, or empty when the title is plain text.
+    /// The icon parts of a title in fixed order, week first and 5-hour second, or empty when the title is plain text.
     static func segments(_ title: Title) -> [Segment] {
         guard let window = title.window, let left = title.leftPct else { return [] }
         let lead = Segment(window: window, percent: clampedPercent(left), level: title.level)
         guard let second = title.second else { return [lead] }
-        return [lead, Segment(window: second.window, percent: clampedPercent(second.leftPct), level: second.level)]
+        let parts = [lead, Segment(window: second.window, percent: clampedPercent(second.leftPct), level: second.level)]
+        return parts.sorted { $0.window == .week && $1.window != .week }
     }
 
     /// The spoken form of the title, for example "Week 7 percent left, 5-hour 55 percent left".
@@ -29,9 +30,9 @@ enum TitleImage {
         return parts.map { "\(spokenName($0.window)) \($0.percent) percent left" }.joined(separator: ", ")
     }
 
-    /// The two-digit display form of a clamped percent: zero-padded.
+    /// The display form of a clamped percent: the plain integer, never zero-padded.
     static func displayText(_ percent: Int) -> String {
-        String(format: "%02d", percent)
+        String(percent)
     }
 
     /// A percent left floored and clamped to 0...99; a value that is not finite counts as 0.

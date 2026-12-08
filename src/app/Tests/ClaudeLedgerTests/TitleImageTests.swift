@@ -65,13 +65,40 @@ final class TitleImageTests: XCTestCase {
 
     func testRenderedWidthMatchesTheMockup() {
         let width = TitleImage.render(pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)).size.width
-        XCTAssertEqual(width, 74, accuracy: 4)
+        XCTAssertEqual(width, 66, accuracy: 4)
     }
 
-    func testNumbersAreZeroPaddedToTwoDigits() {
-        XCTAssertEqual(TitleImage.displayText(7), "07")
-        XCTAssertEqual(TitleImage.displayText(0), "00")
+    func testNumbersAreUnpadded() {
+        XCTAssertEqual(TitleImage.displayText(7), "7")
+        XCTAssertEqual(TitleImage.displayText(0), "0")
         XCTAssertEqual(TitleImage.displayText(55), "55")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(100)), "99")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(-3)), "0")
+        XCTAssertEqual(TitleImage.displayText(TitleImage.clampedPercent(.nan)), "0")
+    }
+
+    func testWeekIsFirstWhenFiveHourHasLessLeft() {
+        let t = Title(
+            text: "5h 7% · wk 55%", window: .fiveHour, leftPct: 7, level: .red, badge: 0,
+            primaryText: "5h 7%",
+            second: Title.Part(window: .week, leftPct: 55, level: .normal, text: "wk 55%")
+        )
+        XCTAssertEqual(TitleImage.segments(t), [
+            TitleImage.Segment(window: .week, percent: 55, level: .normal),
+            TitleImage.Segment(window: .fiveHour, percent: 7, level: .red),
+        ])
+        XCTAssertEqual(TitleImage.accessibilityLabel(t), "Week 55 percent left, 5-hour 7 percent left")
+    }
+
+    func testWeekIsFirstWhenWeekHasLessLeft() {
+        let t = pair(week: 7, five: 55, weekLevel: .red, fiveLevel: .normal)
+        XCTAssertEqual(TitleImage.segments(t).map(\.window), [.week, .fiveHour])
+    }
+
+    func testSingleFiveHourWindowIsUnchanged() {
+        let t = Title(text: "5h 8%", window: .fiveHour, leftPct: 8, level: .red, badge: 0)
+        XCTAssertEqual(TitleImage.segments(t), [TitleImage.Segment(window: .fiveHour, percent: 8, level: .red)])
+        XCTAssertEqual(TitleImage.accessibilityLabel(t), "5-hour 8 percent left")
     }
 
     func testPercentIsFlooredAndClampedWithoutCrashing() {
