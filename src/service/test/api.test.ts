@@ -297,7 +297,7 @@ describe("apiHandler", () => {
     };
     expect(body.as_of).toBe(NOW.toISOString());
     expect(body.quota.state).toBe("ok");
-    expect(body.title.text).toMatch(/^(5h|wk) \d+%(?: · (5h|wk) \d+%)?$/);
+    expect(body.title.text).toMatch(/^(5h|wk) \d+% · (5h|wk) \d+%$/);
   });
 
   test("refresh returns 202 then 429 within 60 seconds", async () => {
