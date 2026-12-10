@@ -623,6 +623,37 @@ describe("startup routes", () => {
     expect(JSON.stringify(body)).not.toContain("SENTINEL-PROMPT-7731");
   });
 
+  test("output reads user agents from <home>/.claude/agents when no configDir is given", async () => {
+    const { call, ledger, home, dir } = await rig(ok);
+    mkdirSync(join(home, ".claude", "agents"), { recursive: true });
+    writeFileSync(join(home, ".claude", "agents", "mine.md"), "x");
+    const file = join(dir, "projects", "p", "s2.jsonl");
+    const text = (await Bun.file(`${fixtures}/session.jsonl`).text())
+      .split("\n")
+      .filter(Boolean)
+      .map((l, i) => {
+        const rec = JSON.parse(l);
+        if (rec.type !== "assistant") return l;
+        rec.timestamp = `2026-12-01T10:00:0${i}.000Z`;
+        rec.requestId = `req_b${i}`;
+        rec.message.id = `msg_b${i}`;
+        return JSON.stringify(rec);
+      })
+      .join("\n")
+      .replace(
+        "ALPHA HOOK ACTIVE synthetic text.",
+        "ALPHA HOOK ACTIVE synthetic text.\\\\nAvailable agent types for the Agent tool:\\\\n- mine: my agent",
+      );
+    writeFileSync(file, `${text}\n`);
+    await ingestFile(ledger, file, {});
+    await profilePass(ledger, { home, log: () => {} });
+    const body = (await (await call("/startup/output?session=s2")).json()) as {
+      pieces: { label: string; parts?: { source: string }[] }[];
+    };
+    const agents = body.pieces.find((p) => p.label === "Agent listing");
+    expect(agents?.parts?.map((p) => p.source)).toEqual(["your agents · ~/.claude/agents"]);
+  });
+
   test("tips and tip plans require a session, and a plan requires a tip and scope", async () => {
     const { call } = await rig(ok);
     expect((await call("/startup/tips")).status).toBe(400);

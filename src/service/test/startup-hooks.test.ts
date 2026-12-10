@@ -22,6 +22,7 @@ const record = (content: string, command = "cmd"): HookRecord => ({
   hookName: "SessionStart:startup",
   command,
   content,
+  kind: "success",
 });
 
 describe("readHookRecords", () => {
@@ -46,6 +47,16 @@ describe("readHookRecords", () => {
     expect(all).not.toContain("SUB synthetic");
   });
 
+  test("tags each record with its attachment kind", async () => {
+    const records = await readHookRecords(file, false);
+    expect(records.map((r) => r.kind)).toEqual([
+      "success",
+      "additional_context",
+      "success",
+      "success",
+    ]);
+  });
+
   test("records with no command get an empty command", async () => {
     const records = await readHookRecords(file, false);
     expect(records[1]?.command).toBe("");
@@ -59,6 +70,7 @@ describe("readHookRecords", () => {
         hookName: "SubagentStart:Explore",
         command: "echo sub",
         content: "SUB synthetic text.",
+        kind: "success",
       },
     ]);
   });
@@ -143,6 +155,7 @@ describe("plugin hook index", () => {
     hookName: event,
     command,
     content: "",
+    kind: "success",
   });
 
   test("finds the plugin for an unexpanded plugin-root command", async () => {
@@ -260,5 +273,21 @@ describe("plugin hook index", () => {
     expect(
       pluginOfHook(await pluginHookIndex(`${home}/.claude`), rec("SessionStart", cmd)),
     ).toBeNull();
+  });
+});
+
+describe("readHookRecords attachment types", () => {
+  test("ignores an attachment typed like an Object.prototype member", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ql-hooks-"));
+    try {
+      const f = join(dir, "t.jsonl");
+      writeFileSync(
+        f,
+        `${JSON.stringify({ type: "attachment", attachment: { type: "constructor", hookEvent: "SessionStart", content: "x" } })}\n`,
+      );
+      expect(await readHookRecords(f, false)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

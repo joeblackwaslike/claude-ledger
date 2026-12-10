@@ -418,6 +418,7 @@ describe("planFor", () => {
       hookName: "SessionStart:startup",
       command,
       content: "c",
+      kind: "success",
     };
     const id = "hook-remove-sessionstart-startup-hook-1";
     const extra = { hooks: new Map([[label, record]]) };

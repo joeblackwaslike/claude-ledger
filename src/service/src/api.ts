@@ -288,11 +288,18 @@ function breakdownBody(jobs: BreakdownJobs | undefined, url: URL): Response {
   return reply({ error: r.error }, r.error === "internal error" ? 500 : 502);
 }
 
-async function outputBody(ledger: Ledger, home: string | undefined, url: URL): Promise<Response> {
+async function outputBody(
+  ledger: Ledger,
+  home: string | undefined,
+  configDir: string,
+  url: URL,
+): Promise<Response> {
   const session = url.searchParams.get("session");
   if (!session) return reply({ error: "session is required" }, 400);
   if (home === undefined) return reply({ error: "startup text unavailable" }, 503);
-  return reply(await startupOutput(ledger, session, url.searchParams.get("agent") || null, home));
+  return reply(
+    await startupOutput(ledger, session, url.searchParams.get("agent") || null, home, configDir),
+  );
 }
 
 async function tipsBody(deps: TipsDeps | null, url: URL): Promise<Response> {
@@ -348,13 +355,14 @@ export function apiHandler(deps: {
   version: string;
 }): (r: Request) => Promise<Response> {
   const now = deps.now ?? (() => new Date());
+  const configDir = deps.configDir ?? `${deps.home}/.claude`;
   const tipsDeps: TipsDeps | null =
     deps.home === undefined
       ? null
       : {
           ledger: deps.ledger,
           home: deps.home,
-          configDir: deps.configDir ?? `${deps.home}/.claude`,
+          configDir,
           managedPath: deps.managedPath ?? MANAGED_SETTINGS_PATH,
           ...(deps.breakdowns ? { breakdowns: deps.breakdowns } : {}),
         };
@@ -401,7 +409,7 @@ export function apiHandler(deps: {
     },
     "/startup/output": {
       method: "GET",
-      run: (_req, url) => outputBody(deps.ledger, deps.home, url),
+      run: (_req, url) => outputBody(deps.ledger, deps.home, configDir, url),
     },
     "/startup/tips": { method: "GET", run: (_req, url) => tipsBody(tipsDeps, url) },
     "/startup/tips/plan": { method: "GET", run: (_req, url) => planBody(tipsDeps, url) },

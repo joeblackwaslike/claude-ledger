@@ -29,7 +29,7 @@ export async function tipsContext(
   sessionId: string,
   agentId: string | null,
 ): Promise<TipsContext | { reason: string; status: number }> {
-  const out = await startupOutput(d.ledger, sessionId, agentId, d.home);
+  const out = await startupOutput(d.ledger, sessionId, agentId, d.home, d.configDir);
   if ("reason" in out) return { reason: out.reason, status: REASONS[out.reason] ?? 200 };
   const profile = loadProfile(d.ledger, sessionId, agentId);
   if (!profile?.file) return { reason: "unknown-session", status: 404 };

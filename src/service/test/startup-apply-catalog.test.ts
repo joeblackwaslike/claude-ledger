@@ -57,6 +57,7 @@ function representative(): TipsInput {
           hookName: "SessionStart:startup",
           command: hookCommand,
           content: "c",
+          kind: "success",
         },
       ],
     ]),
