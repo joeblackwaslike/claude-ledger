@@ -813,7 +813,7 @@ td.bar i {
 @container (max-width: 640px) {
   .viewer .panel {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   }
   .viewer .panel.solo {
     grid-template-rows: minmax(0, 1fr);
@@ -821,10 +821,6 @@ td.bar i {
   .viewer .master {
     border-right: 0;
     border-bottom: 1px solid var(--rule);
-  }
-  .viewer .list {
-    flex: none;
-    max-height: 16rem;
   }
 }
 .viewer .tab:focus-visible,
