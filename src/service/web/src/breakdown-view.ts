@@ -103,12 +103,14 @@ function notSent(b: Breakdown): string {
   return `<p class="foot"><b>Not sent for counting</b> ${value} · ${labels}</p>`;
 }
 
+const SHOW_ALL_BAR = `<p class="outbar"><button type="button" class="btn" data-show-all aria-expanded="false">Show all text</button></p><div data-out-all></div>`;
+
 /** Renders one breakdown as HTML; the title uses the list row's project, agent type and parent when the row is known. */
 export function breakdownHtml(b: Breakdown, row: StartupRow | null): string {
   const head = `<h1>${esc(titleLine(b, row))}</h1><p class="sub0">${esc(b.model ?? "—")} · first request${b.status === "ok" ? " · counts from count_tokens" : ""}</p>`;
   if (b.status !== "ok") {
     const reason = b.reason ?? b.check.text;
-    return `${head}<div class="tiles"><div class="tile"><b>${int(b.recorded)}</b><span>recorded size from the ledger</span></div></div><p class="empty err">${esc(reason)}</p>`;
+    return `${head}<div class="tiles"><div class="tile"><b>${int(b.recorded)}</b><span>recorded size from the ledger</span></div></div><p class="empty err">${esc(reason)}</p>${SHOW_ALL_BAR}`;
   }
   const cards = cardOrder(b)
     .map((g) =>
@@ -116,8 +118,7 @@ export function breakdownHtml(b: Breakdown, row: StartupRow | null): string {
     )
     .join("");
   const framing = `<p class="foot"><b>Request framing</b> ${int(b.framing)} · total minus the sum of the pieces: message and tool-use wrapping.</p>`;
-  const showAll = `<p class="outbar"><button type="button" class="btn" data-show-all aria-expanded="false">Show all text</button></p><div data-out-all></div>`;
-  return `${head}${tiles(b)}${showAll}${cards}${framing}${notSent(b)}`;
+  return `${head}${tiles(b)}${SHOW_ALL_BAR}${cards}${framing}${notSent(b)}`;
 }
 
 type Phase =
@@ -142,7 +143,7 @@ function paneHtml(phase: Phase, row: StartupRow | null): string {
         ? `<p class="empty">Measuring…</p>`
         : `<p class="empty">Measuring… ${int(phase.progress.done)} of ${int(phase.progress.total)} pieces</p>`;
     case "error":
-      return errorHtml(phase.message);
+      return `${errorHtml(phase.message)}${SHOW_ALL_BAR}`;
     case "done":
       return breakdownHtml(phase.breakdown, row);
   }

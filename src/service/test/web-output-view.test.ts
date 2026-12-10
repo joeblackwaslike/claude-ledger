@@ -187,9 +187,8 @@ describe("startup piece text viewer", () => {
     expect(detailText(el)).toEqual([evil]);
     await out.showAll();
     expect(el.querySelector("img")).toBeNull();
-    expect(el.querySelector("[data-out-all] h3")?.textContent).toBe(
-      `Instructions · ${evil} · 20 tokens`,
-    );
+    expect(el.querySelector("[data-out-all] .detail h2")?.textContent).toBe(evil);
+    expect(el.querySelector("[data-out-all] .detail b")?.textContent).toBe("20 tokens");
     expect(el.querySelector("[data-out-all] pre")?.textContent).toBe(evil);
   });
 
@@ -213,23 +212,15 @@ describe("startup piece text viewer", () => {
     expect(urls.length).toBe(1);
   });
 
-  test("show all lists pieces in send order with headers", async () => {
+  test("show all renders tabs with counted tokens from the breakdown rows", async () => {
     const { host, out } = mount({ pieces });
     await out.showAll();
-    const heads = [...host.querySelectorAll("[data-out-all] h3")].map((h) => h.textContent);
-    expect(heads).toEqual([
-      "System prompt · System prompt · block 0 · 30 tokens",
-      "Instructions · CLAUDE.md · 20 tokens",
-      "Listings · Skill listing · 40 tokens",
-      "Listings · plugin · shared · 40 tokens",
-      "Listings · plugin · shared · 10 tokens",
-      "Listings · Command listing · 10 tokens",
-    ]);
-    const texts = [...host.querySelectorAll("[data-out-all] pre")].map((p) => p.textContent);
-    expect(texts[1]).toBe("be brief");
+    const tabs = [...host.querySelectorAll("[data-out-all] [role=tab]")].map((t) => t.textContent);
+    expect(tabs).toEqual(["System prompt30", "Instructions20", "Skills50"]);
+    expect(host.querySelector("[data-out-all] .detail b")?.textContent).toBe("30 tokens");
   });
 
-  test("marks stale pieces", async () => {
+  test("notes stale pieces above the tabs", async () => {
     const { host, out } = mount({ pieces });
     await out.showAll();
     const stale = host.querySelectorAll("[data-out-all] .stale");
