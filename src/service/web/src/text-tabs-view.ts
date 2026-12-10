@@ -85,7 +85,7 @@ export function mountTextTabs(slot: El, tabs: Tab[]): void {
           document.createTextNode(t.label),
           el("span", "t", `${t.estimated ? "≈" : ""}${k(t.total)}`),
         );
-        b.addEventListener("click", () => select(i));
+        b.addEventListener("click", () => select(i, true));
         return b;
       }),
     );

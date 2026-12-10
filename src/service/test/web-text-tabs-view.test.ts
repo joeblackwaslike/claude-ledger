@@ -103,6 +103,16 @@ describe("text tabs view", () => {
     expect(host.querySelector("[role=tabpanel]")).not.toBeNull();
   });
 
+  test("clicking a tab keeps keyboard focus on the newly selected tab", () => {
+    const host = mountTabs();
+    const second = host.querySelectorAll("[role=tab]")[1] as unknown as HTMLElement;
+    second.focus();
+    second.click();
+    const selected = host.querySelector('[role=tab][aria-selected="true"]');
+    expect(selected?.textContent).toBe(second.textContent);
+    expect(doc.activeElement).toBe(selected as unknown as typeof doc.activeElement);
+  });
+
   test("ArrowRight on the focused tab selects the next one", () => {
     const host = mountTabs();
     const first = host.querySelector("[role=tab]") as Element;
