@@ -121,7 +121,22 @@ describe("hookName", () => {
     expect(hookName(rec("", "curl https://h/v1?key=SECRET"), idx)).toBe("SessionStart:startup");
     expect(hookName(rec("", "env KEY=a/b run"), idx)).toBe("SessionStart:startup");
     expect(hookName(rec("", "run --flag=a/b"), idx)).toBe("SessionStart:startup");
-    expect(hookName(rec("x", "curl https://h/v1 /opt/h/real.sh"), idx)).toBe("real");
+    expect(hookName(rec("", "curl https://h/v1 /opt/h/real.sh"), idx)).toBe("SessionStart:startup");
+  });
+
+  test("takes only the first token, or the one after an interpreter and its flags", () => {
+    expect(hookName(rec("", "cat ~/.config/x/token"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "bash -c 'cd /x && ./run.sh'"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "echo $HOME"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "//host/share/x.sh"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", 'node "${CLAUDE_PLUGIN_ROOT}/hooks/start.js"'), idx)).toBe("start");
+    expect(hookName(rec("", "bun /x/session-start-live-state.ts"), idx)).toBe(
+      "session-start-live-state",
+    );
+  });
+
+  test("caps a script name at 40 characters", () => {
+    expect(hookName(rec("", `/x/${"a".repeat(50)}.sh`), idx)).toBe(`${"a".repeat(40)}…`);
   });
 
   test("accepts quoted and environment-variable script paths", () => {
@@ -149,7 +164,7 @@ describe("hookName from content", () => {
   });
 
   test("strips markdown markers from the first non-blank line", () => {
-    expect(hookName(rec("\n\n## **Serena** ready**", ""), idx)).toBe("Serena** ready");
+    expect(hookName(rec("\n\n## **Serena** ready**", ""), idx)).toBe("Serena ready");
     expect(hookName(rec("> - Plain line", ""), idx)).toBe("Plain line");
   });
 
@@ -168,6 +183,17 @@ describe("hookName from content", () => {
 });
 
 describe("splitHookMessage", () => {
+  test("keeps all text when records are out of order or missing", () => {
+    const body = "AAA first block\n\nBBB second block";
+    const parts = splitHookMessage(
+      `SessionStart hook additional context: ${body}`,
+      [rec("BBB second block", ""), rec("AAA first block", ""), rec("ZZZ absent", "")],
+      idx,
+    );
+    const strip = (t: string) => t.replace(/\s+/g, "");
+    expect(strip(parts.map((p) => p.text).join(""))).toBe(strip(body));
+  });
+
   test("names parts of a split array-content record from their text", () => {
     const items = [
       "Serena is ready for this project.",
