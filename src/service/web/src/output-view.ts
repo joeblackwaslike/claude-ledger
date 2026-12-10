@@ -1,6 +1,9 @@
 import type { OutputPiece } from "../../src/startup/output";
 import { failureText, getJson } from "./api";
-import { esc, int } from "./format";
+import { esc } from "./format";
+import { keyOf, scopeOf } from "./piece-key";
+import { buildTabs } from "./text-tabs-model";
+import { mountTextTabs } from "./text-tabs-view";
 
 type Loaded = { ok: true; pieces: OutputPiece[] } | { ok: false; message: string; retry: boolean };
 
@@ -11,9 +14,6 @@ const REASONS: Record<string, string> = {
 };
 
 const STALE = "This text changed since the session was profiled.";
-
-const keyOf = (scope: string, label: string) => `${scope}\u0000${label}`;
-const scopeOf = (p: OutputPiece) => p.listing ?? p.group;
 
 /** Wraps a row's label in the button that opens its text. */
 export const disclosure = (inner: string) =>
@@ -136,16 +136,11 @@ export function mountOutput(host: HTMLElement, session: string, agent: string | 
         Number(row.getAttribute("data-tokens")),
       ]),
     );
+    const tabsHost = document.createElement("div");
+    mountTextTabs(tabsHost, buildTabs(r.pieces, tokens));
     slot.replaceChildren(
-      ...r.pieces.map((p) => {
-        const section = document.createElement("section");
-        section.className = "piece";
-        const h = document.createElement("h3");
-        const n = tokens.get(keyOf(scopeOf(p), p.label));
-        h.textContent = `${p.group} · ${p.label}${n === undefined ? "" : ` · ${int(n)} tokens`}`;
-        section.append(h, ...body(p));
-        return section;
-      }),
+      ...(r.pieces.some((p) => p.stale) ? [note(STALE, "stale")] : []),
+      tabsHost,
     );
   }
 
