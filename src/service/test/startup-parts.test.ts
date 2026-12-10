@@ -93,6 +93,13 @@ describe("hookName", () => {
     expect(hookName(rec("x", "bash -c /opt/h/start.js"), idx)).toBe("start");
   });
 
+  test("never takes a URL or an assignment token as the script path", () => {
+    expect(hookName(rec("x", "curl https://h/v1?key=SECRET"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("x", "env KEY=a/b run"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("x", "run --flag=a/b"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("x", "curl https://h/v1 /opt/h/real.sh"), idx)).toBe("real");
+  });
+
   test("falls back to the record hook name when no token is a path", () => {
     expect(hookName(rec("x", "echo hi"), idx)).toBe("SessionStart:startup");
   });
@@ -113,6 +120,28 @@ describe("splitHookMessage", () => {
     expect(parts.map((p) => p.name)).toEqual(["serena-hook", "superpowers", "unrecognized hook"]);
     expect(parts[2]?.text).toBe("mem rules\n<mem>timeline</mem>");
     expect(parts.every((p) => p.source === "shared hook message")).toBe(true);
+  });
+
+  test("strips the header when a newline follows the colon", () => {
+    const parts = splitHookMessage(
+      "SessionStart hook additional context:\nalpha",
+      [rec("alpha", "/a/a.sh")],
+      idx,
+    );
+    expect(parts.map((p) => [p.name, p.text])).toEqual([["a", "alpha"]]);
+  });
+
+  test("gives two records of identical content their own occurrence in order", () => {
+    const parts = splitHookMessage(
+      "same\nmid\nsame",
+      [rec("same", "/a/one.sh"), rec("same", "/a/two.sh")],
+      idx,
+    );
+    expect(parts.map((p) => [p.name, p.text])).toEqual([
+      ["one", "same"],
+      ["unrecognized hook", "mid"],
+      ["two", "same"],
+    ]);
   });
 
   test("keeps all text when no record matches", () => {

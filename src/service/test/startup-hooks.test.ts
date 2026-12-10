@@ -275,3 +275,19 @@ describe("plugin hook index", () => {
     ).toBeNull();
   });
 });
+
+describe("readHookRecords attachment types", () => {
+  test("ignores an attachment typed like an Object.prototype member", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ql-hooks-"));
+    try {
+      const f = join(dir, "t.jsonl");
+      writeFileSync(
+        f,
+        `${JSON.stringify({ type: "attachment", attachment: { type: "constructor", hookEvent: "SessionStart", content: "x" } })}\n`,
+      );
+      expect(await readHookRecords(f, false)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

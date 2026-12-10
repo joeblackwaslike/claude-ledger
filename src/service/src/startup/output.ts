@@ -1,8 +1,9 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ctxForPath, mainTranscriptOf, sessionCwdOf } from "../ingest";
 import type { Ledger } from "../ledger";
-import { matchHooks, pluginHookIndex, readHookRecords } from "./hooks";
+import { matchHooks, type PluginHookIndex, pluginHookIndex, readHookRecords } from "./hooks";
 import { classifyEntries, type ListingEntry, listingGroups, splitListing } from "./listing";
 import {
   hookName,
@@ -30,13 +31,15 @@ export type OutputPiece = {
 
 const SHARED_HOOK = /^(?:SessionStart|SubagentStart)(?::\w+)? hook additional context:/;
 
-function userAgentNames(configDir: string): Set<string> {
+async function userAgentNames(configDir: string): Promise<Set<string>> {
   const names = new Set<string>();
   try {
-    for (const f of readdirSync(join(configDir, "agents"), { recursive: true, encoding: "utf8" }))
-      if (f.endsWith(".md")) names.add(basename(f, ".md"));
-  } catch {
-    return names;
+    for (const f of await readdir(join(configDir, "agents"), { recursive: true }))
+      if (f.endsWith(".md") && !f.split("/").some((seg) => seg.startsWith(".")))
+        names.add(basename(f, ".md"));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT")
+      console.error("could not read the user agents directory");
   }
   return names;
 }
@@ -66,11 +69,16 @@ export async function startupOutput(
   const ex = extractPieces(req, asLoadedFor(home), ctx.agentId !== null);
   const known = new Set(profile.pieces.map((p) => p.hash));
   const cwd = await sessionCwdOf(mainTranscriptOf(profile.file, ctx));
-  const [records, hookIndex] = await Promise.all([
-    readHookRecords(profile.file, ctx.agentId !== null),
-    pluginHookIndex(configDir),
-  ]);
-  const userAgents = userAgentNames(configDir);
+  const hasHooks = ex.pieces.some((p) => p.group === "Hook output");
+  const [records, hookIndex] = hasHooks
+    ? await Promise.all([
+        readHookRecords(profile.file, ctx.agentId !== null),
+        pluginHookIndex(configDir),
+      ])
+    : [[], new Map<string, string>() as PluginHookIndex];
+  const userAgents = ex.pieces.some((p) => p.label === "Agent listing")
+    ? await userAgentNames(configDir)
+    : new Set<string>();
   const pieces: OutputPiece[] = [];
   for (const p of ex.pieces) {
     const text = p.kind === "tool" ? JSON.stringify(p.payload, null, 2) : String(p.payload);

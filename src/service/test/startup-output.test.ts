@@ -244,3 +244,86 @@ describe("startupOutput parts and hook names", () => {
     expect(row?.parts?.map((p) => p.text).join("\n")).toBe(row?.text);
   });
 });
+
+const AGENTS_TEXT =
+  "ALPHA HOOK ACTIVE synthetic text.\\\\nAvailable agent types for the Agent tool:\\\\n- nested: n agent\\\\n- notes: t agent\\\\n- ghost: g agent\\\\n- Explore: Search agent.";
+
+describe("startupOutput user agents", () => {
+  const sourcesFor = async (cfg: string, id: string) => {
+    await profiled("session.jsonl", `p/${id}.jsonl`, (t) =>
+      t.replace("ALPHA HOOK ACTIVE synthetic text.", AGENTS_TEXT),
+    );
+    const out = piecesOf(await startupOutput(ledger, id, null, home, cfg));
+    return out.find((p) => p.label === "Agent listing")?.parts?.map((p) => [p.name, p.source]);
+  };
+
+  test("counts nested markdown files as yours and ignores other files and dotfiles", async () => {
+    const cfg = join(dir, "cfg-nested");
+    mkdirSync(join(cfg, "agents", "sub"), { recursive: true });
+    writeFileSync(join(cfg, "agents", "sub", "nested.md"), "x");
+    writeFileSync(join(cfg, "agents", "notes.txt"), "x");
+    mkdirSync(join(cfg, "agents", ".hidden"), { recursive: true });
+    writeFileSync(join(cfg, "agents", ".hidden", "ghost.md"), "x");
+    const yours = "your agents · ~/.claude/agents";
+    expect(await sourcesFor(cfg, "ua1")).toEqual([
+      ["nested", yours],
+      ["notes", "built into Claude Code"],
+      ["ghost", "built into Claude Code"],
+      ["Explore", "built into Claude Code"],
+    ]);
+  });
+
+  test("treats a missing agents directory as no user agents", async () => {
+    const sources = await sourcesFor(join(dir, "cfg-missing"), "ua2");
+    expect(sources?.every(([, source]) => source === "built into Claude Code")).toBe(true);
+  });
+
+  test("logs other read errors without the path and returns no user agents", async () => {
+    const cfg = join(dir, "cfg-file");
+    mkdirSync(cfg, { recursive: true });
+    writeFileSync(join(cfg, "agents"), "not a directory");
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...a: unknown[]) => logged.push(a.join(" "));
+    try {
+      const sources = await sourcesFor(cfg, "ua3");
+      expect(sources?.every(([, source]) => source === "built into Claude Code")).toBe(true);
+    } finally {
+      console.error = original;
+    }
+    expect(logged.length).toBe(1);
+    expect(logged[0]).not.toContain(cfg);
+  });
+});
+
+describe("startupOutput parts edge cases", () => {
+  test("gives MCP instructions with no server heading no parts", async () => {
+    await profiled("session.jsonl", "p/e1.jsonl", (t) =>
+      t.replace(
+        "ALPHA HOOK ACTIVE synthetic text.",
+        "ALPHA HOOK ACTIVE synthetic text.\\\\n# MCP Server Instructions\\\\nplain text, no headings",
+      ),
+    );
+    const out = piecesOf(await startupOutput(ledger, "e1", null, home, configDir));
+    const mcp = out.find((p) => p.label === "MCP server instructions");
+    expect(mcp).toBeDefined();
+    expect(mcp?.parts).toBeUndefined();
+  });
+
+  test("splits a subagent's shared SubagentStart hook message into parts", async () => {
+    const attachment = JSON.stringify({
+      type: "attachment",
+      attachment: {
+        type: "hook_additional_context",
+        hookEvent: "SubagentStart",
+        hookName: "SubagentStart:startup",
+        command: "/x/hooks/sub-hook.sh",
+        content: "ALPHA HOOK ACTIVE synthetic text.",
+      },
+    });
+    await profiled("subagent.jsonl", "p/e2/subagents/agent-e2.jsonl", (t) => `${attachment}\n${t}`);
+    const out = piecesOf(await startupOutput(ledger, "e2", "e2", home, configDir));
+    const hook = out.find((p) => p.group === "Hook output");
+    expect(hook?.parts?.map((p) => p.name)).toEqual(["sub-hook"]);
+  });
+});

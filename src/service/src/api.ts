@@ -355,13 +355,14 @@ export function apiHandler(deps: {
   version: string;
 }): (r: Request) => Promise<Response> {
   const now = deps.now ?? (() => new Date());
+  const configDir = deps.configDir ?? `${deps.home}/.claude`;
   const tipsDeps: TipsDeps | null =
     deps.home === undefined
       ? null
       : {
           ledger: deps.ledger,
           home: deps.home,
-          configDir: deps.configDir ?? `${deps.home}/.claude`,
+          configDir,
           managedPath: deps.managedPath ?? MANAGED_SETTINGS_PATH,
           ...(deps.breakdowns ? { breakdowns: deps.breakdowns } : {}),
         };
@@ -408,8 +409,7 @@ export function apiHandler(deps: {
     },
     "/startup/output": {
       method: "GET",
-      run: (_req, url) =>
-        outputBody(deps.ledger, deps.home, deps.configDir ?? `${deps.home}/.claude`, url),
+      run: (_req, url) => outputBody(deps.ledger, deps.home, configDir, url),
     },
     "/startup/tips": { method: "GET", run: (_req, url) => tipsBody(tipsDeps, url) },
     "/startup/tips/plan": { method: "GET", run: (_req, url) => planBody(tipsDeps, url) },

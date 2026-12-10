@@ -33,14 +33,14 @@ export async function readHookRecords(file: string, subagent: boolean): Promise<
     }
     const top = rec as { type?: unknown; attachment?: Record<string, unknown> } | null;
     const a = top?.attachment;
-    if (top?.type !== "attachment" || !a || !(asString(a.type) in HOOK_KINDS)) continue;
+    if (top?.type !== "attachment" || !a || !Object.hasOwn(HOOK_KINDS, asString(a.type))) continue;
     if (a.hookEvent !== wanted) continue;
     records.push({
       event: wanted,
       hookName: asString(a.hookName),
       command: asString(a.command),
       content: asString(a.content),
-      kind: HOOK_KINDS[asString(a.type)] ?? "success",
+      kind: HOOK_KINDS[asString(a.type)] as HookRecord["kind"],
     });
   }
   return records;

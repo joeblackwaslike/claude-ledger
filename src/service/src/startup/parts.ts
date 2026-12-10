@@ -62,11 +62,17 @@ export function listingParts(entries: ListingEntry[]): OutputPart[] {
 const SHARED_HOOK_SOURCE = "shared hook message";
 const UNRECOGNIZED_HOOK = "unrecognized hook";
 
+const PATH_START = /^(?:\/|\.\/|\.\.\/|~\/|\$\{)/;
+
+function isScriptPath(token: string): boolean {
+  return PATH_START.test(token) && !/[=?:]/.test(token.replace(/\$\{[^}]*\}/g, ""));
+}
+
 /** Names a hook after its plugin without the marketplace, else the base name of the command's first path-like token without directories or extension, else the record's own hook name. The command is read only to derive the name and never returned whole. */
 export function hookName(record: HookRecord, index: PluginHookIndex): string {
   const plugin = pluginOfHook(index, record);
   if (plugin) return plugin.split("@")[0] ?? plugin;
-  const token = record.command.split(/\s+/).find((t) => t.includes("/"));
+  const token = record.command.split(/\s+/).find(isScriptPath);
   const base = token
     ?.split("/")
     .pop()
@@ -85,7 +91,7 @@ export function splitHookMessage(
     const trimmed = body.trim();
     if (trimmed) parts.push({ name, source: SHARED_HOOK_SOURCE, text: trimmed });
   };
-  const rest = text.replace(/^\S+ hook additional context: /, "");
+  const rest = text.replace(/^\S+ hook additional context:\s*/, "");
   let cursor = 0;
   for (const record of records) {
     if (record.kind !== "additional_context") continue;
