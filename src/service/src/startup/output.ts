@@ -1,7 +1,17 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { ctxForPath, mainTranscriptOf, sessionCwdOf } from "../ingest";
 import type { Ledger } from "../ledger";
-import { classifyEntries, listingGroups, splitListing } from "./listing";
+import { matchHooks, pluginHookIndex, readHookRecords } from "./hooks";
+import { classifyEntries, type ListingEntry, listingGroups, splitListing } from "./listing";
+import {
+  hookName,
+  listingParts,
+  type OutputPart,
+  splitAgentListing,
+  splitHookMessage,
+  splitMcpInstructions,
+} from "./parts";
 import { asLoadedFor, extractPieces } from "./pieces";
 import { loadProfile } from "./profile";
 import { readHead, rebuildFirstRequest } from "./request";
@@ -14,18 +24,38 @@ export type OutputPiece = {
   text: string;
   stale: boolean;
   listing?: "skill" | "command";
+  parts?: OutputPart[];
+  hook?: string;
 };
+
+const SHARED_HOOK = /^(?:SessionStart|SubagentStart)(?::\w+)? hook additional context:/;
+
+function userAgentNames(configDir: string): Set<string> {
+  const names = new Set<string>();
+  try {
+    for (const f of readdirSync(join(configDir, "agents"), { recursive: true, encoding: "utf8" }))
+      if (f.endsWith(".md")) names.add(basename(f, ".md"));
+  } catch {
+    return names;
+  }
+  return names;
+}
 
 export type OutputResult =
   | { pieces: OutputPiece[] }
   | { reason: "transcript-missing" | "no-request" | "unknown-session" };
 
-/** Rebuilds a session's counted startup pieces from its transcript, in send order, with their text; held-back sections are never included and nothing is stored. Each skill or command source also gets a hashless `Listings` row labelled with its source, right after the skill listing. A piece is `stale` when its hash is not in the stored profile. */
+function entriesOf(entries: ListingEntry[], kind: string, source: string): ListingEntry[] {
+  return entries.filter((e) => e.kind === kind && e.source === source);
+}
+
+/** Rebuilds a session's counted startup pieces from its transcript, in send order, with their text; held-back sections are never included and nothing is stored. Each skill or command source also gets a hashless `Listings` row labelled with its source, right after the skill listing. The agent listing, MCP instructions and shared hook message carry named `parts`; other matched hook pieces carry a `hook` name. User agents are the `*.md` base names under `<configDir>/agents`. A piece is `stale` when its hash is not in the stored profile. */
 export async function startupOutput(
   ledger: Ledger,
   sessionId: string,
   agentId: string | null,
   home: string,
+  configDir: string,
 ): Promise<OutputResult> {
   const profile = loadProfile(ledger, sessionId, agentId);
   if (!profile) return { reason: "unknown-session" };
@@ -36,15 +66,27 @@ export async function startupOutput(
   const ex = extractPieces(req, asLoadedFor(home), ctx.agentId !== null);
   const known = new Set(profile.pieces.map((p) => p.hash));
   const cwd = await sessionCwdOf(mainTranscriptOf(profile.file, ctx));
+  const [records, hookIndex] = await Promise.all([
+    readHookRecords(profile.file, ctx.agentId !== null),
+    pluginHookIndex(configDir),
+  ]);
+  const userAgents = userAgentNames(configDir);
   const pieces: OutputPiece[] = [];
   for (const p of ex.pieces) {
-    pieces.push({
+    const text = p.kind === "tool" ? JSON.stringify(p.payload, null, 2) : String(p.payload);
+    const piece: OutputPiece = {
       group: p.group,
       label: p.label,
       hash: p.hash,
-      text: p.kind === "tool" ? JSON.stringify(p.payload, null, 2) : String(p.payload),
+      text,
       stale: !known.has(p.hash),
-    });
+    };
+    if (p.label === "Agent listing") piece.parts = splitAgentListing(text, userAgents);
+    else if (p.label === "MCP server instructions" && /^## /m.test(text))
+      piece.parts = splitMcpInstructions(text);
+    else if (p.group === "Hook output" && SHARED_HOOK.test(text))
+      piece.parts = splitHookMessage(text, records, hookIndex);
+    pieces.push(piece);
     if (p.label === "Skill listing" && ex.listingText !== null) {
       const entries = classifyEntries(splitListing(ex.listingText).entries, home, cwd ?? undefined);
       for (const g of listingGroups(entries))
@@ -55,8 +97,15 @@ export async function startupOutput(
           text: g.text,
           stale: false,
           listing: g.listing,
+          parts: listingParts(entriesOf(entries, g.listing, g.source)),
         });
     }
+  }
+  const matched = matchHooks(pieces, records);
+  for (const piece of pieces) {
+    const record = matched.get(piece.label);
+    if (piece.group === "Hook output" && !piece.parts && record)
+      piece.hook = hookName(record, hookIndex);
   }
   return { pieces };
 }

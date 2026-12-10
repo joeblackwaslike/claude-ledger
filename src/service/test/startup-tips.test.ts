@@ -256,7 +256,7 @@ describe("apply eligibility", () => {
       hooks: new Map([
         [
           `SessionStart:${"h".repeat(300)} hook 1`,
-          { event: "SessionStart", hookName: "x", command: "c", content: "c" },
+          { event: "SessionStart", hookName: "x", command: "c", content: "c", kind: "success" },
         ],
       ]),
     });
@@ -314,6 +314,7 @@ describe("hooks", () => {
     hookName: "SessionStart:startup",
     command,
     content: "c",
+    kind: "success",
   });
   const label = "SessionStart:startup hook 1";
   const hookPiece = [piece("Hook output", label)];

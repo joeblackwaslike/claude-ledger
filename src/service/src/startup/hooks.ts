@@ -2,9 +2,18 @@ import type { OutputPiece } from "./output";
 import { readHead } from "./request";
 import { readBounded } from "./settings";
 
-export type HookRecord = { event: string; hookName: string; command: string; content: string };
+export type HookRecord = {
+  event: string;
+  hookName: string;
+  command: string;
+  content: string;
+  kind: "success" | "additional_context";
+};
 
-const HOOK_TYPES = new Set(["hook_success", "hook_additional_context"]);
+const HOOK_KINDS: Record<string, HookRecord["kind"]> = {
+  hook_success: "success",
+  hook_additional_context: "additional_context",
+};
 const WRAPPERS = ["hook success:", "hook additional context:"];
 
 function asString(v: unknown): string {
@@ -24,13 +33,14 @@ export async function readHookRecords(file: string, subagent: boolean): Promise<
     }
     const top = rec as { type?: unknown; attachment?: Record<string, unknown> } | null;
     const a = top?.attachment;
-    if (top?.type !== "attachment" || !a || !HOOK_TYPES.has(asString(a.type))) continue;
+    if (top?.type !== "attachment" || !a || !(asString(a.type) in HOOK_KINDS)) continue;
     if (a.hookEvent !== wanted) continue;
     records.push({
       event: wanted,
       hookName: asString(a.hookName),
       command: asString(a.command),
       content: asString(a.content),
+      kind: HOOK_KINDS[asString(a.type)] ?? "success",
     });
   }
   return records;

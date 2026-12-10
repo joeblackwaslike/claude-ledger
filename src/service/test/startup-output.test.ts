@@ -26,11 +26,13 @@ const HELD_BACK = [
 
 let dir: string;
 let home: string;
+let configDir: string;
 let ledger: Ledger;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "ql-output-"));
   home = join(dir, "home");
+  configDir = join(home, ".claude");
   cpSync(`${fixtures}/home`, home, { recursive: true });
   ledger = new Ledger(join(dir, "ledger.db"));
 });
@@ -80,7 +82,7 @@ describe("startupOutput", () => {
   test("returns every counted piece in send order", async () => {
     await profiled("session.jsonl", "p/o1.jsonl");
     const stored = loadProfile(ledger, "o1", null);
-    const out = piecesOf(await startupOutput(ledger, "o1", null, home));
+    const out = piecesOf(await startupOutput(ledger, "o1", null, home, configDir));
     const counted = out.filter((p) => p.hash !== null);
     expect(counted.map((p) => p.group)).toEqual(stored?.pieces.map((p) => p.group) ?? []);
     expect(counted.map((p) => p.hash)).toEqual(stored?.pieces.map((p) => p.hash) ?? []);
@@ -89,7 +91,7 @@ describe("startupOutput", () => {
 
   test("emits a per-source row right after the skill listing with the breakdown's source label", async () => {
     await profiled("session.jsonl", "p/o2.jsonl");
-    const out = piecesOf(await startupOutput(ledger, "o2", null, home));
+    const out = piecesOf(await startupOutput(ledger, "o2", null, home, configDir));
     const at = out.findIndex((p) => p.label === "Skill listing");
     const rows = out.slice(at + 1).filter((p) => p.hash === null);
     expect(rows.length).toBeGreaterThan(0);
@@ -101,13 +103,13 @@ describe("startupOutput", () => {
 
   test("never returns held-back sections", async () => {
     await profiled("session.jsonl", "p/o3.jsonl");
-    const json = JSON.stringify(await startupOutput(ledger, "o3", null, home));
+    const json = JSON.stringify(await startupOutput(ledger, "o3", null, home, configDir));
     for (const marker of HELD_BACK) expect(json).not.toContain(marker);
   });
 
   test("pretty-prints tool definitions", async () => {
     await profiled("session.jsonl", "p/o4.jsonl");
-    const tool = piecesOf(await startupOutput(ledger, "o4", null, home)).find(
+    const tool = piecesOf(await startupOutput(ledger, "o4", null, home, configDir)).find(
       (p) => p.group === "Tool definitions",
     );
     expect(tool?.text).toContain('"\n  ');
@@ -116,18 +118,20 @@ describe("startupOutput", () => {
   test("reports a missing transcript", async () => {
     const file = await profiled("session.jsonl", "p/o5.jsonl");
     unlinkSync(file);
-    expect(await startupOutput(ledger, "o5", null, home)).toEqual({
+    expect(await startupOutput(ledger, "o5", null, home, configDir)).toEqual({
       reason: "transcript-missing",
     });
   });
 
   test("reports a transcript with no request record", async () => {
     await profiled("no-request.jsonl", "p/o6.jsonl");
-    expect(await startupOutput(ledger, "o6", null, home)).toEqual({ reason: "no-request" });
+    expect(await startupOutput(ledger, "o6", null, home, configDir)).toEqual({
+      reason: "no-request",
+    });
   });
 
   test("reports a session the ledger has no profile for", async () => {
-    expect(await startupOutput(ledger, "nope", null, home)).toEqual({
+    expect(await startupOutput(ledger, "nope", null, home, configDir)).toEqual({
       reason: "unknown-session",
     });
   });
@@ -135,14 +139,14 @@ describe("startupOutput", () => {
   test("marks pieces whose hash changed as stale", async () => {
     const file = await profiled("session.jsonl", "p/o7.jsonl");
     writeFileSync(file, readFileSync(file, "utf8").replace("Block zero.", "Block changed."));
-    const out = piecesOf(await startupOutput(ledger, "o7", null, home));
+    const out = piecesOf(await startupOutput(ledger, "o7", null, home, configDir));
     expect(out.filter((p) => p.stale).map((p) => p.label)).toEqual(["System prompt · block 0"]);
   });
 
   test("serves a subagent's own pieces", async () => {
     await profiled("subagent.jsonl", "p/o8/subagents/agent-x1.jsonl");
     const stored = loadProfile(ledger, "o8", "x1");
-    const out = piecesOf(await startupOutput(ledger, "o8", "x1", home));
+    const out = piecesOf(await startupOutput(ledger, "o8", "x1", home, configDir));
     expect(out.filter((p) => p.hash !== null).map((p) => p.hash)).toEqual(
       stored?.pieces.map((p) => p.hash) ?? [],
     );
@@ -154,10 +158,89 @@ describe("startupOutput", () => {
         .replace("SENTINEL-TASK-7731", "MARKER_SUBTASK_9k")
         .replace("SENTINEL-INHERITED-7731", "MARKER_EARLIER_9k"),
     );
-    const json = JSON.stringify(await startupOutput(ledger, "o9", "x9", home));
+    const json = JSON.stringify(await startupOutput(ledger, "o9", "x9", home, configDir));
     expect(json).not.toContain("MARKER_SUBTASK_9k");
     expect(json).not.toContain("MARKER_EARLIER_9k");
     expect(json).toContain("ALPHA HOOK ACTIVE synthetic text.");
     expect(json).toContain("Synthetic rules block one");
+  });
+});
+
+describe("startupOutput parts and hook names", () => {
+  test("names agent sources and splits the shared hook message", async () => {
+    const cfg = join(dir, "config");
+    mkdirSync(join(cfg, "agents"), { recursive: true });
+    writeFileSync(join(cfg, "agents", "mine.md"), "x");
+    const attachment = JSON.stringify({
+      type: "attachment",
+      attachment: {
+        type: "hook_additional_context",
+        hookEvent: "SessionStart",
+        hookName: "SessionStart:startup",
+        command: "/x/hooks/shared-hook.sh",
+        content: "ALPHA HOOK ACTIVE synthetic text.",
+      },
+    });
+    await profiled(
+      "session.jsonl",
+      "p/q1.jsonl",
+      (t) =>
+        `${attachment}\n${t.replace(
+          "ALPHA HOOK ACTIVE synthetic text.",
+          "ALPHA HOOK ACTIVE synthetic text.\\\\nstray note\\\\nAvailable agent types for the Agent tool:\\\\n- mine: my agent\\\\n- Explore: Search agent.",
+        )}`,
+    );
+    const out = piecesOf(await startupOutput(ledger, "q1", null, home, cfg));
+    const agents = out.find((p) => p.label === "Agent listing");
+    expect(agents?.parts?.map((p) => p.source)).toEqual([
+      "your agents · ~/.claude/agents",
+      "built into Claude Code",
+    ]);
+    const hook = out.find((p) => p.group === "Hook output");
+    expect(hook?.parts?.map((p) => p.name)).toEqual(["shared-hook", "unrecognized hook"]);
+    expect(hook?.parts?.at(-1)?.text).toBe("stray note");
+  });
+
+  test("names non-shared hook pieces, keeping same-content hooks apart", async () => {
+    const record = (command: string, content: string) =>
+      JSON.stringify({
+        type: "attachment",
+        attachment: {
+          type: "hook_success",
+          hookEvent: "SessionStart",
+          hookName: "SessionStart:startup",
+          command,
+          content,
+        },
+      });
+    const lines = [
+      record("/x/hooks/solo.sh", "SOLO synthetic text."),
+      record("/x/hooks/one.sh", "SAME synthetic text."),
+      record("/x/hooks/two.sh", "SAME synthetic text."),
+    ].join("\n");
+    await profiled(
+      "session.jsonl",
+      "p/q3.jsonl",
+      (t) =>
+        `${lines}\n${t.replace(
+          "ALPHA HOOK ACTIVE synthetic text.",
+          "ALPHA HOOK ACTIVE synthetic text.\\\\nSessionStart:startup hook success: SOLO synthetic text.\\\\nSessionStart:startup hook success: SAME synthetic text.\\\\nSessionStart:startup hook success: SAME synthetic text.",
+        )}`,
+    );
+    const out = piecesOf(await startupOutput(ledger, "q3", null, home, join(dir, "none")));
+    const named = out.filter((p) => p.hook !== undefined);
+    expect(named.map((p) => p.hook)).toEqual(["solo", "one", "two"]);
+  });
+
+  test("gives skill source rows their entries as parts", async () => {
+    await profiled("session.jsonl", "p/q2.jsonl");
+    const out = piecesOf(await startupOutput(ledger, "q2", null, home, join(dir, "none")));
+    const rows = out.filter((p) => p.listing);
+    const row = rows.find((r) => r.label === "plugin · plugin-a");
+    expect(row?.parts?.length).toBeGreaterThan(0);
+    expect(row?.parts?.every((p) => p.name.startsWith("plugin-a:") && p.source === row.label)).toBe(
+      true,
+    );
+    expect(row?.parts?.map((p) => p.text).join("\n")).toBe(row?.text);
   });
 });
