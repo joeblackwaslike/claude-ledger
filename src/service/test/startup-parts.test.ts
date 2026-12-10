@@ -3,10 +3,25 @@ import type { HookRecord } from "../src/startup/hooks";
 import {
   hookName,
   listingParts,
+  outputLabel,
   splitAgentListing,
   splitHookMessage,
   splitMcpInstructions,
 } from "../src/startup/parts";
+
+describe("outputLabel", () => {
+  test("labels a hook piece from its first line after the success prefix", () => {
+    expect(outputLabel("SessionStart:startup hook success: [bd prime] ready\nmore")).toBe(
+      "[bd prime] ready",
+    );
+  });
+  test("strips an additional-context prefix too", () => {
+    expect(outputLabel("SubagentStart hook additional context: <note>\nx")).toBe("note");
+  });
+  test("is undefined when nothing follows the prefix", () => {
+    expect(outputLabel("SessionStart:startup hook success:   \n  ")).toBeUndefined();
+  });
+});
 
 describe("splitMcpInstructions", () => {
   test("splits by server heading and strips the plugin prefix", () => {
