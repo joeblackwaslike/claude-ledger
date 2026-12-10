@@ -102,7 +102,6 @@ const pieces: OutputPiece[] = [
     text: "- cmd-b",
     listing: "command",
   }),
-  piece({ group: "Listings", label: "Command listing", hash: "hc", text: "- cmd" }),
 ];
 
 const mount = (body: unknown, status = 200) => {
@@ -226,6 +225,16 @@ describe("startup piece text viewer", () => {
     const stale = host.querySelectorAll("[data-out-all] .stale");
     expect(stale.length).toBe(1);
     expect(stale[0]?.textContent).toBe("This text changed since the session was profiled.");
+  });
+
+  test("a stale piece's text is still reachable in its tab", async () => {
+    const { host, out } = mount({ pieces });
+    await out.showAll();
+    const tab = [...host.querySelectorAll("[data-out-all] [role=tab]")].find((t) =>
+      t.textContent?.startsWith("Instructions"),
+    ) as HTMLElement;
+    tab.click();
+    expect(host.querySelector("[data-out-all] .txt")?.textContent).toBe("be brief");
   });
 
   test("clicking Show all text again while loading leaves the panel collapsed", async () => {

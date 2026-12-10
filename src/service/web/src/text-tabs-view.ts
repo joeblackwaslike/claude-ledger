@@ -99,10 +99,19 @@ export function mountTextTabs(slot: El, tabs: Tab[]): void {
   }
 
   strip.addEventListener("keydown", (e) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (d === 0) return;
+    const target =
+      e.key === "ArrowRight"
+        ? active + 1
+        : e.key === "ArrowLeft"
+          ? active - 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? tabs.length - 1
+              : null;
+    if (target === null) return;
     e.preventDefault();
-    select(active + d, true);
+    select(target, true);
   });
 
   function renderPanel() {
@@ -230,8 +239,9 @@ export function mountTextTabs(slot: El, tabs: Tab[]): void {
   }
 
   root.addEventListener("keydown", (e) => {
-    const target = e.target as El;
-    if (e.key !== "/" || /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
+    const target = e.target;
+    if (e.key !== "/" || !(target instanceof HTMLElement)) return;
+    if (/^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
     const input = panel.querySelector<HTMLInputElement>(".filter input");
     if (!input) return;
     e.preventDefault();

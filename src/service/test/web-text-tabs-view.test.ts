@@ -189,6 +189,58 @@ describe("text tabs view", () => {
   });
 });
 
+describe("text tabs view interaction", () => {
+  const goToTools = (host: HTMLElement) => onTab(host, "ArrowRight");
+  const title = (host: HTMLElement) => host.querySelector(".detail h2")?.textContent;
+
+  test("clicking a list row changes the detail title", () => {
+    const host = mountTabs();
+    goToTools(host);
+    expect(title(host)).toBe("Bash");
+    fire(host.querySelectorAll("[role=option]")[1] as Element, new win.Event("click"));
+    expect(title(host)).toBe("Read");
+  });
+
+  test("switching tabs and back keeps the filter query and the selection", () => {
+    const host = mountTabs();
+    goToTools(host);
+    fire(host.querySelectorAll("[role=option]")[1] as Element, new win.Event("click"));
+    const input = host.querySelector(".filter input") as HTMLInputElement;
+    typeInto(input, "Re");
+    onTab(host, "ArrowRight");
+    onTab(host, "ArrowLeft");
+    const back = host.querySelector(".filter input") as HTMLInputElement;
+    expect(back.value).toBe("Re");
+    expect(host.querySelectorAll("[role=option]").length).toBe(1);
+    expect(title(host)).toBe("Read");
+  });
+
+  test("ArrowLeft on the first tab wraps to the last, and Home and End jump to the ends", () => {
+    const host = mountTabs();
+    onTab(host, "ArrowLeft");
+    const selectedLabel = () =>
+      host.querySelector("[role=tab][aria-selected=true]")?.firstChild?.textContent;
+    expect(selectedLabel()).toBe("Other");
+    onTab(host, "Home");
+    expect(selectedLabel()).toBe("System prompt");
+    onTab(host, "End");
+    expect(selectedLabel()).toBe("Other");
+  });
+
+  test("the detail meta shows the item's share of its tab", () => {
+    const host = mountTabs();
+    goToTools(host);
+    expect(host.querySelector(".detail .meta")?.textContent).toContain("50% of Tools");
+  });
+
+  test("a tab whose total is zero shows 0% rather than NaN", () => {
+    const host = mountTabs([piece({ group: "Other context", label: "Empty", text: "" })]);
+    const meta = host.querySelector(".detail .meta")?.textContent ?? "";
+    expect(meta).toContain("0% of Other");
+    expect(meta).not.toContain("NaN");
+  });
+});
+
 describe("estimated totals and copy feedback", () => {
   test("tab buttons and group headers show a tilde when any item is estimated", () => {
     const host = mountTabs();

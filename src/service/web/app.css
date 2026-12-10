@@ -501,13 +501,6 @@ td.bar i {
 .piece > td {
   padding: 6px 14px 10px;
 }
-.piece h3 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
 .piece pre {
   margin: 0;
   padding: 8px 10px;
@@ -536,10 +529,6 @@ td.bar i {
 }
 [data-out-all] {
   margin-bottom: 10px;
-}
-[data-out-all] .piece {
-  border-top: 1px solid var(--rule);
-  padding-inline: 2px;
 }
 .tips,
 .tips td {
