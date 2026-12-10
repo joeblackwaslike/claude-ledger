@@ -142,6 +142,13 @@ function contentLabel(content: string): string {
   return capName(plain);
 }
 
+const HOOK_PREFIX = /^\S+ hook (?:success|additional context):\s*/;
+
+/** Names a hook piece that no session-log record matched, from the first line of its own text after the `<event> hook success:` prefix; undefined when nothing is left. */
+export function outputLabel(text: string): string | undefined {
+  return contentLabel(text.replace(HOOK_PREFIX, "")) || undefined;
+}
+
 /** Names a hook after its plugin without the marketplace, else the base name of the command's script (its first token, or the first one after a leading interpreter and its flags) without directories or extension, capped at 40 characters, else a label from the first non-blank line of its output (an XML-ish tag name, or the line stripped of markdown markers and cut to 40 characters), else the record's own hook name. The command is read only to derive the name and never returned whole. */
 export function hookName(record: HookRecord, index: PluginHookIndex): string {
   const plugin = pluginOfHook(index, record);

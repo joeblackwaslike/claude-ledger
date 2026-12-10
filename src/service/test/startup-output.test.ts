@@ -232,6 +232,18 @@ describe("startupOutput parts and hook names", () => {
     expect(named.map((p) => p.hook)).toEqual(["solo", "one", "two"]);
   });
 
+  test("names a hook piece no record matched from the first line of its own text", async () => {
+    await profiled("session.jsonl", "p/q4.jsonl", (t) =>
+      t.replace(
+        "ALPHA HOOK ACTIVE synthetic text.",
+        "ALPHA HOOK ACTIVE synthetic text.\\\\nSessionStart:startup hook success: [bd prime] synthetic output.\\\\nmore lines",
+      ),
+    );
+    const out = piecesOf(await startupOutput(ledger, "q4", null, home, join(dir, "none")));
+    const hooks = out.filter((p) => p.group === "Hook output").map((p) => p.hook);
+    expect(hooks).toContain("[bd prime] synthetic output.");
+  });
+
   test("gives skill source rows their entries as parts", async () => {
     await profiled("session.jsonl", "p/q2.jsonl");
     const out = piecesOf(await startupOutput(ledger, "q2", null, home, join(dir, "none")));
