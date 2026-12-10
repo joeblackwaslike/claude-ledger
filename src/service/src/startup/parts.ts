@@ -62,17 +62,22 @@ export function listingParts(entries: ListingEntry[]): OutputPart[] {
 const SHARED_HOOK_SOURCE = "shared hook message";
 const UNRECOGNIZED_HOOK = "unrecognized hook";
 
-const PATH_START = /^(?:\/|\.\/|\.\.\/|~\/|\$\{)/;
+const PATH_START = /^(?:\/|\.\/|\.\.\/|~\/|\$[\w{])/;
 
-function isScriptPath(token: string): boolean {
-  return PATH_START.test(token) && !/[=?:]/.test(token.replace(/\$\{[^}]*\}/g, ""));
+function scriptPath(token: string): string | null {
+  const bare = token.replace(/^["']/, "").replace(/["']$/, "");
+  const ok = PATH_START.test(bare) && !/[=?:]/.test(bare.replace(/\$\{[^}]*\}/g, ""));
+  return ok ? bare : null;
 }
 
 /** Names a hook after its plugin without the marketplace, else the base name of the command's first path-like token without directories or extension, else the record's own hook name. The command is read only to derive the name and never returned whole. */
 export function hookName(record: HookRecord, index: PluginHookIndex): string {
   const plugin = pluginOfHook(index, record);
   if (plugin) return plugin.split("@")[0] ?? plugin;
-  const token = record.command.split(/\s+/).find(isScriptPath);
+  const token = record.command
+    .split(/\s+/)
+    .map(scriptPath)
+    .find((t) => t !== null);
   const base = token
     ?.split("/")
     .pop()

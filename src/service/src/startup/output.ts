@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ctxForPath, mainTranscriptOf, sessionCwdOf } from "../ingest";
 import type { Ledger } from "../ledger";
-import { matchHooks, type PluginHookIndex, pluginHookIndex, readHookRecords } from "./hooks";
+import { matchHooks, pluginHookIndex, readHookRecords } from "./hooks";
 import { classifyEntries, type ListingEntry, listingGroups, splitListing } from "./listing";
 import {
   hookName,
@@ -38,8 +38,8 @@ async function userAgentNames(configDir: string): Promise<Set<string>> {
       if (f.endsWith(".md") && !f.split("/").some((seg) => seg.startsWith(".")))
         names.add(basename(f, ".md"));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-      console.error("could not read the user agents directory");
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT") console.error(`could not read the user agents directory (${code})`);
   }
   return names;
 }
@@ -75,7 +75,7 @@ export async function startupOutput(
         readHookRecords(profile.file, ctx.agentId !== null),
         pluginHookIndex(configDir),
       ])
-    : [[], new Map<string, string>() as PluginHookIndex];
+    : [[], new Map<string, string>()];
   const userAgents = ex.pieces.some((p) => p.label === "Agent listing")
     ? await userAgentNames(configDir)
     : new Set<string>();

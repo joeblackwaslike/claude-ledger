@@ -100,6 +100,14 @@ describe("hookName", () => {
     expect(hookName(rec("x", "curl https://h/v1 /opt/h/real.sh"), idx)).toBe("real");
   });
 
+  test("accepts quoted and environment-variable script paths", () => {
+    expect(hookName(rec("x", 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/x.sh"'), idx)).toBe("x");
+    expect(hookName(rec("x", 'bash "$HOME/.claude/hooks/x.sh"'), idx)).toBe("x");
+    expect(hookName(rec("x", "bash $HOME/.claude/hooks/x.sh"), idx)).toBe("x");
+    expect(hookName(rec("x", "curl https://h/v1?key=S"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("x", "KEY=a/b"), idx)).toBe("SessionStart:startup");
+  });
+
   test("falls back to the record hook name when no token is a path", () => {
     expect(hookName(rec("x", "echo hi"), idx)).toBe("SessionStart:startup");
   });
