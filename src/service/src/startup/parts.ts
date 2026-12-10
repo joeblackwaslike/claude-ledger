@@ -7,11 +7,27 @@ const BUILT_IN = "built into Claude Code";
 const MCP_HEADER = "MCP instructions header";
 const USER_AGENTS = "your agents · ~/.claude/agents";
 
-/** Splits MCP server instructions into one part per `## ` server section. */
-export function splitMcpInstructions(text: string): OutputPart[] {
+const toolSafe = (raw: string) => raw.replace(/[^A-Za-z0-9_-]/g, "_");
+
+function startsServer(line: string, known: ReadonlySet<string> | undefined): boolean {
+  if (!line.startsWith("## ")) return false;
+  if (!known || known.size === 0) return true;
+  const heading = line.slice(3).trim();
+  const m = /^plugin:([^:]+):(.+)$/.exec(heading);
+  const server = m ? (m[2] ?? heading) : heading;
+  return (
+    known.has(toolSafe(server)) || (m !== null && known.has(toolSafe(`plugin_${m[1]}_${server}`)))
+  );
+}
+
+/** Splits MCP server instructions into one part per server section. A `## ` line starts a section, or, when `knownServers` is non-empty, only when its server name (plugin prefix removed) normalized like MCP tool names is in that set, so a server's own `## ` subheadings stay inside its part. */
+export function splitMcpInstructions(
+  text: string,
+  knownServers?: ReadonlySet<string>,
+): OutputPart[] {
   const sections: string[] = [];
   for (const line of text.split("\n")) {
-    if (line.startsWith("## ") || sections.length === 0) sections.push(line);
+    if (startsServer(line, knownServers) || sections.length === 0) sections.push(line);
     else sections[sections.length - 1] += `\n${line}`;
   }
   const parts: OutputPart[] = [];

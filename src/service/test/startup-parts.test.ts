@@ -20,6 +20,22 @@ describe("splitMcpInstructions", () => {
     expect(parts[1]?.text).toBe("## plugin:claude-mem:mcp-search\nsearch first");
   });
 
+  test("keeps a known server's own subheadings inside its part", () => {
+    const text =
+      "## serena\nuse symbols\n## Usage\nmore\n\n## plugin:my_plugin:srv\nbody\n## Notes\nx";
+    const known = new Set(["serena", "plugin_my_plugin_srv"]);
+    const parts = splitMcpInstructions(text, known);
+    expect(parts.map((p) => p.source)).toEqual(["serena", "srv"]);
+    expect(parts[0]?.text).toContain("## Usage");
+    expect(parts[1]?.text).toContain("## Notes");
+  });
+
+  test("without known servers every heading starts a section", () => {
+    const text = "## serena\nuse\n## Usage\nmore";
+    expect(splitMcpInstructions(text).map((p) => p.source)).toEqual(["serena", "Usage"]);
+    expect(splitMcpInstructions(text, new Set()).map((p) => p.source)).toEqual(["serena", "Usage"]);
+  });
+
   test("drops blank text before the first heading but names other text the MCP instructions header", () => {
     expect(splitMcpInstructions("\n\n## a\nx")).toHaveLength(1);
     const parts = splitMcpInstructions("stray\n## a\nx");

@@ -44,6 +44,29 @@ async function userAgentNames(configDir: string): Promise<Set<string>> {
   return names;
 }
 
+const MCP_TOOL_NAME = /mcp__([A-Za-z0-9_-]+?)__[A-Za-z0-9_-]+/g;
+
+function knownMcpServers(
+  pieces: { group: string; label: string; payload: unknown }[],
+): Set<string> {
+  const known = new Set<string>();
+  for (const p of pieces) {
+    const names =
+      p.group === "Tool definitions"
+        ? [p.label]
+        : p.label === "Deferred tool list"
+          ? (String(p.payload).match(MCP_TOOL_NAME) ?? [])
+          : [];
+    for (const name of names) {
+      const server = /^mcp__([A-Za-z0-9_-]+?)__/.exec(name)?.[1];
+      if (!server) continue;
+      known.add(server);
+      known.add(server.replace(/^plugin_[^_]+_/, ""));
+    }
+  }
+  return known;
+}
+
 export type OutputResult =
   | { pieces: OutputPiece[] }
   | { reason: "transcript-missing" | "no-request" | "unknown-session" };
@@ -79,6 +102,7 @@ export async function startupOutput(
   const userAgents = ex.pieces.some((p) => p.label === "Agent listing")
     ? await userAgentNames(configDir)
     : new Set<string>();
+  const servers = knownMcpServers(ex.pieces);
   const pieces: OutputPiece[] = [];
   for (const p of ex.pieces) {
     const text = p.kind === "tool" ? JSON.stringify(p.payload, null, 2) : String(p.payload);
@@ -91,7 +115,7 @@ export async function startupOutput(
     };
     if (p.label === "Agent listing") piece.parts = splitAgentListing(text, userAgents);
     else if (p.label === "MCP server instructions" && /^## /m.test(text))
-      piece.parts = splitMcpInstructions(text);
+      piece.parts = splitMcpInstructions(text, servers);
     else if (p.group === "Hook output" && SHARED_HOOK.test(text))
       piece.parts = splitHookMessage(text, records, hookIndex);
     pieces.push(piece);

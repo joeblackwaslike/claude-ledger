@@ -310,6 +310,20 @@ describe("startupOutput parts edge cases", () => {
     expect(mcp?.parts).toBeUndefined();
   });
 
+  test("keeps a deferred-tool-list server's subheading inside its part", async () => {
+    await profiled("session.jsonl", "p/e3.jsonl", (t) =>
+      t.replace(
+        "ALPHA HOOK ACTIVE synthetic text.",
+        "ALPHA HOOK ACTIVE synthetic text.\\\\nThe following deferred tools are now available via ToolSearch:\\\\nmcp__srv__go\\\\nThe following MCP servers have provided instructions for how to use their tools and resources:\\\\n## srv\\\\nuse it\\\\n## Usage\\\\nsub",
+      ),
+    );
+    const out = piecesOf(await startupOutput(ledger, "e3", null, home, configDir));
+    const mcp = out.find((p) => p.label === "MCP server instructions");
+    const servers = mcp?.parts?.filter((p) => p.lead);
+    expect(servers?.map((p) => p.source)).toEqual(["srv"]);
+    expect(servers?.[0]?.text).toContain("## Usage");
+  });
+
   test("splits a subagent's shared SubagentStart hook message into parts", async () => {
     const attachment = JSON.stringify({
       type: "attachment",
