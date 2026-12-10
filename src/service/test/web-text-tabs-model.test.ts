@@ -324,6 +324,20 @@ describe("buildTabs review fixes", () => {
     expect(tab(tabs, "other")?.items.map((i) => i.name)).toEqual(["Command listing"]);
   });
 
+  test("a hook piece with empty parts shows whole and its tab total equals its count", () => {
+    const hook = piece({
+      group: "Hook output",
+      label: "SessionStart hook",
+      text: "full hook text",
+      hook: "demo",
+      parts: [],
+    });
+    const tabs = buildTabs([hook], new Map([[key("Hook output", "SessionStart hook"), 40]]));
+    const hooks = tab(tabs, "hooks");
+    expect(hooks?.items.map((i) => [i.name, i.text])).toEqual([["demo", "full hook text"]]);
+    expect(hooks?.total).toBe(40);
+  });
+
   test("a skill listing with no parts falls back to the whole piece", () => {
     const tabs = buildTabs(
       [

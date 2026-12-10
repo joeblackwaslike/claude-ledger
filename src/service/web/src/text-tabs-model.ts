@@ -184,8 +184,7 @@ function route(p: OutputPiece, tokens: ReadonlyMap<string, number>, servers: Ser
   if (p.group === "Instructions" && p.label !== "Instructions wrapper")
     return [whole("instructions", [wholeItem(p, tokens)], p, tokens)];
   if (p.group === "Hook output") {
-    if (p.parts) return [whole("hooks", partItems(p, tokens), p, tokens)];
-    return [whole("hooks", [wholeItem(p, tokens, { name: p.hook ?? p.label })], p, tokens)];
+    return [splitOrWhole("hooks", p, tokens, { name: p.hook ?? p.label })];
   }
   return [whole("other", [wholeItem(p, tokens)], p, tokens)];
 }
