@@ -142,6 +142,11 @@ describe("hookName from content", () => {
     expect(hookName(rec('\n<live-state project="p">\nx</live-state>', ""), idx)).toBe("live-state");
     expect(hookName(rec("<EXTREMELY_IMPORTANT>\nx", ""), idx)).toBe("EXTREMELY_IMPORTANT");
   });
+  test("drops bold and code markers inside the first line", () => {
+    expect(hookName(rec("**IMPORTANT**: use `serena` first", ""), idx)).toBe(
+      "IMPORTANT: use serena first",
+    );
+  });
 
   test("strips markdown markers from the first non-blank line", () => {
     expect(hookName(rec("\n\n## **Serena** ready**", ""), idx)).toBe("Serena** ready");

@@ -106,8 +106,9 @@ function contentLabel(content: string): string {
   if (tag) return tag[1] ?? "";
   const plain = first
     .trim()
-    .replace(/^[#*>\- ]+/, "")
-    .replace(/\*+$/, "")
+    .replace(/^[#>\- ]+/, "")
+    .replaceAll(/\*\*|__|`/g, "")
+    .replace(/^\*+|\*+$/g, "")
     .trim();
   return plain.length > NAME_MAX ? `${plain.slice(0, NAME_MAX)}…` : plain;
 }
