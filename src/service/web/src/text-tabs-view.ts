@@ -95,7 +95,9 @@ export function mountTextTabs(slot: El, tabs: Tab[]): void {
     active = (i + tabs.length) % tabs.length;
     renderTabs();
     renderPanel();
-    if (focus) strip.querySelector<El>('[aria-selected="true"]')?.focus();
+    const current = strip.querySelector<El>('[aria-selected="true"]');
+    current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (focus) current?.focus();
   }
 
   strip.addEventListener("keydown", (e) => {

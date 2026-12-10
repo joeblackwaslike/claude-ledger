@@ -593,8 +593,11 @@ td.bar i {
   overflow: hidden;
   height: min(70vh, 640px);
   margin-bottom: 10px;
+  container-type: inline-size;
 }
 .viewer .tabs {
+  flex: none;
+  min-width: 0;
   display: flex;
   gap: 2px;
   padding: 6px 8px 0;
@@ -615,6 +618,7 @@ td.bar i {
   margin-bottom: -1px;
   cursor: pointer;
   font: inherit;
+  flex: none;
 }
 .viewer .tab:hover {
   color: var(--ink);
@@ -806,17 +810,21 @@ td.bar i {
   border-radius: 7px;
   min-height: 0;
 }
-@media (max-width: 900px) {
+@container (max-width: 640px) {
   .viewer .panel {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 40% 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .viewer .panel.solo {
-    grid-template-rows: 1fr;
+    grid-template-rows: minmax(0, 1fr);
   }
   .viewer .master {
     border-right: 0;
     border-bottom: 1px solid var(--rule);
+  }
+  .viewer .list {
+    flex: none;
+    max-height: 16rem;
   }
 }
 .viewer .tab:focus-visible,

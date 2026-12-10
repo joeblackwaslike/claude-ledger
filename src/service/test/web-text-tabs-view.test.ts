@@ -227,6 +227,22 @@ describe("text tabs view interaction", () => {
     expect(selectedLabel()).toBe("Other");
   });
 
+  test("selecting a tab scrolls it into view", () => {
+    const host = mountTabs();
+    const calls: unknown[] = [];
+    const proto = win.HTMLElement.prototype as unknown as { scrollIntoView?: unknown };
+    const prior = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: Element, arg: unknown) {
+      if (this.getAttribute("role") === "tab") calls.push([this.firstChild?.textContent, arg]);
+    };
+    try {
+      onTab(host, "ArrowRight");
+    } finally {
+      proto.scrollIntoView = prior;
+    }
+    expect(calls).toEqual([["Tools", { block: "nearest", inline: "nearest" }]]);
+  });
+
   test("the detail meta shows the item's share of its tab", () => {
     const host = mountTabs();
     goToTools(host);
