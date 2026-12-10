@@ -1,6 +1,6 @@
 {
   "name": "claude-ledger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "macOS menu bar app that shows Claude Code quota left and where the rest went",
   "author": "Joe Black <joeblackwaslike@gmail.com>",
