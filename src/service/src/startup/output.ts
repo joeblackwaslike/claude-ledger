@@ -9,6 +9,7 @@ import {
   hookName,
   listingParts,
   type OutputPart,
+  outputLabel,
   splitAgentListing,
   splitHookMessage,
   splitMcpInstructions,
@@ -135,9 +136,10 @@ export async function startupOutput(
   }
   const matched = matchHooks(pieces, records);
   for (const piece of pieces) {
+    if (piece.group !== "Hook output" || piece.parts) continue;
     const record = matched.get(piece.label);
-    if (piece.group === "Hook output" && !piece.parts && record)
-      piece.hook = hookName(record, hookIndex);
+    const name = record ? hookName(record, hookIndex) : outputLabel(piece.text);
+    if (name) piece.hook = name;
   }
   return { pieces };
 }
