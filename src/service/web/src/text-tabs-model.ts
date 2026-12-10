@@ -40,7 +40,7 @@ const CHARS_PER_TOKEN = 3.5;
 const MCP_TOOL = /^mcp__(.+?)__(.+)$/;
 const PLUGIN_SERVER = /^plugin_[^_]+_/;
 const MCP_HEADER = "MCP instructions header";
-const LISTING_TOTALS = new Set(["Skill listing", "Command listing"]);
+const LISTING_TOTALS = new Set(["Skill listing"]);
 
 const guess = (text: string) => Math.round(text.length / CHARS_PER_TOKEN);
 
@@ -117,8 +117,36 @@ function splitOrWhole(
   return whole(tab, items.length > 0 ? items : [wholeItem(p, tokens, fallback)], p, tokens);
 }
 
-function mcpServer(raw: string): string {
-  return raw.replace(PLUGIN_SERVER, "");
+type Servers = { display: Map<string, string>; plugins: string[] };
+
+const toolSafe = (raw: string) => raw.replace(/[^A-Za-z0-9_-]/g, "_");
+
+function serversOf(pieces: OutputPiece[]): Servers {
+  const display = new Map<string, string>();
+  const plugins = new Set<string>();
+  for (const p of pieces)
+    if (p.label === "MCP server instructions")
+      for (const part of p.parts ?? []) {
+        if (!part.lead) continue;
+        const heading = (part.text.split("\n")[0] ?? "").replace(/^##\s+/, "").trim();
+        const m = /^plugin:([^:]+):(.+)$/.exec(heading);
+        if (m) plugins.add(toolSafe(m[1] ?? ""));
+        const server = m ? (m[2] ?? heading) : heading;
+        display.set(toolSafe(server), server);
+      }
+  return { display, plugins: [...plugins].toSorted((a, b) => b.length - a.length) };
+}
+
+function mcpServer(raw: string, servers: Servers): string {
+  const prefix = servers.display.has(raw)
+    ? undefined
+    : servers.plugins.map((p) => `plugin_${p}_`).find((pre) => raw.startsWith(pre));
+  const key = prefix
+    ? raw.slice(prefix.length)
+    : servers.display.has(raw)
+      ? raw
+      : raw.replace(PLUGIN_SERVER, "");
+  return servers.display.get(key) ?? key;
 }
 
 function routeMcpInstructions(p: OutputPiece, tokens: ReadonlyMap<string, number>): Routed[] {
@@ -137,7 +165,7 @@ function routeMcpInstructions(p: OutputPiece, tokens: ReadonlyMap<string, number
   ];
 }
 
-function route(p: OutputPiece, tokens: ReadonlyMap<string, number>): Routed[] {
+function route(p: OutputPiece, tokens: ReadonlyMap<string, number>, servers: Servers): Routed[] {
   if (p.group === "System prompt") return [];
   if (LISTING_TOTALS.has(p.label) && !p.listing) return [];
   if (p.listing) return [splitOrWhole("skills", p, tokens, { group: p.label, source: p.label })];
@@ -148,7 +176,7 @@ function route(p: OutputPiece, tokens: ReadonlyMap<string, number>): Routed[] {
     const m = MCP_TOOL.exec(p.label);
     if (!m)
       return [whole("tools", [wholeItem(p, tokens, { source: "built-in tools" })], p, tokens)];
-    const server = mcpServer(m[1] ?? "");
+    const server = mcpServer(m[1] ?? "", servers);
     const item = wholeItem(p, tokens, { name: m[2] ?? "", group: server, source: server });
     return [whole("mcp", [item], p, tokens)];
   }
@@ -195,8 +223,9 @@ export function buildTabs(pieces: OutputPiece[], tokens: ReadonlyMap<string, num
   const byTab = new Map<TabId, { items: TabItem[]; total: number }>([
     ["system", { items: system, total: sumOf(system) }],
   ]);
+  const servers = serversOf(pieces);
   for (const p of pieces)
-    for (const r of route(p, tokens)) {
+    for (const r of route(p, tokens, servers)) {
       const cur = byTab.get(r.tab) ?? { items: [], total: 0 };
       byTab.set(r.tab, { items: [...cur.items, ...r.items], total: cur.total + r.total });
     }

@@ -263,6 +263,67 @@ describe("buildTabs review fixes", () => {
     ]);
   });
 
+  const instructions = (heading: string, source: string) =>
+    piece({
+      group: "Other context",
+      label: "MCP server instructions",
+      text: `## ${heading}\nuse it`,
+      parts: [{ name: "Server instructions", source, text: `## ${heading}\nuse it`, lead: true }],
+    });
+
+  test("a server name with punctuation groups its instructions and normalized tool names", () => {
+    const mcp = tab(
+      buildTabs(
+        [
+          instructions("claude.ai Gmail", "claude.ai Gmail"),
+          piece({ group: "Tool definitions", label: "mcp__claude_ai_Gmail__list", text: "{}" }),
+        ],
+        new Map(),
+      ),
+      "mcp",
+    );
+    expect(mcp?.items.map((i) => [i.group, i.name])).toEqual([
+      ["claude.ai Gmail", "Server instructions"],
+      ["claude.ai Gmail", "list"],
+    ]);
+  });
+
+  test("a plugin name containing an underscore still strips from the tool name", () => {
+    const mcp = tab(
+      buildTabs(
+        [
+          instructions("plugin:my_plugin:srv", "srv"),
+          piece({ group: "Tool definitions", label: "mcp__plugin_my_plugin_srv__go", text: "{}" }),
+        ],
+        new Map(),
+      ),
+      "mcp",
+    );
+    expect(mcp?.items.map((i) => [i.group, i.name])).toEqual([
+      ["srv", "Server instructions"],
+      ["srv", "go"],
+    ]);
+  });
+
+  test("a plugin tool with no matching heading falls back to the first segment", () => {
+    const mcp = tab(
+      buildTabs(
+        [piece({ group: "Tool definitions", label: "mcp__plugin_foo_bar__go", text: "{}" })],
+        new Map(),
+      ),
+      "mcp",
+    );
+    expect(mcp?.items.map((i) => i.group)).toEqual(["bar"]);
+  });
+
+  test("a Command listing piece without parts is no longer treated as a listing total", () => {
+    const tabs = buildTabs(
+      [piece({ group: "Other context", label: "Command listing", text: "x" })],
+      new Map(),
+    );
+    expect(tab(tabs, "other")?.items.map((i) => i.name)).toEqual(["Command listing"]);
+  });
+
   test("a skill listing with no parts falls back to the whole piece", () => {
     const tabs = buildTabs(
       [
