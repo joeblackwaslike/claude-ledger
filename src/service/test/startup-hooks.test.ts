@@ -62,6 +62,56 @@ describe("readHookRecords", () => {
     expect(records[1]?.command).toBe("");
   });
 
+  test("emits one record per string of an array content and skips other elements", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hook-array-"));
+    try {
+      const attachment = (a: object) =>
+        JSON.stringify({ type: "attachment", attachment: { hookEvent: "SessionStart", ...a } });
+      const path = join(dir, "s.jsonl");
+      writeFileSync(
+        path,
+        [
+          attachment({
+            type: "hook_additional_context",
+            hookName: "SessionStart",
+            content: ["one", 7, "two"],
+          }),
+          attachment({
+            type: "hook_additional_context",
+            hookName: "SessionStart",
+            content: "solo",
+          }),
+        ].join("\n"),
+      );
+      const records = await readHookRecords(path, false);
+      expect(records).toEqual([
+        {
+          event: "SessionStart",
+          hookName: "SessionStart",
+          command: "",
+          content: "one",
+          kind: "additional_context",
+        },
+        {
+          event: "SessionStart",
+          hookName: "SessionStart",
+          command: "",
+          content: "two",
+          kind: "additional_context",
+        },
+        {
+          event: "SessionStart",
+          hookName: "SessionStart",
+          command: "",
+          content: "solo",
+          kind: "additional_context",
+        },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("uses SubagentStart for subagents", async () => {
     const records = await readHookRecords(file, true);
     expect(records).toEqual([

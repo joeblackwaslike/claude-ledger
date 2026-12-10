@@ -74,6 +74,14 @@ describe("listingParts", () => {
       listingParts([{ name: "tdd", kind: "skill", source: "plugin · x", text: "- tdd: t" }]),
     ).toEqual([{ name: "tdd", source: "plugin · x", text: "- tdd: t" }]);
   });
+
+  test("names each part from its text, keeping every colon segment", () => {
+    const text = "- cc-recall:recall:backfill: Backfill discoverability records.";
+    const [part] = listingParts([
+      { name: "cc-recall:recall", kind: "command", source: "plugin · cc-recall", text },
+    ]);
+    expect(part?.name).toBe("cc-recall:recall:backfill");
+  });
 });
 
 const idx = Object.assign(
@@ -110,9 +118,9 @@ describe("hookName", () => {
   });
 
   test("never takes a URL or an assignment token as the script path", () => {
-    expect(hookName(rec("x", "curl https://h/v1?key=SECRET"), idx)).toBe("SessionStart:startup");
-    expect(hookName(rec("x", "env KEY=a/b run"), idx)).toBe("SessionStart:startup");
-    expect(hookName(rec("x", "run --flag=a/b"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "curl https://h/v1?key=SECRET"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "env KEY=a/b run"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "run --flag=a/b"), idx)).toBe("SessionStart:startup");
     expect(hookName(rec("x", "curl https://h/v1 /opt/h/real.sh"), idx)).toBe("real");
   });
 
@@ -120,16 +128,60 @@ describe("hookName", () => {
     expect(hookName(rec("x", 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/x.sh"'), idx)).toBe("x");
     expect(hookName(rec("x", 'bash "$HOME/.claude/hooks/x.sh"'), idx)).toBe("x");
     expect(hookName(rec("x", "bash $HOME/.claude/hooks/x.sh"), idx)).toBe("x");
-    expect(hookName(rec("x", "curl https://h/v1?key=S"), idx)).toBe("SessionStart:startup");
-    expect(hookName(rec("x", "KEY=a/b"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "curl https://h/v1?key=S"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "KEY=a/b"), idx)).toBe("SessionStart:startup");
   });
 
   test("falls back to the record hook name when no token is a path", () => {
-    expect(hookName(rec("x", "echo hi"), idx)).toBe("SessionStart:startup");
+    expect(hookName(rec("", "echo hi"), idx)).toBe("SessionStart:startup");
+  });
+});
+
+describe("hookName from content", () => {
+  test("uses the tag name of a leading XML-ish tag", () => {
+    expect(hookName(rec('\n<live-state project="p">\nx</live-state>', ""), idx)).toBe("live-state");
+    expect(hookName(rec("<EXTREMELY_IMPORTANT>\nx", ""), idx)).toBe("EXTREMELY_IMPORTANT");
+  });
+
+  test("strips markdown markers from the first non-blank line", () => {
+    expect(hookName(rec("\n\n## **Serena** ready**", ""), idx)).toBe("Serena** ready");
+    expect(hookName(rec("> - Plain line", ""), idx)).toBe("Plain line");
+  });
+
+  test("cuts a long first line to 40 characters with an ellipsis", () => {
+    const name = hookName(rec("a".repeat(60), ""), idx);
+    expect(name).toBe(`${"a".repeat(40)}…`);
+  });
+
+  test("falls back to the record hook name when content is blank", () => {
+    expect(hookName(rec("  \n ", "echo hi"), idx)).toBe("SessionStart:startup");
+  });
+
+  test("never uses the command text", () => {
+    expect(hookName(rec("", "echo SECRET"), idx)).toBe("SessionStart:startup");
   });
 });
 
 describe("splitHookMessage", () => {
+  test("names parts of a split array-content record from their text", () => {
+    const items = [
+      "Serena is ready for this project.",
+      "<EXTREMELY_IMPORTANT>\nUse skills.\n</EXTREMELY_IMPORTANT>",
+      '<live-state project="p">\nstate\n</live-state>',
+    ];
+    const records = items.map((c) => rec(c, ""));
+    const parts = splitHookMessage(
+      `SessionStart hook additional context: ${items.join("\n\n")}`,
+      records,
+      idx,
+    );
+    expect(parts.map((p) => p.name)).toEqual([
+      "Serena is ready for this project.",
+      "EXTREMELY_IMPORTANT",
+      "live-state",
+    ]);
+  });
+
   test("splits the shared hook message by recorded content and names each part", () => {
     const text =
       "SessionStart hook additional context: reminder line\n<SP>superpowers body</SP>\nmem rules\n<mem>timeline</mem>";

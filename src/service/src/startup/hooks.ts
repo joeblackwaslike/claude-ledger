@@ -20,7 +20,7 @@ function asString(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-/** Reads the startup hook attachments from the head of a transcript, in file order: `hook_success` and `hook_additional_context` records for `SessionStart`, or `SubagentStart` when `subagent`. A record with no command gets an empty one. The command is returned to the caller only and is never logged or stored. */
+/** Reads the startup hook attachments from the head of a transcript, in file order: `hook_success` and `hook_additional_context` records for `SessionStart`, or `SubagentStart` when `subagent`. A record with no command gets an empty one. An attachment whose content is an array yields one record per string element. The command is returned to the caller only and is never logged or stored. */
 export async function readHookRecords(file: string, subagent: boolean): Promise<HookRecord[]> {
   const wanted = subagent ? "SubagentStart" : "SessionStart";
   const records: HookRecord[] = [];
@@ -35,13 +35,18 @@ export async function readHookRecords(file: string, subagent: boolean): Promise<
     const a = top?.attachment;
     if (top?.type !== "attachment" || !a || !Object.hasOwn(HOOK_KINDS, asString(a.type))) continue;
     if (a.hookEvent !== wanted) continue;
-    records.push({
-      event: wanted,
-      hookName: asString(a.hookName),
-      command: asString(a.command),
-      content: asString(a.content),
-      kind: HOOK_KINDS[asString(a.type)] as HookRecord["kind"],
-    });
+    const texts = Array.isArray(a.content)
+      ? a.content.filter((c): c is string => typeof c === "string")
+      : [asString(a.content)];
+    for (const content of texts) {
+      records.push({
+        event: wanted,
+        hookName: asString(a.hookName),
+        command: asString(a.command),
+        content,
+        kind: HOOK_KINDS[asString(a.type)] as HookRecord["kind"],
+      });
+    }
   }
   return records;
 }
