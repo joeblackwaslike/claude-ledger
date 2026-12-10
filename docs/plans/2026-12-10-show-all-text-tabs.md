@@ -47,7 +47,7 @@ All paths below are relative to `src/service/`.
   - `export type OutputPart = { name: string; source: string; text: string; lead?: boolean }`
   - `export function splitMcpInstructions(text: string): OutputPart[]` — one part per `^## ` section; `source` is the heading with a leading `plugin:<plugin>:` removed; `name` is `"Server instructions"`; `lead: true`. Text before the first heading is dropped only if blank, else a part with source `"unknown server"`.
   - `export function splitAgentListing(text: string, userAgents: ReadonlySet<string>): OutputPart[]` — one part per line starting `- `; name is the text up to the first `: ` (keeps a `plugin:agent` prefix); source is `plugin · <prefix>` for prefixed names, `your agents · ~/.claude/agents` when `userAgents` has the name, else `built into Claude Code`. Continuation lines join the entry above.
-  - `export function listingParts(entries: ListingEntry[]): OutputPart[]` — name = `entry.name`, source = `entry.source`, text = `entry.text`.
+  - `export function listingParts(entries: ListingEntry[]): OutputPart[]` — name = the text of its first line after `- ` up to the first `: ` (every colon segment kept), source = `entry.source`, text = `entry.text`.
 
 - [ ] **Step 1: Write the failing tests**
 

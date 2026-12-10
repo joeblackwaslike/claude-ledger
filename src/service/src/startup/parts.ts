@@ -70,9 +70,21 @@ export function splitAgentListing(text: string, userAgents: ReadonlySet<string>)
   });
 }
 
-/** Maps skill and command listing entries to output parts. */
+function listingName(text: string): string {
+  const first = text.split("\n")[0] ?? "";
+  if (!first.startsWith("- ")) return "";
+  const rest = first.slice(2);
+  const cut = rest.indexOf(": ");
+  return (cut < 0 ? rest : rest.slice(0, cut)).trim();
+}
+
+/** Maps skill and command listing entries to output parts, each named from the text before the first `: ` of its first line. */
 export function listingParts(entries: ListingEntry[]): OutputPart[] {
-  return entries.map((e) => ({ name: e.name, source: e.source, text: e.text }));
+  return entries.map((e) => ({
+    name: listingName(e.text) || e.name,
+    source: e.source,
+    text: e.text,
+  }));
 }
 
 const SHARED_HOOK_SOURCE = "shared hook message";
@@ -83,22 +95,62 @@ const PATH_START = /^(?:\/|\.\/|\.\.\/|~\/|\$[\w{])/;
 function scriptPath(token: string): string | null {
   const bare = token.replace(/^["']/, "").replace(/["']$/, "");
   const ok = PATH_START.test(bare) && !/[=?:]/.test(bare.replace(/\$\{[^}]*\}/g, ""));
-  return ok ? bare : null;
+  const bareVar = bare.startsWith("$") && !bare.includes("/");
+  return ok && !bareVar && !bare.startsWith("//") ? bare : null;
 }
 
-/** Names a hook after its plugin without the marketplace, else the base name of the command's first path-like token without directories or extension, else the record's own hook name. The command is read only to derive the name and never returned whole. */
+const INTERPRETERS = new Set([
+  "bash",
+  "sh",
+  "zsh",
+  "node",
+  "bun",
+  "python",
+  "python3",
+  "deno",
+  "ruby",
+  "perl",
+]);
+
+function scriptToken(command: string): string | null {
+  const tokens = command.split(/\s+/).filter(Boolean);
+  let i = 0;
+  if (INTERPRETERS.has(tokens[0] ?? "")) {
+    i = 1;
+    while (tokens[i]?.startsWith("-")) i++;
+  }
+  const token = tokens[i];
+  return token === undefined ? null : scriptPath(token);
+}
+
+const NAME_MAX = 40;
+
+function capName(name: string): string {
+  return name.length > NAME_MAX ? `${name.slice(0, NAME_MAX)}…` : name;
+}
+
+function contentLabel(content: string): string {
+  const first = content.split("\n").find((l) => l.trim()) ?? "";
+  const tag = /^\s*<([A-Za-z][\w:.-]*)/.exec(first);
+  if (tag) return tag[1] ?? "";
+  const plain = first
+    .trim()
+    .replace(/^[#>\- ]+/, "")
+    .replaceAll(/\*\*|`/g, "")
+    .replace(/^\*+|\*+$/g, "")
+    .trim();
+  return capName(plain);
+}
+
+/** Names a hook after its plugin without the marketplace, else the base name of the command's script (its first token, or the first one after a leading interpreter and its flags) without directories or extension, capped at 40 characters, else a label from the first non-blank line of its output (an XML-ish tag name, or the line stripped of markdown markers and cut to 40 characters), else the record's own hook name. The command is read only to derive the name and never returned whole. */
 export function hookName(record: HookRecord, index: PluginHookIndex): string {
   const plugin = pluginOfHook(index, record);
   if (plugin) return plugin.split("@")[0] ?? plugin;
-  const token = record.command
-    .split(/\s+/)
-    .map(scriptPath)
-    .find((t) => t !== null);
-  const base = token
+  const base = scriptToken(record.command)
     ?.split("/")
     .pop()
     ?.replace(/\.[^.]*$/, "");
-  return base || record.hookName;
+  return capName(base ?? "") || contentLabel(record.content) || record.hookName;
 }
 
 /** Splits the shared hook message into one part per `additional_context` hook record, found in record order by trimmed content. Text between and after matches becomes an `unrecognized hook` part, and a record whose content is not found is skipped. */

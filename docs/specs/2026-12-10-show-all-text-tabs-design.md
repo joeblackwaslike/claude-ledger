@@ -32,7 +32,7 @@ The service counts whole pieces. Rows made by splitting a piece (single skills, 
 ## Decisions I made
 
 - The splitting happens in the service, in the `/startup/output` response, next to the existing per-source listing rows. The web page only lays it out. This keeps the parsing testable in one place.
-- The session log records each hook's output separately, with the hook's name and command (`readHookRecords` in `startup/hooks.ts`). The service splits the shared message by finding each recorded output in it, in order, and names each part from the plugin that declared the command (`pluginOfHook`), falling back to the script's file name. Text left over between recorded outputs becomes "unrecognized hook". No text markers.
+- The session log records each hook's output separately, with the hook's name and command (`readHookRecords` in `startup/hooks.ts`). Additional context is recorded as a list of texts with no hook attached, so each list entry becomes its own part. The service splits the shared message by finding each recorded output in it, in order. Parts and hook pieces are named from the declaring plugin (`pluginOfHook`), else the script's file name (the command's first token, or the one after a leading interpreter and its flags), else the first line of the hook's own output. Text left over between recorded outputs becomes "unrecognized hook". No text markers. Skill and command listing parts are named from their own `- name:` text, so every colon segment is kept.
 - No new dependencies. The tabs, listbox and filter are plain DOM in the existing web app, using the mockup's keyboard behavior and ARIA roles.
 
 ## Out of scope
