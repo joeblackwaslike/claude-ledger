@@ -1133,10 +1133,10 @@ const QUICK = [["1h", "Past hour"], ["4h", "Past 4 hours"], ["1d", "Past day"], 
 const quick = document.createElement("span"); quick.className = "seg tq";
 quick.innerHTML = QUICK.map(([k, t]) => `<button data-q="${k}" title="${t}">${k === "all" ? "All" : k}</button>`).join("");
 picker.after(quick);
-const START = clamp([dayStart(NOW), NOW]); dom = START.slice(); target = START.slice();
-const tReset = document.createElement("button"); tReset.className = "tq-reset"; tReset.title = "Back to the starting view, today"; tReset.innerHTML = "Reset time"; quick.after(tReset);
+const START = clamp([NOW - HOUR, NOW]); dom = START.slice(); target = START.slice(); relKey = "1h"; live = true;
+const tReset = document.createElement("button"); tReset.className = "tq-reset"; tReset.title = "Back to the starting view, the past hour, live"; tReset.innerHTML = "Reset time"; quick.after(tReset);
 quick.addEventListener("click", (ev) => { const b = ev.target.closest("[data-q]"); if (!b) return; smartPrev = null; if (b.dataset.q === "all") { relKey = null; live = false; go(FULL); } else setRel(b.dataset.q); });
-tReset.addEventListener("click", () => { smartPrev = null; relKey = null; live = false; go(START); });
+tReset.addEventListener("click", () => { smartPrev = null; relKey = "1h"; live = true; go(START); });
 const near = (a, b) => Math.abs(a[0] - b[0]) < MIN && Math.abs(a[1] - b[1]) < MIN;
 function syncTime() {
   if (typeof LEG_READY === "undefined" || !LEG_READY) return;
