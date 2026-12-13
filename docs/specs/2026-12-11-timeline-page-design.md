@@ -42,7 +42,7 @@ Each tool call in the step data carries its id, whether it failed, whether it wa
 ### Storage
 
 - The `usage` table gets two columns, the transcript file and the byte offset of the line each row came from, added the same guarded way `ledger.ts` already adds columns. Ingest fills them for new rows. When a later line for the same message replaces a row (the upsert in `ledger.ts`), the file and offset move with it, so they always point at the line whose numbers the row holds.
-- Rows already in the ledger get their file and offset from a one-time background pass over the transcripts that still exist. Until that pass reaches a session, its drawer reads the transcript from the start.
+- Rows already in the ledger get their file and offset from a background pass over the transcripts that still exist. The pass runs at every service start and only reads sessions that still have rows without an offset, so offsets dropped by a drawer read (below) are filled again. Until that pass reaches a session, its drawer reads the transcript from the start.
 - A drawer whose transcript is gone shows "Transcript deleted by Claude Code" and the date of the session's last row in the ledger. The session's numbers still show on the Timeline.
 
 ### Web page
@@ -78,7 +78,7 @@ Each tool call in the step data carries its id, whether it failed, whether it wa
 
 - The unexplained-usage band, which needs the gap metric (`spinup-ts-bootstrap-tdn`).
 - The Quota page (`spinup-ts-bootstrap-3pe`) and the Config and Incidents pages.
-- Parser-version rebuilds (design spec "Storage and caching" item 5). The offset backfill here is a one-time pass, not that mechanism.
+- Parser-version rebuilds (design spec "Storage and caching" item 5). The offset backfill here is not that mechanism.
 - The Startup counting failure (`spinup-ts-bootstrap-46w`).
 
 ## Constraints

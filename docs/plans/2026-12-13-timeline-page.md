@@ -4,7 +4,7 @@
 
 **Goal:** Port the approved Timeline prototype into the dashboard as its first page, live on the past hour, backed by three service routes that read the ledger and transcripts.
 
-**Architecture:** The service gains per-row transcript file and byte offset in `usage`, a one-time offset backfill, and a `src/timeline/` module set (aggregate, meta, digest) behind `/timeline`, `/timeline/session` and `/timeline/output`. The page ports `timeline-client.js` to TypeScript modules under `web/src/timeline/` that take the route responses in place of the prototype's inlined `D`, `DETAIL`, `CONC`, `BURN`, `STATS`. The shell adds Timeline to the sidebar and makes the menu bar project rows open it.
+**Architecture:** The service gains per-row transcript file and byte offset in `usage`, an offset backfill that re-runs at each service start, and a `src/timeline/` module set (aggregate, meta, digest) behind `/timeline`, `/timeline/session` and `/timeline/output`. The page ports `timeline-client.js` to TypeScript modules under `web/src/timeline/` that take the route responses in place of the prototype's inlined `D`, `DETAIL`, `CONC`, `BURN`, `STATS`. The shell adds Timeline to the sidebar and makes the menu bar project rows open it.
 
 **Tech Stack:** Bun, TypeScript, SQLite (bun:sqlite), happy-dom tests (`bun test`), Biome + tsc (`pnpm check`), SwiftPM (`swift test`). Web adds marked, DOMPurify, highlight.js; the service adds nothing.
 
@@ -81,7 +81,7 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 - [ ] **Step 4: Run** `bun test` and `pnpm check` from the repo root — PASS.
 - [ ] **Step 5: Commit** `feat(ledger): record transcript file and line offset per usage row`.
 
-### Task 2: One-time offset backfill
+### Task 2: Offset backfill
 
 **Files:**
 - Create: `src/timeline/backfill.ts`
