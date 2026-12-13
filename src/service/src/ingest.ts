@@ -208,17 +208,14 @@ export async function ingestFile(
       continue;
     }
     len = chunk;
-    const results: ParseResult[] = [];
-    const offsets: number[] = [];
-    let lineStart = pos;
-    for (const text of buf.subarray(0, end).toString("utf8").split("\n")) {
-      if (text.trim()) {
-        results.push(parseLine(text, ctx));
-        offsets.push(lineStart);
-      }
-      lineStart += Buffer.byteLength(text, "utf8") + 1;
+    const parsed: Array<{ result: ParseResult; offset: number }> = [];
+    for (let start = 0; start < end; ) {
+      const nl = buf.indexOf(0x0a, start);
+      const text = buf.toString("utf8", start, nl);
+      if (text.trim()) parsed.push({ result: parseLine(text, ctx), offset: pos + start });
+      start = nl + 1;
     }
-    if (firstPrompt === undefined && results.some((r) => r.kind === "usage")) {
+    if (firstPrompt === undefined && parsed.some((p) => p.result.kind === "usage")) {
       firstPrompt = await firstPromptOf(file, size);
     }
     const nextPos = pos + end;
@@ -226,16 +223,14 @@ export async function ingestFile(
     const startUnknown = unknown;
     try {
       ledger.transaction(() => {
-        for (const [i, r] of results.entries()) {
+        for (const { result: r, offset } of parsed) {
           if (r.kind === "skip") continue;
           if (r.kind === "unknown") {
             unknown++;
             ledger.countUnknown(r.shape);
             continue;
           }
-          if (
-            !place(ledger, r, counter, firstPrompt ?? null, sessionProject, file, offsets[i] ?? pos)
-          )
+          if (!place(ledger, r, counter, firstPrompt ?? null, sessionProject, file, offset))
             continue;
           rows++;
           unknown += r.unknownTools;

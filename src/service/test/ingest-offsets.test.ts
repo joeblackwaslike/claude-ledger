@@ -103,4 +103,52 @@ describe("usage line offsets", () => {
     expect(stored().map((r) => r.line_offset)).toEqual([0, len(lines, 0)]);
     expect(len(lines, 0)).toBeGreaterThan((lines[0] ?? "").length + 1);
   });
+  test("a raw invalid byte inside a line leaves later offsets at their true position", async () => {
+    const a = Buffer.from(`${assistant("a", 10, "xx")}\n`);
+    const bad = Buffer.concat([a.subarray(0, 40), Buffer.from([0xff]), a.subarray(40)]);
+    const next = Buffer.from(`${assistant("b", 20)}\n`);
+    writeFileSync(file, Buffer.concat([bad, next]));
+    await ingestFile(ledger, file, {});
+    const b = stored().find((r) => r.dedupe_key.includes("msg_b"));
+    expect(b?.line_offset).toBe(bad.length);
+  });
+
+  test("CRLF endings and a blank line give true byte offsets", async () => {
+    const lines = [assistant("a", 10, "é"), "", assistant("b", 20)];
+    const text = `${lines.join("\r\n")}\r\n`;
+    writeFileSync(file, text);
+    await ingestFile(ledger, file, {});
+    const b = stored().find((r) => r.dedupe_key.includes("msg_b"));
+    expect(b?.line_offset).toBe(Buffer.byteLength(text) - Buffer.byteLength(`${lines[2]}\r\n`));
+  });
+
+  test("an unterminated last line yields no row until it is completed", async () => {
+    const first = assistant("a", 10);
+    const second = assistant("b", 20);
+    writeFileSync(file, `${first}\n${second.slice(0, 30)}`);
+    await ingestFile(ledger, file, {});
+    expect(stored().length).toBe(1);
+    appendFileSync(file, `${second.slice(30)}\n`);
+    await ingestFile(ledger, file, {});
+    expect(stored().map((r) => r.line_offset)).toEqual([0, bytes(first)]);
+  });
+
+  test("a later ingest moves the offset on higher output, not on an equal duplicate", async () => {
+    const a = assistant("a", 10);
+    writeFileSync(file, `${a}\n`);
+    await ingestFile(ledger, file, {});
+    appendFileSync(file, `${a}\n`);
+    await ingestFile(ledger, file, {});
+    expect(stored().map((r) => r.line_offset)).toEqual([0]);
+    appendFileSync(file, `${assistant("a", 99)}\n`);
+    await ingestFile(ledger, file, {});
+    expect(stored().map((r) => r.line_offset)).toEqual([bytes(a) * 2]);
+  });
+
+  test("a tiny chunk size with one long line still gives correct offsets", async () => {
+    const lines = [assistant("a", 10, "long ".repeat(50)), assistant("b", 20)];
+    writeFileSync(file, `${lines.join("\n")}\n`);
+    await ingestFile(ledger, file, { chunkBytes: 10 });
+    expect(stored().map((r) => r.line_offset)).toEqual([0, len(lines, 0)]);
+  });
 });
