@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { ctxForPath, transcriptFiles } from "../ingest";
 import type { Ledger } from "../ledger";
+import { logUnreadable } from "../loop";
 import { parseLine } from "../transcript";
 
 export type BackfillOpts = {
@@ -43,16 +44,16 @@ async function winnersOf(file: string): Promise<Map<string, Winner>> {
 }
 
 /**
- * Fills `file` and `line_offset` on transcript rows ingested before those columns existed.
- * Scans each transcript's metadata only, never touches token columns, and updates only rows
- * still NULL whose stored output matches the file's first maximal line. Runs once per ledger;
- * `opts.root` is the transcripts folder.
+ * Fills `file` and `line_offset` on transcript rows that still lack them. Scans each
+ * transcript's metadata only, never touches token columns, and updates only rows still NULL
+ * whose stored output matches the file's first maximal line. Re-runs on every service start
+ * for sessions that still have NULL offsets and returns at once when there are none;
+ * `opts.root` is the transcripts folder. `skipped` counts unreadable folders and files.
  */
 export async function backfillOffsets(
   ledger: Ledger,
   opts: BackfillOpts,
-): Promise<{ files: number; rows: number }> {
-  if (ledger.offsetsBackfilled()) return { files: 0, rows: 0 };
+): Promise<{ files: number; rows: number; skipped: number }> {
   const { batchFiles = 25, yieldMs = 50 } = opts;
   const pendingSessions = new Set(
     (
@@ -61,22 +62,35 @@ export async function backfillOffsets(
         .all() as Array<{ session_id: string | null }>
     ).map((r) => r.session_id),
   );
+  if (pendingSessions.size === 0) return { files: 0, rows: 0, skipped: 0 };
   const update = ledger.db.query(
     "UPDATE usage SET file = ?, line_offset = ? WHERE source = 'transcript' AND dedupe_key = ? AND coalesce(output, -1) = ? AND file IS NULL",
   );
+  const logFolder = logUnreadable(opts.log ?? (() => undefined));
   let files = 0;
   let rows = 0;
+  let skipped = 0;
   let sinceYield = 0;
-  for (const file of await transcriptFiles(opts.root)) {
-    if (!pendingSessions.has(ctxForPath(file).sessionId)) continue;
+  const candidates = await transcriptFiles(opts.root, {
+    onUnreadable: (e) => {
+      skipped++;
+      logFolder(e);
+    },
+  });
+  for (const file of candidates) {
+    const { sessionId } = ctxForPath(file);
+    if (!pendingSessions.has(sessionId)) continue;
     let winners: Map<string, Winner>;
     try {
       winners = await winnersOf(file);
     } catch (e) {
-      if ((e as { code?: string })?.code !== "ENOENT")
+      const code = (e as { code?: string })?.code;
+      if (code !== "ENOENT") {
+        skipped++;
         opts.log?.(
-          `claude-ledger: offset backfill skipped a file (${(e as { code?: string })?.code ?? (e instanceof Error ? e.name : "unknown")})`,
+          `claude-ledger: offset backfill skipped a file (${code ?? (e instanceof Error ? e.name : "unknown")}, session ${sessionId})`,
         );
+      }
       continue;
     }
     let changed = 0;
@@ -94,6 +108,9 @@ export async function backfillOffsets(
       await sleep(yieldMs);
     }
   }
-  ledger.markOffsetsBackfilled();
-  return { files, rows };
+  if (rows > 0 || skipped > 0)
+    opts.log?.(
+      `claude-ledger: offset backfill filled ${rows} rows from ${files} files, skipped ${skipped}`,
+    );
+  return { files, rows, skipped };
 }

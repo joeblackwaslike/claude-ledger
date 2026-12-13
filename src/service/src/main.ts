@@ -166,7 +166,9 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
 
   pass.start();
   backfillOffsets(ledger, { root: config.transcriptsRoot, log }).catch((e) =>
-    log(`claude-ledger: offset backfill failed (${e instanceof Error ? e.name : "unknown"})`),
+    log(
+      `claude-ledger: offset backfill failed (${(e as { code?: string })?.code ?? (e instanceof Error ? e.message : "unknown")})`,
+    ),
   );
   startLoop({
     ledger,

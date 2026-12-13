@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "../src/ledger";
@@ -153,5 +153,58 @@ describe("input_hash", () => {
     expect(l.db.query("SELECT input_hash FROM tool_uses").all()).toEqual([
       { input_hash: "abcdef0123456789" },
     ]);
+  });
+});
+
+describe("usage file and line_offset migration", () => {
+  test("adds the columns to a pre-existing usage table and reopens cleanly", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ql-migrate-"));
+    const path = join(dir, "old.db");
+    try {
+      const old = new Database(path);
+      old.exec(`CREATE TABLE usage (
+  source TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  input INTEGER,
+  output INTEGER,
+  cache_write_5m INTEGER,
+  cache_write_1h INTEGER,
+  cache_read INTEGER,
+  model TEXT,
+  exact INTEGER NOT NULL,
+  cost_usd REAL,
+  kind TEXT,
+  session_id TEXT,
+  agent_id TEXT,
+  parent_session_id TEXT,
+  agent_type TEXT,
+  spawn_depth INTEGER,
+  project TEXT,
+  branch TEXT,
+  pr INTEGER,
+  work_kind TEXT,
+  turn_index INTEGER,
+  PRIMARY KEY (source, dedupe_key)
+)`);
+      old.exec(
+        "INSERT INTO usage (source, dedupe_key, ts, output, exact, session_id) VALUES ('transcript', 'k', '2026-11-08T00:00:00Z', 5, 1, 's')",
+      );
+      old.close();
+      const ledger = new Ledger(path);
+      const cols = (
+        ledger.db.query("PRAGMA table_info(usage)").all() as Array<{ name: string }>
+      ).map((c) => c.name);
+      expect(cols).toContain("file");
+      expect(cols).toContain("line_offset");
+      expect(ledger.db.query("SELECT file, line_offset FROM usage").get()).toEqual({
+        file: null,
+        line_offset: null,
+      });
+      ledger.db.close();
+      expect(() => new Ledger(path).db.close()).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

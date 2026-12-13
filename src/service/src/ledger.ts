@@ -167,7 +167,8 @@ ON CONFLICT (source, dedupe_key) DO UPDATE SET ${USAGE_COLS.slice(2)
   .join(", ")}
 WHERE excluded.output > coalesce(usage.output, -1)`;
 
-const OFFSETS_BACKFILLED_KEY = "timeline.offsetsBackfilled";
+const USAGE_FILE_NULL_INDEX =
+  "CREATE INDEX IF NOT EXISTS usage_file_null ON usage(session_id) WHERE source = 'transcript' AND file IS NULL";
 
 export class Ledger {
   readonly db: Database;
@@ -195,6 +196,7 @@ export class Ledger {
         if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
       }
     }
+    this.db.exec(USAGE_FILE_NULL_INDEX);
     for (const column of ["attempts INTEGER NOT NULL DEFAULT 0", "retry_at INTEGER"]) {
       try {
         this.db.exec(`ALTER TABLE startup_profiles ADD COLUMN ${column}`);
@@ -202,18 +204,6 @@ export class Ledger {
         if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
       }
     }
-  }
-
-  offsetsBackfilled(): boolean {
-    return (
-      this.db.query("SELECT 1 FROM settings WHERE key = ?").get(OFFSETS_BACKFILLED_KEY) !== null
-    );
-  }
-
-  markOffsetsBackfilled(): void {
-    this.db
-      .query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')")
-      .run(OFFSETS_BACKFILLED_KEY);
   }
 
   upsertUsage(r: UsageRow): void {
