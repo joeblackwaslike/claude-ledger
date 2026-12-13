@@ -6,7 +6,7 @@
 
 **Architecture:** The service gains per-row transcript file and byte offset in `usage`, a one-time offset backfill, and a `src/timeline/` module set (aggregate, meta, digest) behind `/timeline`, `/timeline/session` and `/timeline/output`. The page ports `timeline-client.js` to TypeScript modules under `web/src/timeline/` that take the route responses in place of the prototype's inlined `D`, `DETAIL`, `CONC`, `BURN`, `STATS`. The shell adds Timeline to the sidebar and makes the menu bar project rows open it.
 
-**Tech Stack:** Bun, TypeScript, SQLite (bun:sqlite), happy-dom tests (`bun test`), Biome + tsc (`pnpm check`), SwiftPM (`swift test`). No new dependencies.
+**Tech Stack:** Bun, TypeScript, SQLite (bun:sqlite), happy-dom tests (`bun test`), Biome + tsc (`pnpm check`), SwiftPM (`swift test`). Web adds marked, DOMPurify, highlight.js; the service adds nothing.
 
 **Spec:** `docs/specs/2026-12-11-timeline-page-design.md`
 
