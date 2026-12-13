@@ -21,6 +21,8 @@ export type UsageRow = {
   pr: number | null;
   workKind: string | null;
   turnIndex: number | null;
+  file?: string | null;
+  lineOffset?: number | null;
 };
 
 export type MeterRow = {
