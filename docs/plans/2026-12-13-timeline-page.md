@@ -85,22 +85,22 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 
 **Files:**
 - Create: `src/timeline/backfill.ts`
-- Modify: `src/main.ts` (start it after `pass.start()`), `src/ledger.ts` (a `meta` key or table row marking completion, guarded)
+- Modify: `src/main.ts` (start it after `pass.start()`), `src/ledger.ts` (a guarded partial index `usage_file_null` on transcript rows with `file IS NULL`)
 - Test: `test/timeline-backfill.test.ts`
 
 **Interfaces:**
 - Consumes: Task 1 columns.
-- Produces: `backfillOffsets(ledger: Ledger, opts?: { batchFiles?: number; yieldMs?: number }): Promise<{ files: number; rows: number }>`; `ledger.offsetsBackfilled(): boolean`.
+- Produces: `backfillOffsets(ledger: Ledger, opts: { root: string; batchFiles?: number; yieldMs?: number; log?: (m: string) => void }): Promise<{ files: number; rows: number; skipped: number }>`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `fills file and offset for rows ingested before the columns existed`: ingest a synthesized transcript, null both columns by SQL, run backfill, assert offsets match a fresh ingest.
   - `skips files that no longer exist and leaves their rows null`.
-  - `runs once`: second call returns `{ files: 0, rows: 0 }` and `offsetsBackfilled()` is true.
+  - `re-runnable`: a second call with nothing NULL returns `{ files: 0, rows: 0, skipped: 0 }` without walking files, and rows NULLed later are refilled by the next call.
   - `does not overwrite offsets that are already set`.
   - `equal-output duplicate lines: the first line with the max output wins` (the upsert only replaces on strictly greater output).
   - `a file appended during backfill keeps totals unchanged` (backfill never changes token columns).
 - [ ] **Step 2: Run** — FAIL.
-- [ ] **Step 3: Implement.** Find files for rows with `file IS NULL` via the session's transcript path: rows know `session_id`/`agent_id`; locate the file with the same lookup ingest uses (`transcriptFiles` from `ingest.ts`, matched by basename `<session>.jsonl` or `agent-<agent>.jsonl`). Stream each file line by line, compute offsets with `parseLine` to get the dedupe key, and `UPDATE usage SET file=?, line_offset=? WHERE source='transcript' AND dedupe_key=? AND file IS NULL`, keeping the offset of the last line per key that carries the stored `output` (same rule as the upsert). Batch files, one transaction per file, yield between files so the ingest loop is not starved. Mark done when no file-less rows with existing files remain.
+- [ ] **Step 3: Implement.** Find files for rows with `file IS NULL` via the session's transcript path: rows know `session_id`/`agent_id`; locate the file with the same lookup ingest uses (`transcriptFiles` from `ingest.ts`, matched by basename `<session>.jsonl` or `agent-<agent>.jsonl`). Stream each file line by line, compute offsets with `parseLine` to get the dedupe key, and `UPDATE usage SET file=?, line_offset=? WHERE source='transcript' AND dedupe_key=? AND file IS NULL`, keeping the offset of the first line with the max output per key, matching the stored `output` (same rule as the upsert, which replaces only on strictly greater output). Batch files, one transaction per file, yield between files so the ingest loop is not starved. It re-runs on every service start for sessions that still have NULL offsets, and returns at once when there are none.
 - [ ] **Step 4: Run** `bun test`, `pnpm check` — PASS.
 - [ ] **Step 5: Commit** `feat(timeline): one-time backfill of transcript offsets`.
 
