@@ -156,6 +156,8 @@ const USAGE_COLS = [
   "pr",
   "work_kind",
   "turn_index",
+  "file",
+  "line_offset",
 ];
 
 const UPSERT_USAGE = `INSERT INTO usage (${USAGE_COLS.join(", ")})
@@ -164,6 +166,9 @@ ON CONFLICT (source, dedupe_key) DO UPDATE SET ${USAGE_COLS.slice(2)
   .map((c) => `${c} = excluded.${c}`)
   .join(", ")}
 WHERE excluded.output > coalesce(usage.output, -1)`;
+
+const USAGE_FILE_NULL_INDEX =
+  "CREATE INDEX IF NOT EXISTS usage_file_null ON usage(session_id) WHERE source = 'transcript' AND file IS NULL";
 
 export class Ledger {
   readonly db: Database;
@@ -184,6 +189,14 @@ export class Ledger {
     } catch (e) {
       if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
     }
+    for (const column of ["file TEXT", "line_offset INTEGER"]) {
+      try {
+        this.db.exec(`ALTER TABLE usage ADD COLUMN ${column}`);
+      } catch (e) {
+        if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
+      }
+    }
+    this.db.exec(USAGE_FILE_NULL_INDEX);
     for (const column of ["attempts INTEGER NOT NULL DEFAULT 0", "retry_at INTEGER"]) {
       try {
         this.db.exec(`ALTER TABLE startup_profiles ADD COLUMN ${column}`);
@@ -217,6 +230,8 @@ export class Ledger {
       $pr: r.pr,
       $work_kind: r.workKind,
       $turn_index: r.turnIndex,
+      $file: r.file ?? null,
+      $line_offset: r.lineOffset ?? null,
     });
   }
 
