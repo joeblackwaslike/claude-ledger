@@ -21,17 +21,23 @@ Paths in service tasks are relative to `src/service/` unless they start with `sr
 - Responses carry full session and agent ids. Times inside responses are epoch milliseconds. `from`/`to` query params are ISO timestamps. `project` is the raw `usage.project` value.
 - `/timeline` ranges longer than 31 days get HTTP 400.
 - Transcript files are found only through paths stored in the ledger, never from request text. `session` and `agent` must match Claude Code's id formats or the route answers HTTP 400.
-- Main-session reads seek: from the end of the last row before the range (or the file start) to the end of the last row in the range (or EOF while live). Subagent transcripts are read whole.
+- Main-session reads seek: from the end of the last row before the range (or the file start) to the start of the first row after the range (or EOF). Before seeking, the line at each stored offset must parse as the assistant reply its row describes; otherwise read the whole file and null the session's offsets so the backfill recomputes them. Subagent transcripts are read whole. A subagent's parent is the subagent transcript containing its starting call, else `main`.
+- Each step tool carries `id`, `err`, `blocked` (the prototype client's blocked-call check, moved to the service) and `why` (first error line, at most 200 characters).
+- Saved-output files are followed only when their realpath lies under `~/.claude/projects` or the system temp dir.
 - Tool output is only served by `/timeline/output`.
 - A drawer whose transcript is gone shows "Transcript deleted by Claude Code" and the date of the session's last row in the ledger.
 - The ledger copies no conversation text. The service never writes to `~/.claude`.
 - Session metadata is cached in memory per transcript file and size. `gh pr list` runs async with a 5-second timeout, cached 10 minutes per repo and branch, found in `/opt/homebrew/bin` or `/usr/local/bin`; missing or failing `gh` means no PRs. `git remote get-url origin` runs through `spawnGit` in `src/startup/settings.ts`.
 - Live: refetch `/timeline` every 5 seconds while following now; refetch `/timeline/session` only for sessions whose end or total changed. Leaving live (scroll back, past range) stops polling.
 - Times show in the Mac's local time zone; the prototype's fixed five-hour `et()` shift is removed.
-- The page's CSS is the prototype's `base.html` `<style>` block, scoped so it doesn't change the Startup page.
+- The page's CSS is the prototype's `base.html` `<style>` block plus the rules `gen-timeline.ts` appends (its `css` template), scoped so it doesn't change the Startup page.
 - Sidebar lists Timeline, then Startup; the dashboard opens on the Timeline, live, past hour. Range and project carry over between pages.
 - Tests use synthesized transcripts and ledger rows. No real transcript text, ledger data, or generated pages get committed.
-- No new dependencies. Do not disable lint rules.
+- New web dependencies only: `marked`, `dompurify`, `highlight.js` (import `highlight.js/lib/common`), bundled by `build-web.sh`. Nothing new in the service. Do not disable lint rules.
+- Empty range and one-session ranges render; the prototype's two-session assumptions get guards.
+- Refresh rebuilds all derived drawing state, keeps selection by full id, and drops responses for a range or project the page has left. Live poll never overlaps; at most 4 concurrent `/timeline/session` fetches.
+- Panning past the loaded data sets a new range in view state and reloads. "Busiest 2h" and the minimap search the loaded range only.
+- Token figures follow the prototype, including its estimate marking.
 - `PRIVACY.md` gains: the `gh pr list` call to GitHub (sends repo and branch names), transcript reads for the Timeline, `git remote get-url`, and the check for a plan file under `~/.claude/plans`.
 
 ## Review Focus
@@ -40,7 +46,9 @@ Paths in service tasks are relative to `src/service/` unless they start with `sr
 2. A range that starts in the middle of a long main session: the opening prompt is still present, and the first in-range round includes the user message that opened it. Test in Task 5.
 3. A session whose rows have no offset yet (backfill not reached it): `/timeline/session` reads from the file start and still returns only in-range steps. Test in Task 5.
 4. A request with `session=../../etc/passwd` or an agent id with a slash: HTTP 400, no file read. Test in Task 5 and Task 6.
-5. Live poll while a request is still in flight: no overlapping `/timeline` requests, and leaving live mode cancels the timer. Test in Task 9.
+5. A range with zero sessions or exactly one session (main only, or with subagents): renders without throwing. Test in Task 8.
+6. A transcript replaced at the same path so stored offsets point mid-record or past EOF: full read, offsets nulled. Test in Task 5.
+7. Live poll while a request is still in flight, and a stale response arriving after the project changed: no overlap, stale response dropped. Test in Task 9.
 
 ## Stack
 
@@ -89,6 +97,8 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
   - `skips files that no longer exist and leaves their rows null`.
   - `runs once`: second call returns `{ files: 0, rows: 0 }` and `offsetsBackfilled()` is true.
   - `does not overwrite offsets that are already set`.
+  - `equal-output duplicate lines: the first line with the max output wins` (the upsert only replaces on strictly greater output).
+  - `a file appended during backfill keeps totals unchanged` (backfill never changes token columns).
 - [ ] **Step 2: Run** — FAIL.
 - [ ] **Step 3: Implement.** Find files for rows with `file IS NULL` via the session's transcript path: rows know `session_id`/`agent_id`; locate the file with the same lookup ingest uses (`transcriptFiles` from `ingest.ts`, matched by basename `<session>.jsonl` or `agent-<agent>.jsonl`). Stream each file line by line, compute offsets with `parseLine` to get the dedupe key, and `UPDATE usage SET file=?, line_offset=? WHERE source='transcript' AND dedupe_key=? AND file IS NULL`, keeping the offset of the last line per key that carries the stored `output` (same rule as the upsert). Batch files, one transaction per file, yield between files so the ingest loop is not starved. Mark done when no file-less rows with existing files remain.
 - [ ] **Step 4: Run** `bun test`, `pnpm check` — PASS.
@@ -159,9 +169,9 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 
 - [ ] **Step 1: Write the failing tests:**
   - Digest: `merges lines that share a message id into one step`, `user text becomes an i step and skill loads an s step`, `tool results set err and output sizes`, `the 60,000-character cut`.
-  - Session: `steps are limited to the range`, `opening prompt present when the range starts mid-file`, `round-opening user message included`, `rows without offsets read from file start`, `subagents linked to parents and children via toolUseId`, `deleted transcript returns deleted with last row time`, `session=../x and agent ids with slashes are 400`, `merged lane ids are 404`.
+  - Session: `steps are limited to the range`, `opening prompt present when the range starts mid-file`, `round-opening user message included`, `rows without offsets read from file start`, `subagents linked to parents and children via toolUseId`, `a subagent whose starting call is before the range still nests under main`, `range end includes the last in-range reply's tool results`, `a stored offset that no longer points at its reply triggers a full read and nulls offsets`, `blocked calls carry blocked and why without output`, `deleted transcript returns deleted with last row time`, `session=../x and agent ids with slashes are 400`, `merged lane ids are 404`.
 - [ ] **Step 2: Run** — FAIL.
-- [ ] **Step 3: Implement.** Seek bounds from SQL: start = `line_offset` of the last main-session row with `ts < from` plus that line's length (read to its newline), else 0; end = end of the line of the last row with `ts < to`, else EOF when `to` ≥ now. Opening prompt: read lines from offset 0 until the first `user` entry with `parentUuid == null`. Subagent files come from their own rows' `file`. Id formats: session `^[0-9a-f-]{36}$`, agent `^[0-9a-zA-Z_-]{1,64}$` (check against Claude Code's actual agent file names in `test/fixtures/subagent.jsonl` and tighten if they are hex).
+- [ ] **Step 3: Implement.** Seek bounds from SQL: start = `line_offset` of the last main-session row with `ts < from` plus that line's length (read to its newline), else 0; end = `line_offset` of the first main-session row with `ts >= to`, else EOF. Validate each used offset by parsing the line there and matching its message id to the row's dedupe key. Opening prompt: read lines from offset 0 until the first `user` entry with `parentUuid == null`. Subagent files come from their own rows' `file`. Id formats: session `^[0-9a-f-]{36}$`, agent `^[0-9a-zA-Z_-]{1,64}$` (check against Claude Code's actual agent file names in `test/fixtures/subagent.jsonl` and tighten if they are hex).
 - [ ] **Step 4: Run** `bun test`, `pnpm check` — PASS.
 - [ ] **Step 5: Commit** `feat(timeline): /timeline/session conversation route`.
 
@@ -174,7 +184,7 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 **Interfaces:**
 - Produces: `toolOutput(ledger, sessionId, agentId: string | null, toolUseId: string): Promise<{ text: string; err: boolean; saved?: string } | { deleted: true; lastSeen: number } | null>`; route `GET /timeline/output?session=&agent=&tool=`.
 
-- [ ] **Step 1: Write the failing tests:** `returns the tool result text with ANSI stripped`, `finds output in a subagent transcript`, `persisted-output files are read up to 2,000,000 characters only when under ~/.claude/projects or the system temp dir`, `unknown tool id is 404`, `tool id with bad characters is 400`.
+- [ ] **Step 1: Write the failing tests:** `returns the tool result text with ANSI stripped`, `finds output in a subagent transcript`, `persisted-output files are read up to 2,000,000 characters only when their realpath is under ~/.claude/projects or the system temp dir (a symlink pointing out is refused)`, `unknown tool id is 404`, `tool id with bad characters is 400`.
 - [ ] **Step 2: Run** — FAIL.
 - [ ] **Step 3: Implement** by scanning the transcript for the `tool_result` with that `tool_use_id` (use the row offsets to start near the call when available).
 - [ ] **Step 4: Run** `bun test`, `pnpm check` — PASS.
@@ -203,9 +213,9 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 - Consumes: `TimelineData`, `SessionDetail` shapes from Tasks 3–5 (define matching types in `web/src/timeline/types.ts`).
 - Produces: `mountTimeline(root: HTMLElement, h: TimelineHost): TimelineView` where `TimelineHost = { state(): ViewState; setState(p: Partial<ViewState>): void; fetchOutput(session: string, agent: string | null, tool: string): Promise<ToolOutput> }` and `TimelineView = { update(data: TimelineData, detail: Record<string, SessionDetail | DeletedDetail>): void; destroy(): void }`.
 
-- [ ] **Step 1: Write the failing tests:** `clock and when format in the local time zone` (set `TZ` in the test), `mount renders one lane per session and names subagent bars from detail descriptions`, `a deleted session's drawer shows "Transcript deleted by Claude Code" and the date`, `merged lanes open a numbers-only drawer`, `clicking a lane opens the drawer without changing the view range`.
+- [ ] **Step 1: Write the failing tests:** `clock and when format in the local time zone` (set `TZ` in the test), `mount renders one lane per session and names subagent bars from detail descriptions`, `a deleted session's drawer shows "Transcript deleted by Claude Code" and the date`, `merged lanes open a numbers-only drawer`, `clicking a lane opens the drawer without changing the view range`, `zero sessions renders the axis and an empty-state line`, `one main-only session renders`, `one session with subagents renders`, `update() with re-sorted sessions keeps the selection by id and rebuilds the tool-name list`, `blocked tool calls show Blocked before expanding`.
 - [ ] **Step 2: Run** — FAIL.
-- [ ] **Step 3: Port** `docs/ui/prototype/timeline/timeline-client.js` and the inline script parts of `gen-timeline.ts` (lines ~540-580 build the shell markup it expects). Replace the globals `D`, `DETAIL`, `CONC`, `BURN`, `STATS` with the `update` arguments; replace URL handling with `TimelineHost.state/setState`; replace inlined tool output with `fetchOutput`. Keep every drawing and interaction rule as written. Scope CSS under `.tl-page`. Full ids replace 8-character ids; display still shows the first 8.
+- [ ] **Step 3: Port** `docs/ui/prototype/timeline/timeline-client.js` and the inline script parts of `gen-timeline.ts` (lines ~540-580 build the shell markup it expects). Replace the globals `D`, `DETAIL`, `CONC`, `BURN`, `STATS` with the `update` arguments; replace URL handling with `TimelineHost.state/setState`; replace inlined tool output with `fetchOutput`; read `blocked`/`why` from step tools instead of output text. Markdown via bundled `marked` + `DOMPurify`, code via `highlight.js/lib/common` (add the three to `package.json` dependencies with `pnpm add`; copy the `github-dark-dimmed` theme CSS into `timeline.css`). Panning past the loaded range calls `setState` with the new range. Keep every other drawing and interaction rule as written. Scope CSS under `.tl-page`. Full ids replace 8-character ids; display still shows the first 8.
 - [ ] **Step 4: Run** `bun test`, `pnpm check`, `pnpm --filter quota-ledger build:web` — PASS.
 - [ ] **Step 5: Commit** `feat(web): port the timeline prototype client`.
 
@@ -220,7 +230,7 @@ Four stacked PRs, each under about 400 hand-written lines (the page port in PR 3
 - Consumes: `getJson` (`web/src/api.ts:26`), `mountTimeline`.
 - Produces: `startTimeline(root: HTMLElement, host: TimelineHost, deps: { getJson: typeof getJson; setTimer: typeof setTimeout; clearTimer: typeof clearTimeout }): { stop(): void }`.
 
-- [ ] **Step 1: Write the failing tests** with a fake `getJson` and timers: `fetches /timeline then /timeline/session for every non-merged session`, `live polls every 5000 ms and refetches only changed sessions`, `no overlapping requests while one is in flight`, `picking a past range stops polling`, `a failed session fetch leaves that lane without detail and shows the error once`.
+- [ ] **Step 1: Write the failing tests** with a fake `getJson` and timers: `fetches /timeline then /timeline/session for every non-merged session`, `live polls every 5000 ms and refetches only changed sessions`, `no overlapping requests while one is in flight`, `picking a past range stops polling`, `a failed session fetch leaves that lane without detail and shows the error once`, `at most 4 session fetches in flight`, `a response for a range or project the page has left is dropped`.
 - [ ] **Step 2–5:** FAIL, implement, `bun test` + `pnpm check` + build PASS, commit `feat(web): load the timeline and refresh it live`.
 
 ### Task 10: Dashboard shell

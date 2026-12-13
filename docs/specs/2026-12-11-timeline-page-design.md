@@ -33,9 +33,11 @@ Three new GET routes in `src/service/src/api.ts`, next to the existing ones:
 2. **`/timeline/session?session=&from=&to=`** returns one session's conversation data: the main conversation and every subagent's description, prompt, steps, result, parent and children (the shape `agent-detail.ts` writes per session, the prototype's `DETAIL[session]`). Steps are limited to the requested range, so a session that ran for days doesn't send its whole history. The session's opening prompt is always included, read from the start of the transcript, even when the range starts later. Tool output is not included. The timeline drawing needs this data as well as the drawer: subagent bars are named from its descriptions, nesting comes from its parents and children, and "Plot everything" draws its steps. So the page requests it for every session in view as soon as `/timeline` returns, and redraws as each one arrives.
 3. **`/timeline/output?session=&agent=&tool=`** returns one tool call's output when the user expands that call. `tool` is the tool-use id. `agent` is set when the call is in a subagent's transcript, the same `session`/`agent` pair the `/startup/output` route takes.
 
-The drawer routes read transcript text from disk when they're called. For a main session, the offsets are a seek index: the route reads from the end of the last row before the range (or the start of the file) to the end of the last row in the range (or the end of the file while live), so the user messages that open each round are included. Subagent transcripts are small and are read whole. The ledger copies no conversation text, as the design spec's "Storage and caching" item 3 requires.
+The drawer routes read transcript text from disk when they're called. For a main session, the offsets are a seek index: the route reads from the end of the last row before the range (or the start of the file) to the start of the first row after the range (or the end of the file). The ledger only holds assistant replies, so these bounds are what bring in the user lines around them: the message that opens each round comes after the previous reply, and the tool results of the last reply in range come before the next one. Before seeking, the route checks that the line at each stored offset is the assistant reply its row describes. If it isn't (the file was replaced or cut), the route reads the whole file and drops the session's stored offsets so the backfill recomputes them. Subagent transcripts are small and are read whole. A subagent's parent is whichever subagent transcript contains the call that started it, and otherwise the main session, so a subagent started before the range still nests correctly. The ledger copies no conversation text, as the design spec's "Storage and caching" item 3 requires.
 
-The routes find transcript files only through paths stored in the ledger, never from request text. `session` and `agent` must match the id formats Claude Code writes, or the route answers HTTP 400.
+The routes find transcript files only through paths stored in the ledger, never from request text. `session`, `agent` and `tool` must match the id formats Claude Code writes, or the route answers HTTP 400. A tool result that says its full output was saved to a file is followed only when that file's real path, with symlinks resolved, lies under `~/.claude/projects` or the system temp folder.
+
+Each tool call in the step data carries its id, whether it failed, whether it was blocked, and a short reason (the first line of the error, at most 200 characters). The page needs the blocked flag and the reason before anyone expands the call, so the service applies the prototype's own check for blocked calls, which reads the output text. The output itself is fetched only on expand.
 
 ### Storage
 
@@ -48,7 +50,12 @@ The routes find transcript files only through paths stored in the ledger, never 
 - The ported page lives in `src/service/web/src` as its own modules, routed by the existing hash routing in `state.ts`, and fetches through `api.ts`.
 - `ViewState` in `state.ts` grows to cover the Timeline. `tab` becomes `"timeline" | "startup"`, `from`, `to` and `project` stay shared between the pages, and new fields hold the Timeline's selected session or subagent and drawer tab. Live is the existing `moving` flag: a range that follows "now".
 - **Live** means the page refetches `/timeline` for the visible range every 5 seconds while it follows "now", and stops when the user scrolls back or picks a past range. On each refresh it refetches `/timeline/session` only for sessions whose end time or total changed. As the design spec says, live and history are one view.
-- The page's CSS is the prototype's `<style>` block from `base.html`, scoped so it doesn't change the Startup page.
+- The page's CSS is the prototype's full stylesheet: the `<style>` block from `base.html` plus the Timeline and drawer rules `gen-timeline.ts` appends. It is scoped so it doesn't change the Startup page.
+- The drawer renders Markdown and highlights code with marked, DOMPurify and highlight.js, which the prototype loaded from a CDN. The page bundles the same libraries instead; highlight.js uses its common-languages build.
+- Empty ranges work. A range with no sessions shows the axis and an empty-state line, and a range with one session, with or without subagents, draws normally. The prototype assumed at least two sessions in places, and those spots get guards.
+- Refreshes rebuild everything the drawing derives from the data, such as the tool-name list and the context maximum. Selection is kept by full id, not by position, and a response for a range or project the page has since left is dropped.
+- History works by moving the loaded range. Scrolling or panning past the edge of the loaded data sets a new range in the view state, and the page loads it. "Busiest 2h" and the minimap look only at the loaded range.
+- Token figures follow the prototype. Figures that come from the API show as they do there, and the figures the prototype estimates from text length keep its estimate marking.
 - Times show in the Mac's local time zone. The prototype shifts every time by a fixed five hours through its `et()` helper (used by `clock`, `when` and the axis labels), and that goes.
 
 ### Dashboard shell
@@ -64,7 +71,8 @@ The routes find transcript files only through paths stored in the ledger, never 
 - `gh pr list` is a network call to GitHub that sends the repo and branch names, and the service has made only Anthropic calls until now. `PRIVACY.md` gets that call, the transcript reads for the Timeline, the `git remote` read, and the check for a plan file under `~/.claude/plans`.
 - Live updates poll every 5 seconds. Neither the page nor the service polls or pushes today, so this is new.
 - The response shapes copy the prototype's, so the ported script keeps reading the data it reads today. Field names can be tidied in the port as long as every field keeps its meaning.
-- No new dependencies.
+- Three new web dependencies: marked, DOMPurify and highlight.js, bundled into the page. The approved drawer renders Markdown, and the shipped app loads nothing from the network. Nothing new goes into the service.
+- The live poll never overlaps itself, and it fetches at most 4 sessions' conversation data at a time.
 
 ## Out of scope
 
