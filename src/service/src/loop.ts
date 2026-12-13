@@ -37,7 +37,7 @@ export async function runCycle(ledger: Ledger, deps: CycleDeps): Promise<CycleRe
 const SWEEP_MS = 30 * 60_000;
 const RECENT_MS = 2 * 24 * 3600_000;
 const MAX_FAILURES = 3;
-const errName = (e: unknown) =>
+export const errName = (e: unknown) =>
   e instanceof Error ? ((e as { code?: string }).code ?? e.name) : "unknown";
 export const logUnreadable = (log: (msg: string) => void) => (e: unknown) =>
   log(`claude-ledger: skipped an unreadable folder (${errName(e)})`);

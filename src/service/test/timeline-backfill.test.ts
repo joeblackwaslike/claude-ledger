@@ -80,6 +80,18 @@ describe("backfillOffsets", () => {
     expect(rows().every((r) => r.file === null && r.line_offset === null)).toBe(true);
   });
 
+  test("a line repeated in another session's file does not fill this session's row", async () => {
+    const own = write("s3.jsonl", [line(1, 10)]);
+    const other = write("s4.jsonl", [line(1, 10), line(2, 20)]);
+    await ingestFile(ledger, own, {});
+    await ingestFile(ledger, other, {});
+    nullOut();
+    unlinkSync(own);
+    await backfillOffsets(ledger, { root, yieldMs: 0 });
+    const byKey = Object.fromEntries(rows().map((r) => [r.dedupe_key, r.file]));
+    expect(Object.values(byKey)).toEqual([null, other]);
+  });
+
   test("a second run with nothing NULL walks no files", async () => {
     const f = write("s3.jsonl", [line(1, 10)]);
     await ingestFile(ledger, f, {});

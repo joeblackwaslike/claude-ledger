@@ -10,7 +10,7 @@ import { Ledger } from "./ledger";
 import { importLegacyLedger } from "./legacy-import";
 import { acquireLock } from "./lock";
 import { openLog } from "./log";
-import { type CycleDeps, logUnreadable, startLoop, transcriptPass } from "./loop";
+import { type CycleDeps, errName, logUnreadable, startLoop, transcriptPass } from "./loop";
 import { importStatuslineInbox } from "./meter";
 import { queueNotification } from "./outbox";
 import { QuotaPoller } from "./poller";
@@ -166,9 +166,7 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
 
   pass.start();
   backfillOffsets(ledger, { root: config.transcriptsRoot, log }).catch((e) =>
-    log(
-      `claude-ledger: offset backfill failed (${(e as { code?: string })?.code ?? (e instanceof Error ? e.message : "unknown")})`,
-    ),
+    log(`claude-ledger: offset backfill failed (${errName(e)})`),
   );
   startLoop({
     ledger,

@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs";
 import { ctxForPath, transcriptFiles } from "../ingest";
 import type { Ledger } from "../ledger";
-import { logUnreadable } from "../loop";
+import { errName, logUnreadable } from "../loop";
 import { parseLine } from "../transcript";
 
 export type BackfillOpts = {
@@ -64,7 +64,7 @@ export async function backfillOffsets(
   );
   if (pendingSessions.size === 0) return { files: 0, rows: 0, skipped: 0 };
   const update = ledger.db.query(
-    "UPDATE usage SET file = ?, line_offset = ? WHERE source = 'transcript' AND dedupe_key = ? AND coalesce(output, -1) = ? AND file IS NULL",
+    "UPDATE usage SET file = ?, line_offset = ? WHERE source = 'transcript' AND dedupe_key = ? AND coalesce(output, -1) = ? AND session_id IS ? AND agent_id IS ? AND file IS NULL",
   );
   const logFolder = logUnreadable(opts.log ?? (() => undefined));
   let files = 0;
@@ -78,17 +78,16 @@ export async function backfillOffsets(
     },
   });
   for (const file of candidates) {
-    const { sessionId } = ctxForPath(file);
+    const { sessionId, agentId } = ctxForPath(file);
     if (!pendingSessions.has(sessionId)) continue;
     let winners: Map<string, Winner>;
     try {
       winners = await winnersOf(file);
     } catch (e) {
-      const code = (e as { code?: string })?.code;
-      if (code !== "ENOENT") {
+      if ((e as { code?: string })?.code !== "ENOENT") {
         skipped++;
         opts.log?.(
-          `claude-ledger: offset backfill skipped a file (${code ?? (e instanceof Error ? e.name : "unknown")}, session ${sessionId})`,
+          `claude-ledger: offset backfill skipped a file (${errName(e)}, session ${sessionId})`,
         );
       }
       continue;
@@ -96,7 +95,7 @@ export async function backfillOffsets(
     let changed = 0;
     ledger.transaction(() => {
       for (const [key, w] of winners) {
-        changed += update.run(file, w.offset, key, w.output).changes;
+        changed += update.run(file, w.offset, key, w.output, sessionId, agentId).changes;
       }
     });
     if (changed > 0) {
