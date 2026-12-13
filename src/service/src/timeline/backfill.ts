@@ -7,6 +7,7 @@ export type BackfillOpts = {
   root: string;
   batchFiles?: number;
   yieldMs?: number;
+  log?: (message: string) => void;
 };
 
 type Winner = { output: number; offset: number };
@@ -61,7 +62,7 @@ export async function backfillOffsets(
     ).map((r) => r.session_id),
   );
   const update = ledger.db.query(
-    "UPDATE usage SET file = ?, line_offset = ? WHERE source = 'transcript' AND dedupe_key = ? AND output IS ? AND file IS NULL",
+    "UPDATE usage SET file = ?, line_offset = ? WHERE source = 'transcript' AND dedupe_key = ? AND coalesce(output, -1) = ? AND file IS NULL",
   );
   let files = 0;
   let rows = 0;
@@ -72,8 +73,11 @@ export async function backfillOffsets(
     try {
       winners = await winnersOf(file);
     } catch (e) {
-      if ((e as { code?: string })?.code === "ENOENT") continue;
-      throw e;
+      if ((e as { code?: string })?.code !== "ENOENT")
+        opts.log?.(
+          `claude-ledger: offset backfill skipped a file (${(e as { code?: string })?.code ?? (e instanceof Error ? e.name : "unknown")})`,
+        );
+      continue;
     }
     let changed = 0;
     ledger.transaction(() => {

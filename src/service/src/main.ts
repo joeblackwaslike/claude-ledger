@@ -165,7 +165,7 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
   installShutdownHandlers((signal, handler) => process.on(signal, handler), shutdown);
 
   pass.start();
-  backfillOffsets(ledger, { root: config.transcriptsRoot }).catch((e) =>
+  backfillOffsets(ledger, { root: config.transcriptsRoot, log }).catch((e) =>
     log(`claude-ledger: offset backfill failed (${e instanceof Error ? e.name : "unknown"})`),
   );
   startLoop({

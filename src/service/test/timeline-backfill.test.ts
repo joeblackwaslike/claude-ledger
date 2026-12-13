@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ingestFile } from "../src/ingest";
@@ -112,5 +120,35 @@ describe("backfillOffsets", () => {
     appendFileSync(f, `${line(3, 99)}\n${line(1, 500)}\n`);
     await backfillOffsets(ledger, { root, yieldMs: 0 });
     expect(rows().map((r) => r.output)).toEqual(before);
+  });
+
+  test("an unreadable file does not stop later files and the flag is set", async () => {
+    const bad = write("a-bad.jsonl", [line(1, 10)]);
+    const good = write("b-good.jsonl", [line(2, 20)]);
+    await ingestFile(ledger, bad, {});
+    await ingestFile(ledger, good, {});
+    nullOut();
+    chmodSync(bad, 0o000);
+    const logs: string[] = [];
+    try {
+      const res = await backfillOffsets(ledger, { root, yieldMs: 0, log: (m) => logs.push(m) });
+      expect(res.rows).toBe(1);
+    } finally {
+      chmodSync(bad, 0o600);
+    }
+    expect(ledger.offsetsBackfilled()).toBe(true);
+    expect(rows().find((r) => r.dedupe_key.startsWith("msg_2"))?.file).toBe(good);
+    expect(logs.join()).toContain("EACCES");
+  });
+
+  test("matches a row whose output is NULL", async () => {
+    const noOut = JSON.parse(line(1, 0));
+    delete noOut.message.usage.output_tokens;
+    const f = write("s7.jsonl", [JSON.stringify(noOut)]);
+    await ingestFile(ledger, f, {});
+    expect(rows()[0]?.output).toBeNull();
+    nullOut();
+    expect((await backfillOffsets(ledger, { root, yieldMs: 0 })).rows).toBe(1);
+    expect(rows()[0]?.file).toBe(f);
   });
 });
