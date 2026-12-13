@@ -20,6 +20,7 @@ import { BreakdownJobs } from "./startup/breakdown";
 import { countTokensClient } from "./startup/count-tokens";
 import { profilePass } from "./startup/profile";
 import { MANAGED_SETTINGS_PATH } from "./startup/tips-route";
+import { backfillOffsets } from "./timeline/backfill";
 
 export { type CycleDeps, type CycleReport, runCycle } from "./loop";
 
@@ -164,6 +165,9 @@ async function run(config: Config, log: (message: string) => void): Promise<0 | 
   installShutdownHandlers((signal, handler) => process.on(signal, handler), shutdown);
 
   pass.start();
+  backfillOffsets(ledger, { root: config.transcriptsRoot }).catch((e) =>
+    log(`claude-ledger: offset backfill failed (${e instanceof Error ? e.name : "unknown"})`),
+  );
   startLoop({
     ledger,
     deps: defaultDeps(config, (l) => pass.run(l), poller, log),

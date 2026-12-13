@@ -167,6 +167,8 @@ ON CONFLICT (source, dedupe_key) DO UPDATE SET ${USAGE_COLS.slice(2)
   .join(", ")}
 WHERE excluded.output > coalesce(usage.output, -1)`;
 
+const OFFSETS_BACKFILLED_KEY = "timeline.offsetsBackfilled";
+
 export class Ledger {
   readonly db: Database;
 
@@ -200,6 +202,18 @@ export class Ledger {
         if (!(e instanceof Error) || !e.message.includes("duplicate column name")) throw e;
       }
     }
+  }
+
+  offsetsBackfilled(): boolean {
+    return (
+      this.db.query("SELECT 1 FROM settings WHERE key = ?").get(OFFSETS_BACKFILLED_KEY) !== null
+    );
+  }
+
+  markOffsetsBackfilled(): void {
+    this.db
+      .query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')")
+      .run(OFFSETS_BACKFILLED_KEY);
   }
 
   upsertUsage(r: UsageRow): void {
